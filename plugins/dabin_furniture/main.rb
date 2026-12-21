@@ -1,0 +1,1123 @@
+# encoding: UTF-8
+# 다빈 가구 (DabinFurniture) - 첫 버전: 상부장
+#   디자인을 하나씩 만드는 게 아니라, 통·문·옆 마감(EP)·몰딩·목대·선반을 칸마다 골라 조합한다.
+#   넣는 법: 설정창에서 고르고 확인 → 벽에서 시작점(상부장 아래 한쪽 끝) 클릭 → 가로 끝 클릭(또는 숫자 입력)
+require 'sketchup.rb'
+require 'base64'
+require File.join(File.dirname(__FILE__), 'parts.rb')
+
+module DabinFurniture
+  DICT = 'DabinFurniture' unless defined?(DICT)
+  MM = 1.0 / 25.4 unless defined?(MM)
+  TAG = '가구' unless defined?(TAG)
+
+  # 묶음을 더블클릭해 열어 둔 상태에서도 스케치업은 그 안의 좌표·자리를 모두 모델 기준으로 주고받는다 (시험으로 확인).
+  # 그래서 가구를 놓거나 읽을 때 열린 묶음의 변환을 따로 곱하면 그만큼 엉뚱한 자리로 간다 → 항상 그대로 쓴다.
+  def self.et
+    @ident ||= Geom::Transformation.new
+  end
+
+  def self.log(msg)
+    dir = File.join(File.dirname(__FILE__), '_info')
+    Dir.mkdir(dir) unless File.directory?(dir)
+    File.open(File.join(dir, 'log.txt'), 'a:UTF-8') { |f| f.puts("#{Time.now} #{msg}") }
+  rescue StandardError
+    nil
+  end
+
+  # 설정: [이름, 기본값, 최소, 최대]
+  def self.fields
+    { 'h' => ['높이', 700.0, 200.0, 1500.0], 'd' => ['깊이 (문 포함)', 320.0, 150.0, 800.0],
+      't' => ['통 판 두께', 18.0, 9.0, 30.0], 'door_t' => ['문 두께', 18.0, 9.0, 30.0],
+      'gap' => ['문 사이 틈', 4.0, 0.0, 20.0], 'doors' => ['문 짝수 (0 = 자동)', 0.0, 0.0, 12.0],
+      'drop' => ['문 아래 내림', 0.0, 0.0, 100.0], 'ep_t' => ['EP 두께', 18.0, 9.0, 40.0],
+      'mh' => ['몰딩 높이', 60.0, 10.0, 400.0], 'fl' => ['목대 왼쪽', 0.0, 0.0, 400.0], 'fr' => ['목대 오른쪽', 0.0, 0.0, 400.0],
+      'shelves' => ['선반 단수', 1.0, 0.0, 8.0] }
+  end
+
+  def self.get(key)
+    f = fields[key]
+    v = Sketchup.read_default(DICT, key, f[1]).to_f
+    v >= f[2] && v <= f[3] ? v : f[1]
+  end
+
+  def self.choice(key, list, default)
+    v = Sketchup.read_default(DICT, key, default).to_s
+    list.include?(v) ? v : default
+  end
+
+  def self.ep_mode
+    choice('ep_mode', %w[show cover none], 'cover')
+  end
+
+  def self.mould
+    choice('mould', %w[none in surround], 'none')
+  end
+
+  # 후드: 'none' 없음 / 'hide600' 하이드 600 / 'hide900' 하이드 900
+  def self.hood
+    choice('hood', %w[none hide600 hide900], 'none')
+  end
+
+  def self.flag(key, default)
+    Sketchup.read_default(DICT, key, default ? 1 : 0).to_i == 1
+  end
+
+  def self.opts
+    o = {}
+    fields.each_key { |k| o[k.to_sym] = get(k) }
+    o[:ep_mode] = ep_mode
+    o[:mould] = mould
+    o[:ep_l] = flag('ep_l', false)
+    o[:ep_r] = flag('ep_r', false)
+    o[:hood] = hood == 'none' ? 'none' : 'hide'
+    o[:hood_w] = hood == 'hide900' ? 900.0 : 600.0
+    o[:hood_k] = -1                        # 후드 자리 = 후드 왼쪽에 오는 문 짝수. -1 = 가운데. 박스 도구에서 ↑↓ 키나 클릭으로 정한다
+    o
+  end
+
+  EP_NAMES = { 'show' => 'EP 보임', 'cover' => '문이 EP 덮음', 'none' => 'EP 없음' }.freeze unless defined?(EP_NAMES)
+  MOULD_NAMES = { 'none' => '무몰딩', 'in' => '속몰딩', 'surround' => '서라운딩' }.freeze unless defined?(MOULD_NAMES)
+  remove_const(:COLORS) if const_defined?(:COLORS) && !defined?(COLORS6)
+  remove_const(:MAT_NAMES) if const_defined?(:MAT_NAMES) && !defined?(COLORS6)
+  # 기본색 (밝게). OLD_COLORS = 예전 기본색: 모델에 이미 있는 재질이 그 색 그대로면 새 색으로 바꿔 준다
+  COLORS = { body: [250, 250, 248], back: [243, 243, 240], shelf: [250, 250, 248], door: [240, 239, 235],
+             ep: [240, 239, 235], mould: [240, 239, 235], filler: [240, 239, 235], hood: [203, 206, 211], hood_dark: [70, 74, 82], hood_light: [255, 244, 214] }.freeze unless defined?(COLORS6)
+  OLD_COLORS = { body: [246, 246, 243], back: [236, 236, 232], shelf: [246, 246, 243], door: [232, 233, 230], ep: [232, 233, 230], mould: [232, 233, 230], filler: [232, 233, 230] }.freeze unless defined?(OLD_COLORS)
+  COLORS6 = true unless defined?(COLORS6)
+  MAT_NAMES = { body: '통', back: '뒷판', shelf: '선반', door: '문', ep: 'EP', mould: '몰딩', filler: '목대', hood: '후드', hood_dark: '후드 필터', hood_light: '후드 조명' }.freeze unless defined?(MAT_NAMES)
+
+  def self.label(w = nil, o = opts)
+    "상부장 #{w ? "#{w.round}×" : ''}#{o[:h].round}×#{o[:d].round} · #{MOULD_NAMES[o[:mould]]} · #{EP_NAMES[o[:ep_mode]]}#{o[:hood] == 'hide' ? " · 하이드 후드 #{o[:hood_w].round}" : ''}"
+  end
+
+  # ---------------------------------------------------------------
+  # 만들기
+  # ---------------------------------------------------------------
+  module Builder
+    def self.mat(model, kind)
+      name = "다빈_가구_#{DabinFurniture::MAT_NAMES[kind]}"
+      m = model.materials[name]
+      if m.nil?
+        m = model.materials.add(name)
+        m.color = Sketchup::Color.new(*DabinFurniture::COLORS[kind])
+      elsif DabinFurniture::OLD_COLORS[kind] && m.texture.nil? && m.color.to_a[0, 3] == DabinFurniture::OLD_COLORS[kind]
+        m.color = Sketchup::Color.new(*DabinFurniture::COLORS[kind])        # 예전 기본색 그대로면 밝은 색으로
+      end
+      m
+    end
+
+    # 부재 하나 = 상자 하나 (자기 그룹). 좌표는 가구 기준: x 오른쪽, y = -벽에서 나온 거리, z 위
+    EDGE_R = 1.5 unless const_defined?(:EDGE_R)       # 문·EP·서랍 앞판의 앞쪽 모서리 굴림 (제로조인트 엣지처럼 이음선 없이 둥글게)
+
+    # 앞면 네 모서리를 둥글게 굴린 판. 뒤쪽 모서리는 안 보이므로 직각 그대로. 둥근 면의 선은 모두 숨긴다
+    def self.box_r(ents, part, m, r = EDGE_R)
+      name, _kind, x0, x1, d0, d1, z0, z1 = part
+      g = ents.add_group
+      pt = lambda { |x, d, z| Geom::Point3d.new(x * MM, -d * MM, z * MM) }
+      ring = lambda { |ins, d| [pt.call(x0 + ins, d, z0 + ins), pt.call(x1 - ins, d, z0 + ins), pt.call(x1 - ins, d, z1 - ins), pt.call(x0 + ins, d, z1 - ins)] }
+      rings = [ring.call(0.0, d0)]
+      0.upto(4) { |i| t = Math::PI / 2.0 * i / 4.0; rings << ring.call(r * (1.0 - Math.cos(t)), d1 - r + r * Math.sin(t)) }
+      mesh = Geom::PolygonMesh.new
+      mesh.add_polygon(rings[0].reverse)
+      (rings.size - 1).times { |k| 4.times { |i| j = (i + 1) % 4; mesh.add_polygon(rings[k][i], rings[k][j], rings[k + 1][j], rings[k + 1][i]) } }
+      mesh.add_polygon(rings[-1])
+      g.entities.add_faces_from_mesh(mesh, 0, nil, nil)
+      lim = (d1 - r - 0.01) * MM
+      g.entities.grep(Sketchup::Edge).each do |ed|
+        a = ed.start.position; b = ed.end.position
+        next unless -a.y > lim && -b.y > lim                       # 굴린 구간(앞쪽 r) 안의 선만
+        base = (d1 - r) * MM
+        next if (-a.y - base).abs < 1e-5 && (-b.y - base).abs < 1e-5   # 굴림이 시작되는 테두리 한 줄은 남긴다 (문 윤곽선이 사라지지 않게)
+        ed.soft = true; ed.smooth = true
+      end
+      g.material = m
+      g.name = name
+      g
+    rescue StandardError => er
+      DabinFurniture.log("둥근 모서리 판 오류(#{name}): #{er.class}: #{er.message}")
+      g.erase! if g && g.valid?
+      box(ents, part, m, true)
+    end
+
+    def self.box(ents, part, m, plain = false)
+      name, _kind, x0, x1, d0, d1, z0, z1 = part
+      if !plain && %i[door ep].include?(_kind) && x1 - x0 > EDGE_R * 2 + 3.0 && z1 - z0 > EDGE_R * 2 + 3.0 && d1 - d0 > EDGE_R + 3.0
+        return box_r(ents, part, m)
+      end
+      g = ents.add_group
+      pts = [[x0, -d1], [x1, -d1], [x1, -d0], [x0, -d0]].map { |x, y| Geom::Point3d.new(x * MM, y * MM, z0 * MM) }
+      f = g.entities.add_face(pts)
+      f.reverse! if f.normal.z < 0
+      f.pushpull((z1 - z0) * MM)
+      g.material = m
+      g.name = name
+      g
+    end
+
+    # frame = { origin: 왼쪽 아래 벽쪽 모서리, right: 앞에서 볼 때 오른쪽, out: 벽에서 방 쪽 }
+    def self.build(model, frame, w, o = DabinFurniture.opts)
+      parts = Parts.upper(o, w)
+      raise '이 크기로는 만들 수 없습니다. 가로나 높이가 너무 작습니다.' if parts.empty?
+      g = model.active_entities.add_group
+      # 문·EP·몰딩은 부재에 색을 넣지 않고 가구 그룹의 색을 따르게 한다 → 그룹을 페인트통으로 한 번 클릭하면 겉면이 한꺼번에 칠해진다
+      parts.each { |pt| box(g.entities, pt, %i[door ep mould].include?(pt[1]) ? nil : mat(model, pt[1])) }
+      g.material = mat(model, :door)
+      back = frame[:out].reverse
+      tr = Geom::Transformation.axes(frame[:origin], frame[:right], back, Z_AXIS)
+      g.transformation = DabinFurniture.et.inverse * tr
+      g.name = DabinFurniture.label(w, o)
+      g.set_attribute(DICT, 'kind', 'upper')
+      g.set_attribute(DICT, 'w', w)
+      o.each { |k, v| g.set_attribute(DICT, "o_#{k}", v) }
+      g.layer = model.layers[TAG] || model.layers.add(TAG)
+      [g, parts]
+    end
+  end
+
+  # 문 열기/닫기 기능은 뺐다. 스케치업을 다시 켜기 전까지 남아 있는 옛 버튼이 눌려도 오류가 나지 않게 이름만 남긴다
+  module Doors
+    def self.toggle
+      UI.messagebox('문 열기/닫기 기능은 뺐습니다. 스케치업을 다시 켜면 이 버튼도 사라집니다.')
+    end
+  end
+
+  def self.door_tool
+    Doors.toggle
+  end
+
+  # ---------------------------------------------------------------
+  # 미리보기: 부재마다 앞면을 그린다. 문은 파란 면, 몰딩·목대는 주황, EP는 보라, 통은 회색 선 — 어디가 무엇인지 구분되게
+  #   plan = { origin:, right:, out:, w: }
+  # ---------------------------------------------------------------
+  module Preview
+    def self.world(plan, x, d, z)
+      plan[:origin].offset(plan[:right], x * MM).offset(plan[:out], d * MM).offset(Z_AXIS, z * MM)
+    end
+
+    def self.draw(view, plan, o)
+      parts = Parts.upper(o, plan[:w])
+      if parts.empty?
+        sc = view.screen_coords(plan[:origin])
+        view.draw_text(Geom::Point3d.new(sc.x + 12, sc.y - 20, 0), '이 크기로는 만들 수 없습니다 (가로·높이·깊이가 너무 작음)')
+        return 0
+      end
+      styles = { door: [[40, 110, 230, 80], [30, 90, 200], 2], mould: [[240, 120, 20, 100], [220, 100, 10], 2],
+                 filler: [[240, 120, 20, 100], [220, 100, 10], 2], ep: [[120, 90, 200, 90], [100, 70, 180], 2],
+                 hood: [[90, 100, 115, 150], [50, 58, 70], 2] }
+      view.line_stipple = ''
+      doors = 0
+      dw = nil
+      parts.each do |_n, kind, x0, x1, d0, d1, z0, z1|
+        st = styles[kind]
+        next if kind == :hood_dark || kind == :hood_light
+        if kind == :door
+          doors += 1
+          dw ||= x1 - x0
+          # 문짝마다 가운데에 폭을 적는다
+          sc = view.screen_coords(world(plan, (x0 + x1) / 2.0, d1, (z0 + z1) / 2.0))
+          begin
+            view.draw_text(Geom::Point3d.new(sc.x - 14, sc.y - 8, 0), (x1 - x0).round(1).to_s.sub(/\.0$/, ''), color: Sketchup::Color.new(20, 60, 150), size: 12, bold: true)
+          rescue StandardError
+            nil
+          end
+        end
+        if st
+          front = [[x0, z0], [x1, z0], [x1, z1], [x0, z1]].map { |x, z| world(plan, x, d1, z) }
+          view.drawing_color = Sketchup::Color.new(*st[0])
+          view.draw(GL_POLYGON, front)
+          view.line_width = st[2]
+          view.drawing_color = Sketchup::Color.new(*st[1])
+          view.draw(GL_LINE_LOOP, front)
+        elsif kind == :body
+          view.line_width = 1
+          view.drawing_color = Sketchup::Color.new(110, 120, 135)
+          view.draw(GL_LINE_LOOP, [[x0, d0], [x1, d0], [x1, d1], [x0, d1]].map { |x, d| world(plan, x, d, z0) })
+          view.draw(GL_LINE_LOOP, [[x0, d0], [x1, d0], [x1, d1], [x0, d1]].map { |x, d| world(plan, x, d, z1) })
+        end
+      end
+      hb = parts.find { |q| q[0] == '후드 본체' }
+      if hb
+        sc = view.screen_coords(world(plan, (hb[2] + hb[3]) / 2.0, o[:d], 60.0))
+        begin
+          view.draw_text(Geom::Point3d.new(sc.x - 46, sc.y - 8, 0), "후드 #{o[:hood_w].round} (↑ ↓ 로 옮기기)", color: Sketchup::Color.new(40, 46, 58), size: 12, bold: true)
+        rescue StandardError
+          nil
+        end
+      end
+      view.line_width = 3
+      view.drawing_color = Sketchup::Color.new(215, 50, 40)
+      a = world(plan, 0, 0, -o[:drop]); b = world(plan, plan[:w], 0, -o[:drop])
+      view.draw(GL_LINES, [a, b])
+      sc = view.screen_coords(Geom.linear_combination(0.5, a, 0.5, b))
+      txt = "가로 #{plan[:w].round} · 문 #{doors}짝 · 한 짝 폭 #{dw ? dw.round(1).to_s.sub(/\.0$/, '') : '-'} · 틈 #{o[:gap].round(1).to_s.sub(/\.0$/, '')}"
+      begin
+        view.draw_text(Geom::Point3d.new(sc.x - 90, sc.y + 8, 0), txt, color: Sketchup::Color.new(215, 50, 40), size: 13, bold: true)
+      rescue StandardError
+        view.draw_text(Geom::Point3d.new(sc.x - 90, sc.y + 8, 0), txt)
+      end
+      doors
+    end
+  end
+
+  # ---------------------------------------------------------------
+  # 도구: 네모 박스를 가구로 바꾸기
+  #   1) 박스의 앞면(문이 달릴 면)을 클릭 → 설정창이 뜨고, 그 박스 자리에 미리보기가 생긴다
+  #   2) 설정을 바꿀 때마다 미리보기가 따라 바뀐다. ← → 방향키 = 문 짝수 줄이기/늘리기 (가로를 똑같이 나눈다)
+  #   3) 설정창의 만들기(또는 Enter) → 박스가 가구로 바뀐다
+  # ---------------------------------------------------------------
+  class BoxTool
+    @@cursor = nil unless defined?(@@cursor)
+
+    # box 를 주면 (탭을 바꿨을 때) 그 박스를 바로 지금 탭의 가구로 보여 준다
+    def initialize(box = nil)
+      @pre = box
+    end
+
+    def activate
+      @box = nil
+      @hover = nil
+      @gone = false
+      Hub.enter(self)
+      help
+      pre = @pre
+      @pre = nil
+      if pre
+        route(pre, Sketchup.active_model.active_view, true)
+      else
+        Hub.idle           # 가구 버튼을 누르면 지금 탭의 설정창이 바로 뜬다
+      end
+    end
+
+    # 고른 박스를 지금 탭(상부장·하부장·키큰장)의 가구로 넘긴다
+    def route(box, view, later = false)
+      mode = Hub.mode
+      if mode == 'lower' || mode == 'tall' || mode == 'closet' || (mode == 'upper' && defined?(Upper::Tool))
+        go = lambda { Sketchup.active_model.select_tool(mode == 'lower' ? Lower::Tool.new(box) : (mode == 'closet' ? Closet::Tool.new(box) : (mode == 'upper' ? Upper::Tool.new(box) : Tall::Tool.new(box)))) }
+        later ? UI.start_timer(0, false) { go.call } : go.call
+        return
+      end
+      @box = box
+      @hover = nil
+      @hood_k = nil
+      @view = view
+      Hub.box = box
+      Hub.close_all
+      Panel.show(self, box[:plan][:w], box[:h], box[:d])
+      help
+      view.invalidate
+    end
+
+    def onSetCursor
+      @@cursor ||= begin
+        ic = File.join(File.dirname(__FILE__), 'cursor.png')
+        File.exist?(ic) ? UI.create_cursor(ic, 1, 1) : nil
+      end
+      UI.set_cursor(@@cursor) if @@cursor
+    end
+
+    def deactivate(view)
+      @gone = true
+      Hub.close_all unless Hub.ghost_up?      # 예시 설정창은 그대로 둔다 (닫았다 다시 띄우면 깜빡인다)
+      Hub.leave(self)        # 선택 도구 등으로 나간 것이면 설정창을 다시 띄워 둔다
+      view.invalidate
+    end
+
+    def resume(view)
+      help
+      view.invalidate
+    end
+
+    def help
+      Sketchup.status_text = if @box
+                               "상부장: 설정창에서 고르면 박스에 미리보기가 바뀝니다. | ← → = 문 짝수 (지금 #{@doors || '-'}짝) | ↑ ↓ = 후드 자리 옮기기 | Enter = 만들기 | Esc = 취소"
+                             else
+                               '가구: 설정창 위의 탭(상부장 · 하부장 · 주방 키큰장)을 고르고, 가구로 바꿀 네모 박스의 앞면(문이 달릴 면)을 클릭하세요.'
+                             end
+    end
+
+    # 지금 설정 + 박스에서 읽은 높이·깊이
+    def opts
+      o = DabinFurniture.opts
+      return o unless @box
+      o[:h] = @box[:h]                    # 높이·깊이는 박스 크기 그대로 (문 내림은 박스 아래로 더 내려간다)
+      o[:d] = @box[:d]
+      o[:hood_k] = @hood_k if @hood_k
+      o
+    end
+
+    # 마우스 아래의 박스를 읽는다. { ents: 지울 것들, plan:, h:, d: } 또는 nil
+    def read_box(view, x, y)
+      model = view.model
+      ph = view.pick_helper
+      ph.do_pick(x, y)
+      path = ph.path_at(0)
+      return nil unless path && !path.empty?
+      face = path.last
+      tr = ph.transformation_at(0)
+      top = path.find { |e| e.is_a?(Sketchup::Group) || e.is_a?(Sketchup::ComponentInstance) }
+      if top && top.get_attribute(DICT, 'kind')
+        # 이미 만든 가구: 하부장이면 클릭해서 고칠 수 있다 (나머지는 전처럼 박스로 보지 않는다)
+        return nil unless path.first.equal?(top) && defined?(Lower) && Lower.respond_to?(:read_made)
+        if top.get_attribute(DICT, 'kind') == 'set'      # 코너로 이어진 세트(한 덩어리): 마우스가 올라간 쪽 다리를 고친다
+          ip = view.inputpoint(x, y)
+          return ip && ip.valid? ? Lower.read_leg(model, top, ip.position) : nil
+        end
+        return Lower.read_made(model, top)
+      end
+      eye_dir = view.camera.direction.reverse
+      nrm = nil
+      if face.is_a?(Sketchup::Face)
+        nrm = face.normal.transform(tr)
+        nrm = nil if nrm.length.to_f < 1.0e-9 || nrm.z.to_f.abs / nrm.length.to_f > 0.5
+      end
+      nrm ||= eye_dir
+      nrm = Geom::Vector3d.new(nrm.x, nrm.y, 0)
+      return nil if nrm.length.to_f < 1.0e-9
+      nrm.normalize!
+      if top
+        t = top.transformation
+        bb = top.definition.bounds
+        pts = (0..7).map { |i| bb.corner(i).transform(t) }
+        cands = [t.xaxis, t.xaxis.reverse, t.yaxis, t.yaxis.reverse].map { |v| Geom::Vector3d.new(v.x, v.y, 0) }.select { |v| v.length.to_f > 1.0e-9 }
+        cands.each(&:normalize!)
+        out = cands.max_by { |v| v % nrm }
+        ents = [top]
+      else
+        return nil unless face.is_a?(Sketchup::Face)
+        all = face.all_connected
+        pts = all.grep(Sketchup::Edge).flat_map { |e| [e.start.position, e.end.position] }
+        return nil if pts.size < 8
+        out = nrm
+        ents = all
+      end
+      return nil unless out
+      # ㄱ자·ㄷ자로 한 덩어리로 그린 박스: 클릭한 면이 있는 다리 하나를 박스로 읽는다 (클릭하면 다리별 박스로 나눈다)
+      fs = top ? top.definition.entities.grep(Sketchup::Face) : all.grep(Sketchup::Face)
+      bent = bent_box(fs, top ? top.transformation : Geom::Transformation.new, face, tr, out, ents)
+      return bent if bent.is_a?(Hash)
+      return nil if bent == :no
+      right = Z_AXIS * out
+      base = pts.first
+      rs = pts.map { |q| (q - base) % right }; os = pts.map { |q| (q - base) % out }; zs = pts.map { |q| q.z.to_f }
+      w = (rs.max - rs.min) * 25.4; d = (os.max - os.min) * 25.4; h = (zs.max - zs.min) * 25.4
+      return nil if w < 150.0 || d < 100.0 || h < 150.0
+      origin = Geom::Point3d.new(base.x, base.y, zs.min).offset(right, rs.min).offset(out, os.min)
+      { ents: ents, plan: { origin: origin, right: right, out: out, w: w }, h: h, d: d }
+    rescue StandardError => e
+      DabinFurniture.log("박스 읽기 오류: #{e.class}: #{e.message}")
+      nil
+    end
+
+    # 바닥 모양이 ㄱ자(꼭짓점 6)·ㄷ자(8)인 덩어리에서, 클릭한 면이 앞면인 다리를 읽는다.
+    #   그 다리는 클릭한 앞면의 길이만 차지한다 (코너 자리는 옆 다리가 벽 끝까지 가진다).
+    #   돌려주는 것: 박스(Hash, :split 에 나눌 정보) · :no = ㄱ/ㄷ자인데 이 면으로는 못 읽음 · nil = ㄱ/ㄷ자가 아님
+    def bent_box(faces, t, face, tr, out, ents)
+      mm = 1.0 / 25.4
+      hz = faces.select { |f| f.valid? && f.normal.transform(t).normalize.z.abs > 0.99 }
+      return nil if hz.size < 2
+      zof = lambda { |f| f.vertices.first.position.transform(t).z.to_f }
+      bot = hz.min_by { |f| zof.call(f) }
+      z0 = zof.call(bot); z1 = zof.call(hz.max_by { |f| zof.call(f) })
+      poly = bot.outer_loop.vertices.map { |v| q = v.position.transform(t); Geom::Point3d.new(q.x, q.y, 0) }
+      n = poly.size
+      return nil unless (n == 6 || n == 8) && bot.loops.size == 1
+      return :no unless face.is_a?(Sketchup::Face) && z1 - z0 >= 150.0 * mm
+      right = Z_AXIS * out
+      segs = (0...n).map { |i| [poly[i], poly[(i + 1) % n]] }
+      return :no unless segs.all? { |a, b| d = b - a; d.length.to_f > 1.0e-6 && ((d.normalize % out).abs < 0.02 || (d.normalize % right).abs < 0.02) }
+      c = face.bounds.center.transform(tr)
+      base = Geom::Point3d.new(c.x, c.y, 0)
+      par = segs.select { |a, b| ((b - a).normalize % out).abs < 0.02 }.map { |a, b| [(a - base) % out, *[(a - base) % right, (b - base) % right].minmax] }
+      bk = par.select { |sv, r0, r1| sv < -100.0 * mm && r0 <= 0.0 && r1 >= 0.0 }.max_by { |q| q[0] }
+      return :no unless bk
+      dd = -bk[0]
+      fr = par.find { |sv, r0, r1| sv.abs < 2.0 * mm && r0 <= 0.0 && r1 >= 0.0 }
+      e = 5.0 * mm
+      inside = lambda do |a, b|
+        next false if b - a < 150.0 * mm
+        [[a + e, -e], [b - e, -e], [b - e, -dd + e], [a + e, -dd + e], [(a + b) / 2.0, -dd / 2.0], [a + e, -dd / 2.0], [b - e, -dd / 2.0]].all? do |r, sv|
+          Geom.point_in_polygon_2D(base.offset(right, r).offset(out, sv), poly, true)
+        end
+      end
+      ext = ((fr ? [[fr[1], fr[2]]] : []) + [[bk[1], bk[2]]]).find { |a, b| inside.call(a, b) }      # 클릭한 앞면의 길이만 이 다리로 본다 (코너 자리는 옆 다리가 벽까지 가진다)
+      return :no unless ext
+      a, b = ext
+      pre = { l: bk[1] < a - 100.0 * mm ? { t: :butt, x: 0.0 } : nil, r: bk[2] > b + 100.0 * mm ? { t: :butt, x: 0.0 } : nil }
+      at = lambda { |r, sv, z| q = base.offset(right, r).offset(out, sv); Geom::Point3d.new(q.x, q.y, z) }
+      { ents: ents, plan: { origin: at.call(a, -dd, z0), right: right, out: out, w: (b - a) / mm }, h: (z1 - z0) / mm, d: dd / mm,
+        pre: pre, split: { poly: poly.map { |q| Geom::Point3d.new(q.x, q.y, z0) }, rect: [at.call(a, 0.0, z0), at.call(b, 0.0, z0), at.call(b, -dd, z0), at.call(a, -dd, z0)], h: z1 - z0 } }
+    rescue StandardError => e2
+      DabinFurniture.log("ㄱ자 박스 읽기 오류: #{e2.class}: #{e2.message}")
+      :no
+    end
+
+    # ㄱ자·ㄷ자 덩어리를 다리별 박스로 나눈다: 클릭한 다리 = 박스 하나(이것을 가구로 바꾼다), 나머지 = 박스로 남겨 둔다 (다음에 클릭해서 만든다)
+    def split_box(model, box, own_op = true)      # own_op = false 면 부르는 쪽의 작업(되돌리기 한 번) 안에서 한다
+      sp = box[:split]
+      up = lambda do |ents, pts|
+        f = ents.add_face(pts)
+        f.reverse! if f.normal.z < 0
+        f.pushpull(sp[:h])
+      end
+      model.start_operation('ㄱ자 박스 나누기', true) if own_op
+      ae = model.active_entities
+      gone = box[:ents].select(&:valid?)
+      ae.erase_entities(gone) unless gone.empty?
+      leg = ae.add_group
+      up.call(leg.entities, sp[:rect])
+      # 나머지 = 덩어리 바닥에서 클릭한 다리를 뺀 것. 모눈으로 잘라 남는 칸만 그린 뒤, 칸 사이 선을 지워 한 면으로 합친다
+      pl = box[:plan]; o = pl[:origin]; z0 = sp[:rect][0].z
+      loc = lambda { |q| [(q - o) % pl[:right], (q - o) % pl[:out]] }
+      lp = sp[:poly].map { |q| loc.call(q) }
+      rr = sp[:rect].map { |q| loc.call(q) }
+      r0, r1 = rr.map { |q| q[0] }.minmax; s0, s1 = rr.map { |q| q[1] }.minmax
+      uniq = lambda { |vals| vals.sort.each_with_object([]) { |v, acc| acc << v if acc.empty? || (v - acc.last).abs > 0.02 } }
+      rs = uniq.call(lp.map { |q| q[0] } + [r0, r1]); ss = uniq.call(lp.map { |q| q[1] } + [s0, s1])
+      flat = sp[:poly].map { |q| Geom::Point3d.new(q.x, q.y, 0) }
+      w3 = lambda { |r, sv| q = o.offset(pl[:right], r).offset(pl[:out], sv); Geom::Point3d.new(q.x, q.y, z0) }
+      tmp = ae.add_group
+      (0...rs.size - 1).each do |i|
+        (0...ss.size - 1).each do |j|
+          cr = (rs[i] + rs[i + 1]) / 2.0; cs = (ss[j] + ss[j + 1]) / 2.0
+          next if cr > r0 && cr < r1 && cs > s0 && cs < s1
+          c3 = w3.call(cr, cs)
+          next unless Geom.point_in_polygon_2D(Geom::Point3d.new(c3.x, c3.y, 0), flat, false)
+          tmp.entities.add_face(w3.call(rs[i], ss[j]), w3.call(rs[i + 1], ss[j]), w3.call(rs[i + 1], ss[j + 1]), w3.call(rs[i], ss[j + 1]))
+        end
+      end
+      inner = tmp.entities.grep(Sketchup::Edge).select { |e| e.faces.size == 2 }
+      tmp.entities.erase_entities(inner) unless inner.empty?
+      rests = tmp.entities.grep(Sketchup::Face).map do |f|
+        ps = f.outer_loop.vertices.map(&:position)
+        n = ps.size                                   # 한 줄 위에 놓인 중간 점은 뺀다 (모눈에서 생긴 점) - 네모는 꼭짓점 4개만 남게
+        (0...n).reject { |i| a = ps[i - 1]; b = ps[i]; c = ps[(i + 1) % n]; ((b - a) * (c - b)).length.to_f < 1.0e-6 }.map { |i| ps[i] }
+      end
+      tmp.erase!
+      rest = rests.map { |pts| g = ae.add_group; up.call(g.entities, pts); g.set_attribute(DICT, 'leg', 1); { g: g, pts: pts } }      # 남은 다리 표시: 먼저 만드는 장이 이 박스를 보고 코너를 미리 맞춘다
+      model.commit_operation if own_op
+      box.merge(ents: [leg], rest: rest, rect: sp[:rect]).reject { |k, _| k == :split }      # rest = 남은 다리 박스들 (하부장은 만들 때 같이 만들어 한 덩어리로 합친다)
+    rescue StandardError => e
+      model.abort_operation if own_op
+      DabinFurniture.log("ㄱ자 박스 나누기 오류: #{e.class}: #{e.message}")
+      nil
+    end
+
+    def onMouseMove(_flags, x, y, view)
+      return if @box
+      @hover = read_box(view, x, y)
+      view.tooltip = if !@hover then ''
+                     elsif @hover[:split] then "ㄱ자 박스의 이쪽 다리 #{@hover[:plan][:w].round}×#{@hover[:h].round}×#{@hover[:d].round} — 이 면이 앞"
+                     elsif @hover[:edit] then "하부장 #{@hover[:plan][:w].round}×#{@hover[:h].round}×#{@hover[:d].round} — 클릭하면 고칩니다"
+                     else "박스 #{@hover[:plan][:w].round}×#{@hover[:h].round}×#{@hover[:d].round} — 이 면이 앞"
+                     end
+      view.invalidate
+    end
+
+    def onLButtonDown(_flags, x, y, view)
+      if @box
+        # 박스를 고른 뒤의 클릭 = 후드 자리 정하기 (후드를 골랐을 때만). 클릭한 곳에서 가장 가까운 자리로 옮긴다
+        return unless DabinFurniture.hood != 'none'
+        pl = @box[:plan]
+        ray = view.pickray(x, y)
+        pt = Geom.intersect_line_plane(ray, [Preview.world(pl, 0, @box[:d], 0), pl[:out]])
+        return UI.beep unless pt
+        sx = ((pt - pl[:origin]) % pl[:right]) * 25.4
+        best = nil
+        o = opts
+        13.times do |k|
+          o[:hood_k] = k
+          hb = Parts.upper(o, pl[:w]).find { |q| q[0] == '후드 본체' }
+          break unless hb
+          d = ((hb[2] + hb[3]) / 2.0 - sx).abs
+          best = [d, k] if best.nil? || d < best[0]
+          break if k >= Parts.meta[:n]
+        end
+        return UI.beep unless best
+        @hood_k = best[1]
+        changed
+        return
+      end
+      box = read_box(view, x, y)
+      unless box
+        UI.beep
+        Sketchup.status_text = '네모 박스(그룹이나 그냥 그린 상자)의 앞면을 클릭해 주세요. 가로·높이 150, 깊이 100 이상이어야 합니다.'
+        return
+      end
+      if box[:split] && Hub.mode != 'lower'    # ㄱ자·ㄷ자 덩어리: 하부장은 클릭만으로는 나누지 않는다 (만들기를 누를 때 한 번에 만든다). 다른 탭은 다리별 박스로 나누고 클릭한 다리를 가구로 바꾼다
+        box = split_box(view.model, box)
+        unless box
+          UI.beep
+          Sketchup.status_text = 'ㄱ자 박스를 나누지 못했습니다. 다리별로 따로 박스를 그려 주세요.'
+          return
+        end
+      end
+      Sketchup.write_default(DICT, 'hub_tab', 'lower') if box[:pendleg]      # 하부장 세트 안의 아직 안 만든 다리: 하부장 탭으로 만든다
+      if box[:edit]            # 만들어 둔 하부장을 클릭했다: 그 하부장의 설정을 불러와 하부장 탭으로 연다
+        Lower.load_cfg(box[:cfg])
+        Sketchup.write_default(DICT, 'hub_tab', 'lower')
+        Sketchup.status_text = '하부장 고치기: 이 하부장은 설정이 저장되기 전에 만든 것이라 칸 종류만 불러왔습니다 (칸 폭·싱크볼 등은 다시 정해 주세요).' if box[:old]
+      end
+      route(box, view)
+    end
+
+    # 설정창에서 값이 바뀌었다
+    def changed
+      Panel.push(self)
+      (@view || Sketchup.active_model.active_view).invalidate
+    end
+
+    def box_w
+      @box ? @box[:plan][:w] : 1200.0
+    end
+
+    def step_doors(by)
+      return unless @box
+      # 후드가 있으면 후드 칸의 문은 빼고, 나머지 문의 짝수를 바꾼다
+      cur = @doors || 1
+      if DabinFurniture.hood != 'none'
+        Parts.upper(opts, box_w)
+        cur = Parts.meta[:n] if Parts.meta[:k]
+      end
+      n = [[cur + by, 1].max, 12].min
+      Sketchup.write_default(DICT, 'doors', n.to_f)
+      Panel.set_doors(n)
+      changed
+    end
+
+    # 후드 자리를 문 한 짝씩 옮긴다 (by = +1 오른쪽, -1 왼쪽)
+    def step_hood(by)
+      return unless @box && DabinFurniture.hood != 'none'
+      Parts.upper(opts, box_w)
+      m = Parts.meta
+      return if m[:k].nil?
+      @hood_k = [[m[:k] + by, 0].max, m[:n]].min
+      changed
+    end
+
+    def onKeyDown(key, _repeat, _flags, view)
+      return unless @box
+      if key == VK_LEFT
+        step_doors(-1)
+      elsif key == VK_RIGHT
+        step_doors(1)
+      elsif key == VK_UP
+        step_hood(1)
+      elsif key == VK_DOWN
+        step_hood(-1)
+      else
+        return
+      end
+      true
+    end
+
+    def onReturn(view)
+      commit if @box
+    end
+
+    def onCancel(_reason, view)
+      cancel
+    end
+
+    def closed
+      cancel if @box && !@gone
+    end
+
+    def cancel
+      @hood_k = nil
+      @box = nil
+      Hub.box = nil
+      Panel.close
+      help
+      Sketchup.active_model.active_view.invalidate
+      Hub.idle unless @gone
+    end
+
+    # 박스를 가구로 바꾼다
+    def commit
+      return unless @box
+      model = Sketchup.active_model
+      o = opts
+      plan = @box[:plan]
+      model.start_operation('박스를 상부장으로', true)
+      begin
+        _g, parts = Builder.build(model, plan, plan[:w], o)
+        gone = @box[:ents].select { |e| e.valid? }
+        model.active_entities.erase_entities(gone) unless gone.empty?
+        model.commit_operation
+        DabinFurniture.log("박스→상부장: #{DabinFurniture.label(plan[:w], o)} | 부재 #{parts.size} (문 #{parts.count { |q| q[1] == :door }}짝)")
+      rescue StandardError => e
+        model.abort_operation
+        DabinFurniture.log("박스→상부장 오류: #{e.class}: #{e.message} | #{(e.backtrace || []).first(5).join(' | ')}")
+        UI.messagebox("가구로 바꾸지 못했습니다.\n#{e.message}")
+      end
+      @box = nil
+      Hub.box = nil
+      Panel.close
+      help
+      model.active_view.invalidate
+      Hub.idle unless @gone
+    end
+
+    def getExtents
+      bb = Geom::BoundingBox.new
+      b = @box || @hover
+      if b
+        pl = b[:plan]
+        [[0, 0, -100], [pl[:w], b[:d], b[:h]]].each { |q| bb.add(Preview.world(pl, *q)) }
+      end
+      bb
+    end
+
+    def draw(view)
+      if @box
+        @doors = Preview.draw(view, @box[:plan], opts)
+        help
+      elsif @hover
+        # 올려놓은 박스: 테두리와, 앞으로 볼 면을 파랗게 표시
+        pl = @hover[:plan]; w = pl[:w]; d = @hover[:d]; h = @hover[:h]
+        front = [[0, 0], [w, 0], [w, h], [0, h]].map { |x, z| Preview.world(pl, x, d, z) }
+        view.drawing_color = Sketchup::Color.new(40, 110, 230, 70)
+        view.draw(GL_POLYGON, front)
+        view.line_width = 3
+        view.drawing_color = Sketchup::Color.new(30, 90, 200)
+        view.draw(GL_LINE_LOOP, front)
+        sc = view.screen_coords(Preview.world(pl, w / 2.0, d, h / 2.0))
+        begin
+          view.draw_text(Geom::Point3d.new(sc.x - 20, sc.y - 8, 0), '앞 (문)', color: Sketchup::Color.new(30, 90, 200), size: 13, bold: true)
+        rescue StandardError
+          view.draw_text(Geom::Point3d.new(sc.x - 20, sc.y - 8, 0), '앞 (문)')
+        end
+      end
+    end
+  end
+
+  # ---------------------------------------------------------------
+  # 도구: 시작점 클릭 → 가로 끝 클릭 (또는 숫자 입력)
+  # ---------------------------------------------------------------
+  class UpperTool
+    @@cursor = nil unless defined?(@@cursor)
+
+    def activate
+      @ip = Sketchup::InputPoint.new
+      @ip1 = Sketchup::InputPoint.new
+      reset
+      help
+    end
+
+    def onSetCursor
+      @@cursor ||= begin
+        ic = File.join(File.dirname(__FILE__), 'cursor.png')
+        File.exist?(ic) ? UI.create_cursor(ic, 1, 1) : nil
+      end
+      UI.set_cursor(@@cursor) if @@cursor
+    end
+
+    def reset
+      @p0 = nil
+      @out = nil
+      @plan = nil
+    end
+
+    def deactivate(view)
+      view.invalidate
+    end
+
+    def resume(view)
+      help
+      view.invalidate
+    end
+
+    def help
+      Sketchup.status_text = if @p0
+                               '상부장: 가로 끝을 클릭하거나, 가로 치수를 숫자로 입력하세요. | Shift = 축 고정 | Esc = 다시'
+                             else
+                               '상부장: 벽에서 시작점(상부장 아래쪽 한쪽 끝)을 클릭하세요.'
+                             end
+      Sketchup.vcb_label = '가로'
+      Sketchup.vcb_value = @plan ? "#{@plan[:w].round}mm" : ''
+    end
+
+    def enableVCB?
+      true
+    end
+
+    def onCancel(_reason, view)
+      view.lock_inference
+      reset
+      help
+      view.invalidate
+    end
+
+    def onKeyDown(key, _repeat, _flags, view)
+      return unless key == CONSTRAIN_MODIFIER_KEY && @p0 && @ip.valid?
+      view.lock_inference(@ip, @ip1)
+      true
+    end
+
+    def onKeyUp(key, _repeat, _flags, view)
+      view.lock_inference if key == CONSTRAIN_MODIFIER_KEY
+    end
+
+    # 첫 점을 찍은 면에서 벽의 방향(방 쪽)을 읽는다. 선 면이 아니면 nil
+    def wall_out(view)
+      face = @ip.face
+      return nil unless face
+      n = face.normal.transform(@ip.transformation)
+      return nil if n.length.to_f < 1.0e-9
+      n.normalize!
+      return nil if n.z.to_f.abs > 0.3
+      n = Geom::Vector3d.new(n.x, n.y, 0)
+      n.normalize!
+      n.reverse! if (n % (view.camera.eye - @ip.position)) < 0
+      n
+    end
+
+    # 지금 마우스 자리(또는 입력한 가로)로 놓일 자리를 계산
+    def plan_for(view, pt, width_mm = nil)
+      out = @out
+      unless out
+        # 벽을 못 읽었으면: 끄는 방향과 직각이고 보는 쪽을 향한 방향을 방 쪽으로 본다
+        v = pt - @p0
+        v = Geom::Vector3d.new(v.x, v.y, 0)
+        return nil if v.length.to_f < 10.0 * MM
+        v.normalize!
+        out = Geom::Vector3d.new(-v.y, v.x, 0)
+        out.reverse! if (out % (view.camera.eye - @p0)) < 0
+      end
+      right = Z_AXIS * out            # 앞(방 쪽)에서 벽을 볼 때의 오른쪽
+      s = (pt - @p0) % right
+      w = width_mm ? width_mm * MM : s.abs
+      w = (w * 25.4 / 10.0).round * 10.0 * MM unless width_mm     # 마우스로는 10 단위
+      return nil if w < 150.0 * MM
+      dir = s >= 0 ? 1.0 : -1.0
+      dir = @last_dir || 1.0 if width_mm && s.abs < 1.0 * MM
+      @last_dir = dir
+      origin = dir > 0 ? @p0 : @p0.offset(right, -w)
+      { origin: origin, right: right, out: out, w: w * 25.4 }
+    end
+
+    def onMouseMove(_flags, x, y, view)
+      @p0 ? @ip.pick(view, x, y, @ip1) : @ip.pick(view, x, y)
+      view.tooltip = @ip.tooltip
+      @plan = @p0 && @ip.valid? ? plan_for(view, @ip.position) : nil
+      Sketchup.vcb_value = "#{@plan[:w].round}mm" if @plan
+      view.tooltip = DabinFurniture.label(@plan[:w]) if @plan
+      view.invalidate
+    end
+
+    def onUserText(text, view)
+      return UI.beep unless @p0
+      v = text.to_s.gsub(/[^0-9.]/, '').to_f
+      return UI.beep if v < 150.0 || v > 6000.0
+      plan = plan_for(view, @ip.valid? ? @ip.position : @p0, v)
+      return UI.beep unless plan
+      place(view, plan)
+    end
+
+    def world(plan, x, d, z)
+      Preview.world(plan, x, d, z)
+    end
+
+    def getExtents
+      bb = Geom::BoundingBox.new
+      bb.add(@p0) if @p0
+      bb.add(@ip.position) if @ip && @ip.valid?
+      if @plan
+        o = DabinFurniture.opts
+        [[0, 0, -o[:drop]], [@plan[:w], o[:d], o[:h]]].each { |q| bb.add(world(@plan, *q)) }
+      end
+      bb
+    end
+
+    def draw(view)
+      @ip.draw(view) if @ip.valid? && @ip.display?
+      return unless @plan
+      Preview.draw(view, @plan, DabinFurniture.opts)
+    end
+
+    def place(view, plan)
+      model = view.model
+      model.start_operation('상부장 넣기', true)
+      begin
+        _g, parts = Builder.build(model, plan, plan[:w])
+        model.commit_operation
+        DabinFurniture.log("넣기: #{DabinFurniture.label(plan[:w])} | 부재 #{parts.size} (문 #{parts.count { |q| q[1] == :door }}짝) | 벽 #{@out ? '읽음' : '못 읽어 끄는 방향으로'}")
+      rescue StandardError => e
+        model.abort_operation
+        DabinFurniture.log("넣기 오류: #{e.class}: #{e.message} | #{(e.backtrace || []).first(5).join(' | ')}")
+        UI.messagebox("상부장을 넣지 못했습니다.\n#{e.message}")
+      end
+      view.lock_inference
+      reset
+      help
+      view.invalidate
+    end
+
+    def onLButtonDown(_flags, x, y, view)
+      @p0 ? @ip.pick(view, x, y, @ip1) : @ip.pick(view, x, y)
+      return UI.beep unless @ip.valid?
+      unless @p0
+        @p0 = @ip.position
+        @out = wall_out(view)
+        @ip1.copy!(@ip)
+        help
+        view.invalidate
+        return
+      end
+      plan = plan_for(view, @ip.position)
+      unless plan
+        UI.beep
+        Sketchup.status_text = '가로가 너무 짧습니다 (150 이상). 끝점을 다시 클릭하거나 숫자를 입력하세요.'
+        return
+      end
+      place(view, plan)
+    end
+  end
+
+  # ---------------------------------------------------------------
+  # 설정창
+  # ---------------------------------------------------------------
+  module Panel
+    def self.num(v)
+      v.round(1).to_s.sub(/\.0$/, '')
+    end
+
+    def self.icon_data
+      f = File.join(File.dirname(__FILE__), 'icon.png')
+      File.exist?(f) ? 'data:image/png;base64,' + Base64.strict_encode64(File.binread(f)) : ''
+    rescue StandardError
+      ''
+    end
+
+    # live = 박스 모드(바꿀 때마다 바로 미리보기). bw·bh·bd = 박스 크기
+    def self.html(live = false, bw = 1200.0, bh = nil, bd = nil)
+      vals = DabinFurniture.fields.keys.map { |k| "#{k}:#{num(DabinFurniture.get(k))}" }.join(',')
+      rows = lambda do |keys|
+        keys.map { |k| "<div class=\"row2\"><label>#{DabinFurniture.fields[k][0]}</label><div class=\"num\"><input id=\"#{k}\" type=\"number\"><i>#{{ 'doors' => '짝', 'shelves' => '단' }[k] || 'mm'}</i></div></div>" }.join
+      end
+      <<-HTML
+<!DOCTYPE html><html><head><meta charset="UTF-8"><style>
+*{box-sizing:border-box}
+body{margin:0;font-family:'Malgun Gothic','Segoe UI',sans-serif;background:#eef1f5;color:#1f2733;user-select:none}
+.head{display:flex;align-items:center;gap:10px;padding:12px 16px;background:#fff;border-bottom:1px solid #dde2ea}
+.head img{width:30px;height:30px}.head b{font-size:15px}.head span{font-size:12px;color:#7a8494;margin-left:auto}
+.wrap{display:flex;gap:14px;padding:14px 16px 0}
+.form{width:300px}
+.row{margin-bottom:10px}
+label{display:block;font-size:12px;color:#5d6877;margin-bottom:4px;font-weight:bold}
+.seg{display:flex;background:#e3e7ee;border-radius:9px;padding:3px;gap:3px}
+.seg button{flex:1;border:0;background:transparent;border-radius:7px;padding:7px 0;font-size:13px;font-family:inherit;color:#4a5564;cursor:pointer;white-space:nowrap}
+.seg button.on{background:#fff;color:#1857c2;font-weight:bold;box-shadow:0 1px 2px rgba(20,40,80,.18)}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:6px 10px;margin-bottom:10px}
+.row2 label{font-weight:normal;margin-bottom:2px}
+.num{display:flex;align-items:center;background:#fff;border:1px solid #cfd5df;border-radius:8px;padding:0 8px}
+.num input{flex:1;width:10px;border:0;outline:0;font-size:14px;font-family:inherit;padding:6px 0;text-align:right;background:transparent}
+.num i{font-style:normal;font-size:11px;color:#8a94a3;margin-left:4px}
+.chk{display:flex;gap:14px;font-size:13px;margin:6px 2px 0}
+.chk label{display:flex;align-items:center;gap:5px;font-weight:normal;font-size:13px;color:#1f2733;margin:0}
+.view{flex:1;background:#fff;border:1px solid #dde2ea;border-radius:12px;text-align:center;padding-bottom:8px}
+.cap{font-size:12px;color:#7a8494;margin:9px 0 0}
+.more{font-size:12px;color:#1857c2;cursor:pointer;margin:0 2px 8px}
+.note{font-size:12px;color:#7a8494;line-height:1.6;margin:4px 0 0}
+.foot{display:flex;justify-content:flex-end;gap:8px;padding:12px 16px 14px}
+.foot button{min-width:92px;font-family:inherit;font-size:14px;padding:9px 0;border-radius:9px;border:1px solid #cfd5df;background:#fff;color:#3c4654;cursor:pointer}
+.foot button.ok{background:#1f66d1;border-color:#1f66d1;color:#fff;font-weight:bold}
+</style></head><body>
+#{Hub.tabs_html('upper')}
+<div class="head"><img src="#{icon_data}"><b>가구 · 상부장</b><span>#{live ? "박스 #{bw.round} × #{bh.round} × #{bd.round} · ← → 문 짝수" : '예시 크기 — 박스 앞면을 클릭하면 그 자리에 만듭니다'}</span></div>
+<div class="wrap">
+  <div class="form">
+    <div class="row"><label>몰딩</label><div class="seg" id="mould"></div></div>
+    <div class="row"><label>옆 마감</label><div class="seg" id="ep"></div>
+      <div class="chk" id="epside"><label><input type="checkbox" id="ep_l">왼쪽에 EP</label><label><input type="checkbox" id="ep_r">오른쪽에 EP</label></div></div>
+    <div class="row"><label>후드</label><div class="seg" id="hood"></div><div class="note" id="hoodnote" style="display:none">후드 자리: ↑ ↓ 키로 문 한 짝씩 옮깁니다 (박스 앞면 클릭도 됩니다). 나머지 문은 모두 같은 폭으로 나뉩니다.</div></div>
+    <div class="grid">#{rows.call(%w[h d doors gap drop mh fl fr shelves])}</div>
+    <div class="more" onclick="var m=document.getElementById('morebox');m.style.display=m.style.display=='none'?'grid':'none';">두께 바꾸기 (통 · 문 · EP) ▾</div>
+    <div class="grid" id="morebox" style="display:none">#{rows.call(%w[t door_t ep_t])}</div>
+    <div class="note">#{live ? '가로·높이·깊이는 박스 크기 그대로입니다. 바꿀 때마다 박스에 미리보기가 바뀝니다.' : '가로는 벽에서 두 점을 찍어 정합니다 (숫자 입력도 됩니다).'}</div>
+  </div>
+  <div class="view">
+    <div class="cap">앞에서 본 모습 #{live ? '' : '(가로 1200 예시)'}</div>
+    <svg id="front" width="330" height="250" viewBox="0 0 330 250"></svg>
+    <div class="cap">위에서 본 모습 · 아래가 방 쪽</div>
+    <svg id="top" width="330" height="120" viewBox="0 0 330 120"></svg>
+  </div>
+</div>
+<div class="foot"><button onclick="sketchup.cancel()">취소</button><button class="ok" onclick="ok()">#{live ? '만들기' : '확인'}</button></div>
+<script>
+var LIVE=#{live ? 'true' : 'false'},BW=#{num(bw)},BH=#{bh ? num(bh) : 0},BD=#{bd ? num(bd) : 0};
+var v={#{vals}},hood='#{DabinFurniture.hood}',mould='#{DabinFurniture.mould}',ep='#{DabinFurniture.ep_mode}',epl=#{DabinFurniture.flag('ep_l', false)},epr=#{DabinFurniture.flag('ep_r', false)};
+function el(id){return document.getElementById(id);}
+function seg(id,items,sel,fn){
+  var h='';items.forEach(function(it){h+='<button data-k="'+it[0]+'" class="'+(it[0]==sel?'on':'')+'">'+it[1]+'</button>';});
+  el(id).innerHTML=h;
+  Array.prototype.forEach.call(el(id).children,function(b){b.onclick=function(){fn(b.getAttribute('data-k'));};});
+}
+var COL={door:['#dfe8f8','#1f5fc4'],mould:['#fde2c4','#d8690a'],filler:['#fde2c4','#d8690a'],ep:['#e6defa','#6a46b4'],body:['#f3f4f6','#8a94a3'],shelf:['#f3f4f6','#b3bac6'],
+  hood:['#cfd3d9','#59616e'],hood_dark:['#59616e','#3c424c'],hood_light:['#ffe9b0','#e0a52a']};
+var PARTS=[],PW=1200,PH=700;
+// 루비가 계산한 부재를 받아 그린다 (계산은 루비 한 곳에서만 한다)
+function setParts(p,w,h){PARTS=p;PW=w;PH=h;draw();}
+function draw(){
+  var W=PW,p=PARTS,o='',H=PH,k=Math.min(290/W,190/(H+v.drop)),ox=20,oy=30;
+  var fo=(mould=='in'||hood!='none')?0.72:1;
+  if(!p||!p.length){el('front').innerHTML='<text x="165" y="120" font-size="13" fill="#c0392b" text-anchor="middle">이 치수로는 만들 수 없습니다</text>';el('top').innerHTML='';return;}
+  o+='<rect x="0" y="0" width="330" height="'+(oy)+'" fill="#dfe3e9"/><text x="6" y="19" font-size="11" fill="#7a8494">천장 쪽</text>';
+  var order=['body','shelf','hood','hood_dark','hood_light','mould','ep','filler','door'];
+  order.forEach(function(kind){p.forEach(function(q){if(q[0]!=kind)return;
+    if(false){o+='<rect x="'+(ox+q[1]*k)+'" y="'+(oy+(H-q[6])*k)+'" width="'+((q[2]-q[1])*k)+'" height="'+((q[6]-q[5])*k)+'" fill="#fde2c4" stroke="#d8690a" stroke-width="1" stroke-dasharray="4 3"/>';return;}
+    o+='<rect x="'+(ox+q[1]*k)+'" y="'+(oy+(H-q[6])*k)+'" width="'+((q[2]-q[1])*k)+'" height="'+((q[6]-q[5])*k)+'" fill="'+COL[kind][0]+'" fill-opacity="'+(kind=='door'?fo:1)+'" stroke="'+COL[kind][1]+'" stroke-width="'+(kind=='door'?1.4:1)+'"/>';});});
+  var dsl=p.filter(function(q){return q[0]=='door';});
+  dsl.forEach(function(q){o+='<text x="'+(ox+(q[1]+q[2])/2*k)+'" y="'+(oy+(H-(q[5]+q[6])/2)*k+4)+'" font-size="11" font-weight="bold" fill="#1f5fc4" text-anchor="middle">'+(Math.round((q[2]-q[1])*10)/10)+'</text>';});
+  var y1=oy+(H+v.drop)*k+14;
+  o+='<text x="165" y="'+(y1+6)+'" font-size="11" fill="#5d6877" text-anchor="middle"><tspan fill="#1f5fc4">■ 문</tspan>  <tspan fill="#d8690a">■ 몰딩·목대</tspan>  <tspan fill="#6a46b4">■ EP</tspan>  <tspan fill="#8a94a3">■ 통</tspan></text>';
+  if(dsl.length)o+='<text x="165" y="'+(y1+22)+'" font-size="12" font-weight="bold" fill="#c0392b" text-anchor="middle">문 '+dsl.length+'짝 · 한 짝 폭 '+(Math.round((dsl[0][2]-dsl[0][1])*10)/10)+' · 틈 '+v.gap+'</text>';
+  el('front').innerHTML=o;
+  var dmax=Math.max.apply(null,p.map(function(q){return q[4];})),t='',kt=Math.min(290/W,80/dmax),ty=14;
+  t+='<rect x="0" y="0" width="330" height="'+ty+'" fill="#c9ced6"/><text x="6" y="11" font-size="10" fill="#5d6877">벽</text>';
+  ['body','hood','ep','mould','filler','door'].forEach(function(kind){p.forEach(function(q){if(q[0]!=kind)return;if((kind=='body'||kind=='hood')&&q[6]-q[5]<60)return;
+    t+='<rect x="'+(ox+q[1]*kt)+'" y="'+(ty+q[3]*kt)+'" width="'+((q[2]-q[1])*kt)+'" height="'+Math.max((q[4]-q[3])*kt,1.5)+'" fill="'+COL[kind][0]+'" stroke="'+COL[kind][1]+'" stroke-width="1"/>';});});
+  el('top').innerHTML=t;
+}
+function load(){
+  seg('mould',[['none','무몰딩'],['in','속몰딩'],['surround','서라운딩']],mould,function(k){mould=k;load();});
+  seg('ep',[['cover','문이 EP 덮음'],['show','EP 보임'],['none','EP 없음']],ep,function(k){ep=k;load();});
+  seg('hood',[['none','없음'],['hide600','하이드 600'],['hide900','하이드 900']],hood,function(k){hood=k;load();});
+  el('hoodnote').style.display=(hood!='none'&&LIVE)?'block':'none';
+  el('epside').style.display=ep=='none'?'none':'flex';
+  el('ep_l').checked=epl;el('ep_r').checked=epr;
+  Object.keys(v).forEach(function(k){if(el(k)&&document.activeElement!=el(k))el(k).value=v[k];});
+  el('mh').disabled=mould=='none';
+  if(LIVE){['h','d'].forEach(function(k){el(k).parentNode.parentNode.style.display='none';});}
+  send();
+}
+Object.keys(v).forEach(function(k){if(!el(k))return;el(k).oninput=function(){var n=parseFloat(el(k).value);if(!isNaN(n)){v[k]=n;send();}};});
+el('ep_l').onchange=function(){epl=el('ep_l').checked;send();};el('ep_r').onchange=function(){epr=el('ep_r').checked;send();};
+if(LIVE){v.h=BH;v.d=BD;}
+function send(){sketchup.change(JSON.stringify(v),mould,ep,epl?1:0,epr?1:0,hood);}
+function setDoors(n){v.doors=n;if(el('doors'))el('doors').value=n;}
+function ok(){sketchup.apply(JSON.stringify(v),mould,ep,epl?1:0,epr?1:0,hood);}
+document.addEventListener('keydown',function(e){if(e.key=='Enter'){ok();}if(e.key=='Escape'){sketchup.cancel();}
+  if(LIVE&&(e.key=='ArrowLeft'||e.key=='ArrowRight')&&e.target.tagName!='INPUT'){sketchup.step(e.key=='ArrowLeft'?-1:1);e.preventDefault();}
+  if(LIVE&&(e.key=='ArrowUp'||e.key=='ArrowDown')&&e.target.tagName!='INPUT'){sketchup.hoodstep(e.key=='ArrowUp'?1:-1);e.preventDefault();}});
+load();
+</script></body></html>
+      HTML
+    end
+
+    # skip = 저장하지 않을 칸 (박스 모드에서는 높이·깊이가 박스 크기라 기본값을 덮어쓰지 않는다)
+    def self.store(json, mould, ep, epl, epr, skip = [], hood = nil)
+      require 'json'
+      vals = begin
+        JSON.parse(json.to_s)
+      rescue StandardError
+        {}
+      end
+      DabinFurniture.fields.each do |k, f|
+        next if skip.include?(k)
+        n = vals[k].to_f
+        Sketchup.write_default(DICT, k, n) if vals.key?(k) && n >= f[2] && n <= f[3]
+      end
+      Sketchup.write_default(DICT, 'mould', mould.to_s) if %w[none in surround].include?(mould.to_s)
+      Sketchup.write_default(DICT, 'ep_mode', ep.to_s) if %w[show cover none].include?(ep.to_s)
+      Sketchup.write_default(DICT, 'ep_l', epl.to_i == 1 ? 1 : 0)
+      Sketchup.write_default(DICT, 'ep_r', epr.to_i == 1 ? 1 : 0)
+      Sketchup.write_default(DICT, 'hood', hood.to_s) if %w[none hide600 hide900].include?(hood.to_s)
+    end
+
+    # 지금 설정으로 부재를 계산해 설정창 그림에 보낸다 (경첩은 그림에서 뺀다)
+    def self.push(tool = nil)
+      return unless @dlg && @dlg.visible?
+      require 'json'
+      o = tool ? tool.opts : DabinFurniture.opts
+      w = tool ? tool.box_w : 1200.0
+      parts = Parts.upper(o, w)
+                   .map { |q| [q[1].to_s] + q[2, 6].map { |n| n.round(1) } }
+      @dlg.execute_script("setParts(#{parts.to_json},#{w.round(1)},#{o[:h].round(1)})")
+    rescue StandardError => e
+      DabinFurniture.log("설정창 그림 오류: #{e.class}: #{e.message}")
+    end
+
+    def self.close
+      Hub.keep(@dlg) if defined?(Hub)
+      @dlg.close if @dlg && @dlg.visible?
+    rescue StandardError
+      nil
+    end
+
+    # 박스 모드에서 방향키로 문 짝수를 바꿨을 때 설정창 숫자도 맞춘다
+    def self.set_doors(n)
+      @dlg.execute_script("setDoors(#{n.to_i})") if @dlg && @dlg.visible?
+    rescue StandardError
+      nil
+    end
+
+    # tool 이 있으면 박스 모드: 바꿀 때마다 tool 에 알리고, 만들기를 누르면 tool 이 박스를 가구로 바꾼다
+    def self.show(tool = nil, bw = 1200.0, bh = nil, bd = nil)
+      close
+      @dlg = UI::HtmlDialog.new(dialog_title: '가구', preferences_key: 'DabinFurniturePanel3',
+                                width: 720, height: 760, resizable: true, style: UI::HtmlDialog::STYLE_UTILITY)
+      dlg = @dlg
+      dlg.add_action_callback('change') do |_ctx, json, mould, ep, epl, epr, hood|
+        store(json, mould, ep, epl, epr, tool ? %w[h d] : [], hood)
+        tool ? tool.changed : push(nil)
+      end
+      dlg.add_action_callback('tab') { |_ctx, t| Hub.switch(t) }
+      dlg.add_action_callback('space') { |_ctx| Hub.space }      # 설정창에서 스페이스를 눌러도 선택 도구로 간다
+      dlg.add_action_callback('step') { |_ctx, by| tool.step_doors(by.to_i) if tool }
+      dlg.add_action_callback('hoodstep') { |_ctx, by| tool.step_hood(by.to_i) if tool }
+      dlg.add_action_callback('apply') do |_ctx, json, mould, ep, epl, epr, hood|
+        store(json, mould, ep, epl, epr, tool ? %w[h d] : [], hood)
+        if tool
+          tool.commit
+        else
+          dlg.close
+          Sketchup.active_model.select_tool(UpperTool.new)
+        end
+      end
+      dlg.add_action_callback('cancel') do |_ctx|
+        tool ? tool.cancel : dlg.close
+      end
+      dlg.set_html(tool ? html(true, bw, bh, bd) : html)
+      dlg.set_on_closed { tool.closed } if tool      # 창을 X 로 닫으면 고르기를 취소한다
+      Hub.place(dlg)
+      dlg.show
+    end
+  end
+
+  def self.start
+    Panel.show
+  rescue StandardError => e
+    log("설정창 오류: #{e.class}: #{e.message}")
+    UI.messagebox("설정창을 열지 못했습니다.\n#{e.message}")
+  end
+
+  # 문 사이 틈 기본값을 3 → 4 로 (예전에 저장된 3 을 한 번만 4 로 바꾼다)
+  if Sketchup.read_default(DICT, 'gap_mig4', 0).to_i.zero?
+    Sketchup.write_default(DICT, 'gap', 4.0)
+    Sketchup.write_default(DICT, 'gap_mig4', 1)
+  end
+  load File.join(File.dirname(__FILE__), 'lower.rb')   # 하부장 (백판 옵션)
+  load File.join(File.dirname(__FILE__), 'tall.rb')    # 주방 키큰장(기능장) + 탭 (앞 마감 맞춤 · 레일 앞 마감판 · 코너 콘센트 다시 · ㅁ자 테두리(찬넬 위부터) · 속몰딩 · 밝은 기본색 · 서랍 찬넬 · 레일 선반 · 콘센트 · 푸시문 틈 3 · EP 냉장고장 선 · 홈바장(우드 칸 + 안쪽 플랩장) · 옆 키큰장 인식 · 유리장(통 유리문 · F자 일체형 손잡이 · 프레임 색 원래대로 · 홈바 쿠스코 ZC-C90 3구 브라운 · 문·EP 앞 모서리 R1.5 · 틈 4 · 통 윗면 냉장고장처럼 · 페인트통 한 번 · 문 두 짝마다 칸막이) · 문 짝수 자동/← →)
+  load File.join(File.dirname(__FILE__), 'closet.rb')  # 붙박이장 탭 (통마다 안쪽 구성 · 이케아 빌스브로 / 일체형 손잡이 · 위 몰딩 3종 · 좌대 20 보임 · 문 숨기기 · 빌스브로 120 화이트(모서리 둥글게) · 일체형 손잡이 한 번 더(오른쪽 문에만) · 검정 옷봉 + 브래킷) · 목찬넬을 냉장고 손잡이 홈 선에 맞춤 · 손잡이 3가지: 빌스브로 120 · 젤라 7717 · 손잡이 2가지(빌스브로 120 · 젤라 7717 · 오른쪽 문에만) · 반통 · 노출 서랍(한 단 295 · 손잡이 가로 · 미리보기)
+  load File.join(File.dirname(__FILE__), 'upper.rb')   # 상부장 탭 (붙박이장과 같은 통 방식 · 선반 · 후드(하츠 IB60S-HZ(D)) · 몰딩 · EP · 후드 통 밑판 막기 · 후드 좌우 위치 · ㄱ자·ㄷ자 코너 자동(통끼리 바로 붙고 문 면에 휠라 · 옆 장을 못 바꾸면 알림 · 인식 범위 넓힘 + 기록 · 휠라 맨 위까지) · 통 순서 바꾸기)
+
+  unless file_loaded?(__FILE__)
+    file_loaded(__FILE__)
+    menu = UI.menu('Extensions').add_submenu('가구')
+    cmd = UI::Command.new('가구 넣기') { Sketchup.active_model.select_tool(DabinFurniture::BoxTool.new) }
+    icon = File.join(File.dirname(__FILE__), 'icon.png')
+    if File.exist?(icon)
+      cmd.small_icon = icon
+      cmd.large_icon = icon
+    end
+    cmd.tooltip = '가구 넣기 (상부장 · 하부장 · 주방 키큰장)'
+    cmd.status_bar_text = '설정창이 바로 뜹니다. 탭(상부장 · 하부장 · 주방 키큰장)을 고르고 네모 박스의 앞면을 클릭하면 그 박스가 가구로 바뀝니다.'
+    menu.add_item(cmd)
+    menu.add_item('상부장: 벽에 두 점 찍어 넣기') { DabinFurniture.start }
+    tb = UI::Toolbar.new('가구')
+    tb.add_item(cmd)
+    tb.restore
+  end
+end
