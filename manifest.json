@@ -1,5 +1,5 @@
 {
-  "published": "2026-12-22 02:00",
+  "published": "2026-12-22 02:09",
   "plugins": [
     {
       "id": "dabin_appliance",
@@ -133,14 +133,109 @@
           14083
         ],
         [
+          "dabin_center/icons/dabin_appliance.png",
+          "54d08163a11eaa1b84ff02c42ff272305123dffb",
+          15966
+        ],
+        [
+          "dabin_center/icons/dabin_arch.png",
+          "1d837e8f59afb583f5f32cf7e25f9ccbbd3c0d98",
+          16787
+        ],
+        [
+          "dabin_center/icons/dabin_baseboard.png",
+          "5f677a68acf2752e6c42d3b60556dc005e15ea1c",
+          15957
+        ],
+        [
+          "dabin_center/icons/dabin_cove.png",
+          "41e5ed26f3776092f6b75731df7288f5e325cbcb",
+          15201
+        ],
+        [
+          "dabin_center/icons/dabin_curtain.png",
+          "d5902469edca0a842e4785379d0e4733451035f7",
+          21236
+        ],
+        [
+          "dabin_center/icons/dabin_doorfit.png",
+          "7242b670a0f52023f7390ed3550bc1093846e68c",
+          16039
+        ],
+        [
+          "dabin_center/icons/dabin_furniture.png",
+          "495e9165213d69332e763784d562e3e85d827833",
+          16720
+        ],
+        [
+          "dabin_center/icons/dabin_jungmun.png",
+          "eebe6ec8a8cb7b1fff62d412b561d1340c97305f",
+          15597
+        ],
+        [
+          "dabin_center/icons/dabin_library.png",
+          "d95e1369bada1a0ad8c784f9295e35819299e316",
+          16193
+        ],
+        [
+          "dabin_center/icons/dabin_light.png",
+          "ff6097cbff73a7c47c3c8ed8ca6e52f0014e1ab1",
+          15944
+        ],
+        [
+          "dabin_center/icons/dabin_lintel.png",
+          "5b74313d4144659947c8fbfc12f80c7ffe844a0c",
+          15941
+        ],
+        [
+          "dabin_center/icons/dabin_partition.png",
+          "a32a0cf38fa6e58cc70a0578c2a447d7fee0d674",
+          16149
+        ],
+        [
+          "dabin_center/icons/dabin_people.png",
+          "c4a2c7adc5af8018ffd970030db346a48bc94051",
+          16755
+        ],
+        [
+          "dabin_center/icons/dabin_proposal.png",
+          "e79a57e33df2aefd92df887471d8f73829326491",
+          15449
+        ],
+        [
+          "dabin_center/icons/dabin_purge.png",
+          "f8dd37f93a6b861507fb6882352b75377f4f38d9",
+          16450
+        ],
+        [
+          "dabin_center/icons/dabin_sash.png",
+          "0729dd52f442239e378c9533ab430195e93d6c70",
+          15024
+        ],
+        [
+          "dabin_center/icons/dabin_slab.png",
+          "8927d73b6340c2cb597e7607d36d694f39b46e7c",
+          18544
+        ],
+        [
+          "dabin_center/icons/dabin_tile_finish.png",
+          "ebe13b3c0af1884d980dbf571d49307b1e095a20",
+          15847
+        ],
+        [
+          "dabin_center/icons/dabin_well.png",
+          "da3b986551da189f43f37e748d81c1e3636f7b72",
+          16400
+        ],
+        [
           "dabin_center/lic.rb",
           "d998ab7d8470410f4c07387066d51e4aa5109cf2",
           5496
         ],
         [
           "dabin_center/main.rb",
-          "15ef87892bc07a8882a54f374dced8d079fd3e70",
-          10215
+          "2a1c1ad5a9b71ab32060d0e55b9138974860d69c",
+          11057
         ]
       ]
     },
@@ -1396,43 +1491,6 @@
           "dabin_tile_finish/tile48.png",
           "6b3ed4cd0789ddf506046dff8a4b11670281b61e",
           3049
-        ]
-      ]
-    },
-    {
-      "id": "dabin_wall_tracer",
-      "name": "벽라인 그리기",
-      "desc": "오늘의집 도면 이미지에서 벽만 골라 테두리를 따라 벽 면/벽체를 자동으로 만듭니다.",
-      "files": [
-        [
-          "dabin_wall_tracer.rb",
-          "cc5dd394475f8eb1eec1b0a7ebfd5f3dc2d915ad",
-          986
-        ],
-        [
-          "dabin_wall_tracer/debug/last_info.txt",
-          "2dbef2896347b1c50d3412d7944574530e74c082",
-          429
-        ],
-        [
-          "dabin_wall_tracer/debug/last_input.png",
-          "e8e4839037711136f5d8417f9a496cd821038d9e",
-          791361
-        ],
-        [
-          "dabin_wall_tracer/icons/wall_16.png",
-          "a06ddec3836398646f8c536fd7a4152bdc665a90",
-          649
-        ],
-        [
-          "dabin_wall_tracer/icons/wall_24.png",
-          "7f81ba98ed56318337d01bbe52e253357a93c7d2",
-          939
-        ],
-        [
-          "dabin_wall_tracer/main.rb",
-          "eb7443c784751bfa8277affe2a4657dda8e8058b",
-          60294
         ]
       ]
     },
