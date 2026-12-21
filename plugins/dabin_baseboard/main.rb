@@ -1,0 +1,1562 @@
+# encoding: UTF-8
+# 다빈 걸레받이·몰딩: 종류·치수를 고른 뒤 벽과 바닥(또는 천장)이 만나는 선에 마우스를 올리면
+# 좌우 끝(벽 모서리·문선·가구 등)을 인식해 미리보기를 보여주고, 클릭하면 만든다.
+#   걸레받이(일자·라운드) : 벽과 바닥이 만나는 선
+#   평몰딩     : 납작한 띠. 넓은 면이 천장에 붙는다
+#   마이너스몰딩 : ㄱ자 단면. 긴 면이 천장에 붙고, 벽 쪽은 얇고 방 쪽 끝에 턱이 있다
+#   (몰딩은 벽과 천장이 만나는 선, 천장이 없으면 벽 꼭대기 선에 넣는다)
+# 모서리는 자동으로 45도로 맞물린다.
+require 'sketchup.rb'
+
+module DabinBaseboard
+  DICT = 'DabinBaseboard' unless defined?(DICT)
+
+  def self.log(msg)
+    dir = File.join(File.dirname(__FILE__), '_info')
+    Dir.mkdir(dir) unless File.directory?(dir)
+    File.open(File.join(dir, 'log.txt'), 'a:UTF-8') { |f| f.puts("#{Time.now} #{msg}") }
+  rescue StandardError
+    nil
+  end
+
+  def self.types
+    [%w[base 걸레받이], %w[flat 평몰딩], %w[minus 마이너스몰딩]]
+  end
+
+  def self.shapes
+    %w[일자 라운드]
+  end
+
+  # 기본 치수 [세로, 가로] (mm)
+  def self.defaults
+    { 'base' => [80.0, 9.0], 'flat' => [12.0, 40.0], 'minus' => [15.0, 30.0] }
+  end
+
+  def self.labels
+    { 'base' => ['높이 (mm)', '두께 (mm)'],
+      'flat' => ['두께 (아래로, mm)', '폭 (천장 쪽, mm)'],
+      'minus' => ['턱 두께 (아래로, mm)', '긴 면 (천장 쪽, mm)'] }
+  end
+
+  def self.type
+    v = Sketchup.read_default(DICT, 'type', 'base').to_s
+    types.any? { |a| a[0] == v } ? v : 'base'
+  end
+
+  # 마지막으로 쓴 몰딩 종류 (설정창에서 '몰딩'을 눌렀을 때 먼저 보여줄 것)
+  def self.last_mould
+    return type if type != 'base'
+    v = Sketchup.read_default(DICT, 'mould_type', 'flat').to_s
+    %w[flat minus].include?(v) ? v : 'flat'
+  end
+
+  def self.type_name(ty = type)
+    (types.find { |a| a[0] == ty } || types.first)[1]
+  end
+
+  def self.shape
+    v = Sketchup.read_default(DICT, 'shape', '일자').to_s
+    shapes.include?(v) ? v : '일자'
+  end
+
+  def self.keys(ty)
+    ty == 'base' ? %w[height thick] : ["v2_#{ty}", "w2_#{ty}"]
+  end
+
+  # [세로, 가로] (mm)
+  def self.dims(ty = type)
+    d = defaults[ty]
+    kv, kw = keys(ty)
+    v = Sketchup.read_default(DICT, kv, d[0]).to_f
+    w = Sketchup.read_default(DICT, kw, d[1]).to_f
+    [v > 0 ? v : d[0], w > 0 ? w : d[1]]
+  end
+
+  # 몰딩을 놓는 방향 (설정창 그림을 눌러 바꾼다)
+  #   0 = 긴 면이 천장, 턱이 방 쪽   1 = 긴 면이 천장, 턱이 벽 쪽
+  #   2 = 긴 면이 벽, 턱이 아래쪽    3 = 긴 면이 벽, 턱이 천장 쪽
+  def self.orient(ty = type)
+    return 0 if ty == 'base'
+    v = Sketchup.read_default(DICT, "o_#{ty}", 0).to_i
+    (0..3).cover?(v) ? v : 0
+  end
+
+  # 놓인 상태에서 [벽을 따라 세로로 차지하는 길이, 벽에서 튀어나오는 길이] (mm)
+  def self.extent(ty = type)
+    v, w = dims(ty)
+    orient(ty) >= 2 ? [w, v] : [v, w]
+  end
+
+  def self.turn(pts, w, o)
+    case o
+    when 1 then pts.map { |x, y| [w - x, y] }
+    when 2 then pts.map { |x, y| [y, x] }
+    when 3 then pts.map { |x, y| [y, w - x] }
+    else pts
+    end
+  end
+
+  # 지금 설정창에서 고른 규격
+  def self.cur_spec
+    v, w = dims
+    { ty: type, shape: shape, v: v, w: w, o: orient }
+  end
+
+  def self.spec_label(sp)
+    nm = sp[:ty] == 'base' ? "걸레받이 #{sp[:shape]}" : type_name(sp[:ty])
+    "#{nm} #{sp[:v].round}x#{sp[:w].round}"
+  end
+
+  def self.label
+    v, w = dims
+    nm = type == 'base' ? "걸레받이 #{shape}" : type_name
+    "#{nm} #{v.round}×#{w.round}"
+  end
+
+  # 단면 (mm). x = 벽에서 튀어나오는 방향, y = 기준선(걸레받이는 바닥, 몰딩은 천장)에서 벽을 따라간 거리
+  def self.profile(ty, shp, v, w, o = 0)
+    pts = profile0(ty, shp, v, w)
+    ty == 'base' ? pts : turn(pts, w, o)
+  end
+
+  def self.profile0(ty, shp, v, w)
+    case ty
+    when 'base'
+      if shp == '라운드'
+        # 곡선은 스케치업 원 48각 기준 (4분원 = 12칸)
+        r = [w * 0.7, 8.0, v * 0.3].min
+        pts = [[0.0, 0.0], [w, 0.0]]
+        (0..12).each do |i|
+          a = i * Math::PI / 24.0
+          pts << [w - r + r * Math.cos(a), v - r + r * Math.sin(a)]
+        end
+        pts << [0.0, v]
+        pts
+      else
+        [[0.0, 0.0], [w, 0.0], [w, v], [0.0, v]]
+      end
+    when 'minus'
+      # ㄱ자: 긴 면(w)이 천장에 붙는다. 벽 쪽은 얇고(기본 8), 방 쪽 끝(기본 10)만 턱 두께(v, 기본 15)
+      thin = v * 8.0 / 15.0
+      foot = w / 3.0
+      [[0.0, 0.0], [w, 0.0], [w, v], [w - foot, v], [w - foot, thin], [0.0, thin]]
+    else
+      [[0.0, 0.0], [w, 0.0], [w, v], [0.0, v]]
+    end
+  end
+
+  # 덩어리 만들기용: [x, 위쪽 방향 높이] 반시계 방향. 몰딩은 천장에서 아래로 내려오므로 높이가 음수
+  def self.profile_up(ty, shp, v, w, o = 0)
+    sign = ty == 'base' ? 1.0 : -1.0
+    pts = profile(ty, shp, v, w, o).map { |x, y| [x, y * sign] }
+    area = 0.0
+    pts.each_with_index do |a, i|
+      b = pts[(i + 1) % pts.size]
+      area += a[0] * b[1] - b[0] * a[1]
+    end
+    area < 0 ? pts.reverse : pts
+  end
+
+  # ---------------------------------------------------------------
+  # 작은 벡터 계산 (인치 단위 실수)
+  # ---------------------------------------------------------------
+  module V
+    def self.sub(a, b)
+      [a.x.to_f - b.x.to_f, a.y.to_f - b.y.to_f, a.z.to_f - b.z.to_f]
+    end
+
+    def self.dot(a, b)
+      a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
+    end
+
+    def self.norm(a)
+      l = Math.sqrt(dot(a, a))
+      l < 1.0e-9 ? nil : [a[0] / l, a[1] / l, a[2] / l]
+    end
+
+    def self.arr(v)
+      [v.x.to_f, v.y.to_f, v.z.to_f]
+    end
+
+    def self.pt(o, *terms)
+      x = o.x.to_f; y = o.y.to_f; z = o.z.to_f
+      terms.each_slice(2) do |vec, s|
+        x += vec[0] * s; y += vec[1] * s; z += vec[2] * s
+      end
+      Geom::Point3d.new(x, y, z)
+    end
+  end
+
+  # ---------------------------------------------------------------
+  # 벽과 바닥/천장이 만나는 선 찾기
+  # 벽·바닥·천장이 서로 다른 객체(그룹)여도 되도록, 화면에서 닿는 면을 광선으로 읽는다.
+  # ---------------------------------------------------------------
+  # ---------------------------------------------------------------
+  # 묶음: 서로 이어진 걸레받이(몰딩) 조각들을 한 그룹으로 모은다.
+  #   묶음 그룹(표시 'run') 안에 조각 그룹(표시 'base' / 'mould')이 들어 있는 모양.
+  #   조각은 그대로 따로 남으므로 도메선(45도로 만나는 선)은 그대로 보인다
+  # ---------------------------------------------------------------
+  module Runs
+    MM = 1.0 / 25.4
+
+    def self.kind_of(e)
+      return nil unless e.respond_to?(:get_attribute)
+      return 'base' if e.get_attribute(DICT, 'base')
+      return 'mould' if e.get_attribute(DICT, 'mould')
+      nil
+    end
+
+    def self.run?(e)
+      e.is_a?(Sketchup::Group) && !e.get_attribute(DICT, 'run').nil?
+    end
+
+    # 조각이 들어 있는 묶음 그룹 (없으면 nil)
+    def self.run_of(g)
+      par = g.parent
+      return nil unless par.is_a?(Sketchup::ComponentDefinition)
+      par.instances.find { |i| i.valid? && i.get_attribute(DICT, 'run') }
+    rescue StandardError
+      nil
+    end
+
+    # 묶음까지 합친 조각의 놓인 자리
+    def self.full_tr(g)
+      r = run_of(g)
+      r ? r.transformation * g.transformation : g.transformation
+    end
+
+    # 묶음까지 합친 조각의 차지한 범위
+    def self.world_bounds(g, r = :find)
+      r = run_of(g) if r == :find
+      bb = g.bounds
+      return bb unless r
+      tr = r.transformation
+      return bb if tr.identity?
+      nb = Geom::BoundingBox.new
+      8.times { |i| nb.add(bb.corner(i).transform(tr)) }
+      nb
+    end
+
+    # 지금 작업 중인 곳에 있는 조각 전부. [[조각, 묶음 또는 nil], ...]
+    def self.all(ents, kind)
+      out = []
+      ents.each do |e|
+        next unless e.is_a?(Sketchup::Group) || e.is_a?(Sketchup::ComponentInstance)
+        if kind_of(e) == kind
+          out << [e, nil]
+        elsif run?(e)
+          e.entities.each do |c|
+            next unless c.is_a?(Sketchup::Group) || c.is_a?(Sketchup::ComponentInstance)
+            out << [c, e] if kind_of(c) == kind
+          end
+        end
+      end
+      out
+    end
+
+    # 이어졌는지 따질 때 쓰는 조각 정보: 벽선 위의 양 끝, 높이, 두께, 차지한 범위
+    def self.info(g, r)
+      bb = world_bounds(g, r)
+      h = { lo: [bb.min.x.to_f, bb.min.y.to_f, bb.min.z.to_f], hi: [bb.max.x.to_f, bb.max.y.to_f, bb.max.z.to_f] }
+      sv = g.get_attribute(DICT, 'seg')
+      w = g.get_attribute(DICT, 'sp_w').to_f
+      if sv.is_a?(Array) && sv.size == 9 && w > 0
+        tr = r ? r.transformation * g.transformation : g.transformation
+        e = [7, 8].map { |i| Geom::Point3d.new(sv[0] + sv[3] * sv[i], sv[1] + sv[4] * sv[i], sv[2]).transform(tr) }
+        h[:a] = [e[0].x.to_f, e[0].y.to_f]
+        h[:b] = [e[1].x.to_f, e[1].y.to_f]
+        h[:z] = e[0].z.to_f
+        h[:w] = w * MM
+      end
+      h
+    end
+
+    # 점 p 에서 선분 a-b 까지의 거리 (위에서 내려다본 평면)
+    def self.seg_dist(p, a, b)
+      dx = b[0] - a[0]; dy = b[1] - a[1]
+      l2 = dx * dx + dy * dy
+      k = l2 < 1.0e-12 ? 0.0 : ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / l2
+      k = [[k, 0.0].max, 1.0].min
+      Math.sqrt((p[0] - a[0] - dx * k)**2 + (p[1] - a[1] - dy * k)**2)
+    end
+
+    # 두 조각이 이어져 있는지. 치수 정보가 있으면 한쪽 끝이 상대 조각에 닿는지로, 없으면 차지한 범위가 맞닿는지로 본다
+    def self.touch?(p, q)
+      return false unless p && q
+      if p[:a] && q[:a]
+        return false if (p[:z] - q[:z]).abs > 80.0 * MM
+        d = [seg_dist(p[:a], q[:a], q[:b]), seg_dist(p[:b], q[:a], q[:b]),
+             seg_dist(q[:a], p[:a], p[:b]), seg_dist(q[:b], p[:a], p[:b])].min
+        return d <= [p[:w], q[:w]].max + 3.0 * MM
+      end
+      tol = 2.0 * MM
+      (0..2).all? { |i| p[:lo][i] <= q[:hi][i] + tol && q[:lo][i] <= p[:hi][i] + tol }
+    end
+
+    # 조각을 묶음 안으로 옮긴다 (같은 자리에 다시 놓고 원래 것은 지운다)
+    def self.move(target, g, r)
+      wt = r ? r.transformation * g.transformation : g.transformation
+      c = target.entities.add_instance(g.definition, target.transformation.inverse * wt)
+      c.name = g.name.to_s
+      c.material = g.material
+      c.layer = g.layer
+      (g.attribute_dictionaries || []).each do |d|
+        d.each_pair { |k, v| c.set_attribute(d.name, k, v) }
+      end
+      g.erase!
+      c
+    end
+
+    # 방금 넣은 조각들과, 거기에 이어진 조각들을 한 묶음으로 만든다
+    def self.join(model, fresh)
+      fresh = fresh.select { |g| g && g.valid? }
+      return 0 if fresh.empty?
+      kind = kind_of(fresh.first)
+      ents = model.active_entities
+      items = all(ents, kind)
+      infos = {}
+      items.each { |g, r| infos[g] = info(g, r) }
+      member = {}
+      fresh.each { |g| member[g] = true }
+      queue = fresh.dup
+      until queue.empty?
+        cur = queue.shift
+        items.each do |g, r|
+          next if member[g]
+          next unless touch?(infos[cur], infos[g])
+          (r ? items.select { |_, rr| rr == r }.map(&:first) : [g]).each do |x|
+            next if member[x]
+            member[x] = true
+            queue << x
+          end
+        end
+      end
+      runs = items.select { |g, r| member[g] && r }.map(&:last).uniq
+      target = runs.first
+      unless target
+        target = ents.add_group
+        target.set_attribute(DICT, 'run', kind)
+        lname = kind == 'base' ? '걸레받이' : '몰딩'
+        target.layer = model.layers[lname] || model.layers.add(lname)
+      end
+      n = 0
+      items.each do |g, r|
+        next unless member[g]
+        n += 1
+        next if r == target
+        move(target, g, r)
+      end
+      runs.each do |r|
+        next if r == target || !r.valid?
+        r.erase! if r.entities.count.zero?
+      end
+      target.name = "#{kind == 'base' ? '걸레받이' : '몰딩'} 묶음"
+      n
+    end
+  end
+
+  module Finder
+    MM = 1.0 / 25.4
+    UP = [0.0, 0.0, 1.0].freeze
+
+    def self.own_path?(path)
+      (path || []).any? do |e|
+        e.respond_to?(:get_attribute) && (e.get_attribute(DICT, 'base') || e.get_attribute(DICT, 'mould'))
+      end
+    end
+
+    def self.skip_path?(path)
+      return true if own_path?(path)
+      (path || []).any? do |e|
+        next false unless e.respond_to?(:get_attribute)
+        e.get_attribute('DabinDoorFit', 'door') || e.get_attribute('DabinJungmun', 'door')
+      end
+    end
+
+    def self.wnormal(face, tr)
+      V.norm(V.arr(face.normal.transform(tr)))
+    end
+
+    # 광선을 쏴서 처음 닿는 면. pass_own: 이미 넣은 걸레받이·몰딩은 없는 것처럼 통과
+    def self.hit(model, org, dir, pass_own = true)
+      vec = Geom::Vector3d.new(dir[0], dir[1], dir[2])
+      from = org
+      r = nil
+      12.times do
+        r = model.raytest([from, vec])
+        return nil unless r
+        break unless pass_own && own_path?(r[1])
+        from = V.pt(r[0], dir, 0.2 * MM)
+        r = nil
+      end
+      return nil unless r
+      path = r[1] || []
+      leaf = path.last
+      tr = Geom::Transformation.new
+      path[0...-1].each { |e| tr *= e.transformation if e.respond_to?(:transformation) }
+      { pt: r[0], path: path, face: (leaf.is_a?(Sketchup::Face) ? leaf : nil), tr: tr,
+        dist: r[0].distance(org).to_f }
+    end
+
+    def self.line_pt(base, u, n, s, off, z)
+      Geom::Point3d.new(base.x.to_f + u[0] * s + n[0] * off, base.y.to_f + u[1] * s + n[1] * off, z)
+    end
+
+    # 벽면을 높이 zq에서 가로로 잘랐을 때, sc가 들어 있는 구간 [시작, 끝] (문 구멍 등은 빠진다)
+    def self.interval(face, tr, base, u, zq, sc, whole = false)
+      xs = []
+      face.loops.each do |lp|
+        pts = lp.vertices.map { |v| v.position.transform(tr) }
+        pts.each_with_index do |a, i|
+          b = pts[(i + 1) % pts.size]
+          da = a.z.to_f - zq; db = b.z.to_f - zq
+          next unless (da < 0) != (db < 0)
+          k = da / (da - db)
+          x = a.x.to_f + (b.x.to_f - a.x.to_f) * k
+          y = a.y.to_f + (b.y.to_f - a.y.to_f) * k
+          xs << (x - base.x.to_f) * u[0] + (y - base.y.to_f) * u[1]
+        end
+      end
+      xs.sort!
+      return [xs.first, xs.last] if whole && xs.size >= 2
+      xs.each_slice(2) do |a, b|
+        next unless b
+        return [a, b] if a <= sc + 1.0 * MM && b >= sc - 1.0 * MM
+      end
+      nil
+    end
+
+    # sp 위치에 같은 평면의 벽면이 있으면 돌려준다
+    def self.coplanar_at(model, base, u, n, zq, sp)
+      hh = hit(model, line_pt(base, u, n, sp, 20.0 * MM, zq), [-n[0], -n[1], 0.0])
+      return nil unless hh && hh[:face] && (hh[:dist] - 20.0 * MM).abs < 0.5 * MM
+      return nil if skip_path?(hh[:path])
+      fn = wnormal(hh[:face], hh[:tr])
+      return nil unless fn && fn[2].abs < 0.05 && V.dot(fn, n).abs > 0.999
+      hh
+    end
+
+    # 같은 평면으로 이어진 다른 벽면(나뉜 면·옆에 붙은 다른 객체)까지 끝을 늘린다.
+    # through(통과): 창·문 구멍으로 벽이 끊겨도 6m 안에 같은 평면의 벽이 다시 나오면 건너뛰어 잇는다
+    def self.extend_end(model, base, u, n, zq, s_e, dir, through = false)
+      20.times do
+        sp = s_e + dir * 3.0 * MM
+        hh = coplanar_at(model, base, u, n, zq, sp)
+        if hh.nil? && through
+          (1..60).each do |i|
+            sp = s_e + dir * i * 100.0 * MM
+            hh = coplanar_at(model, base, u, n, zq, sp)
+            break if hh
+          end
+        end
+        break unless hh
+        iv = interval(hh[:face], hh[:tr], base, u, zq, sp, through)
+        break unless iv
+        ns = dir > 0 ? iv[1] : iv[0]
+        break if (ns - s_e) * dir < 1.0 * MM
+        s_e = ns
+      end
+      s_e
+    end
+
+    # 통과 모드: 샤시 틀·문선 같은 것은 지나치고, 진짜 옆 벽에서만 멈춘다
+    def self.wall_stop(model, base, u, n, zr, dir, t)
+      d = [dir * u[0], dir * u[1], 0.0]
+      from = line_pt(base, u, n, 0.0, t / 2.0, zr)
+      30.times do
+        o = hit(model, from, d)
+        return nil unless o
+        obs = V.dot(V.sub(o[:pt], base), u)
+        return o if wall_like?(model, base, u, n, zr, obs, dir, o, t)
+        from = V.pt(o[:pt], d, 1.0 * MM)
+      end
+      nil
+    end
+
+    # 막은 것이 '옆 벽'인지 (문선·얇은 것은 아님).
+    # 막힌 자리 바로 앞(5mm)에서, 방 안쪽으로 더 들어간 깊이에서도 같은 자리에 벽이 있으면 벽으로 본다.
+    # (멀리 마우스 자리에서 쏘면 중간에 튀어나온 샤시 틀 같은 것에 먼저 걸려서 틀린다)
+    def self.wall_like?(model, base, u, n, zr, obs, dir, o, t)
+      return false if skip_path?(o[:path])
+      return false unless o[:face]
+      fn = wnormal(o[:face], o[:tr])
+      return false unless fn && fn[2].abs < 0.05 && V.dot(fn, u).abs > 0.9
+      away = zr > base.z.to_f ? 150.0 * MM : -150.0 * MM
+      full = [zr, zr + away].any? do |zz|
+        [t + 100.0 * MM, t + 30.0 * MM].any? do |depth|
+          o2 = hit(model, line_pt(base, u, n, obs - dir * 5.0 * MM, depth, zz), [dir * u[0], dir * u[1], 0.0])
+          o2 && (o2[:dist] - 5.0 * MM).abs < 2.0 * MM
+        end
+      end
+      return true if full
+      # 짧은 턱(ㄹ자): 막은 면은 얕지만, 그 너머로 벽이 15mm 이상 앞으로 나와서 나란히 이어진다
+      deep = t + 100.0 * MM
+      j = hit(model, line_pt(base, u, n, obs + dir * 20.0 * MM, deep, zr), [-n[0], -n[1], 0.0])
+      return false unless j && j[:face] && !skip_path?(j[:path])
+      jn = wnormal(j[:face], j[:tr])
+      return false unless jn && jn[2].abs < 0.05 && V.dot(jn, n).abs > 0.99
+      step_out = deep - j[:dist]
+      step_out >= 15.0 * MM && step_out < deep - 1.0 * MM
+    end
+
+    def self.mmr(v)
+      (v * 25.4).round(1)
+    end
+
+    # 끝 처리. [끝 위치, 종류, 진단 글] — :inner 안쪽 모서리(45도), :outer 바깥 모서리(45도), :flat 직각으로 끝
+    def self.resolve(model, base, u, n, zq, zr, s_e, dir, o, t)
+      note = 'o=없음'
+      if o
+        obs = V.dot(V.sub(o[:pt], base), u)
+        gap = (obs - s_e) * dir
+        note = "막힘 gap=#{mmr(gap)} 면=#{o[:face] ? 'O' : 'X'} 내것=#{own_path?(o[:path])}"
+        if gap <= t + 1.0 * MM
+          wl = wall_like?(model, base, u, n, zr, obs, dir, o, t)
+          note += " 벽=#{wl}"
+          return [obs, :inner, note] if wl
+          return [gap < 0 ? obs : s_e, :flat, note]
+        end
+      end
+      # 벽이 여기서 뒤로 꺾이는지 (꺾이는 면이 있어야 바깥 모서리)
+      # (꺾인 면이 30mm보다 짧은 작은 돌출부도 찾도록, 깊이 30에서 못 찾으면 10에서 한 번 더 본다)
+      back = nil
+      [30.0, 10.0].each do |dep|
+        org = line_pt(base, u, n, s_e + dir * 2.0 * MM, -dep * MM, zq)
+        back = hit(model, org, [-dir * u[0], -dir * u[1], 0.0], false)
+        break if back && back[:dist] < 6.0 * MM
+      end
+      note += " 꺾임=#{back ? mmr(back[:dist]) : '없음'}"
+      return [s_e, :flat, note] unless back && back[:dist] < 6.0 * MM
+      # 벽이 꺾이면 바깥 모서리로 돌아 나간다. (꺾인 면이 30mm처럼 짧은 턱이어도 마찬가지.
+      # 문선이 있는 문은 위에서 문선에 막혀 직각으로 끝난다)
+      [s_e, :outer, note]
+    end
+
+    # 이미 넣어 둔, 가로질러 가는 걸레받이(몰딩)에 닿는지. 닿으면 [들어간 자리, 빠져나온 자리]
+    # 벽이 없는 자리(샤시가 모서리까지 찬 곳)에서도 먼저 넣은 것에 45도로 맞물리게 하려는 것
+    def self.own_corner(model, base, u, n, z0, floor, dir, w)
+      zz = floor ? z0 + 2.0 * MM : z0 - 2.0 * MM
+      d = [dir * u[0], dir * u[1], 0.0]
+      from = line_pt(base, u, n, 0.0, w / 2.0, zz)
+      r = nil
+      30.times do
+        r = hit(model, from, d, false)
+        return nil unless r
+        break if own_path?(r[:path])
+        # 내 것이 아니면(튀어나온 샤시 틀 등) 지나쳐서 계속 찾는다. 6m 넘게는 안 찾는다
+        return nil if V.dot(V.sub(r[:pt], base), u).abs > 6000.0 * MM
+        from = V.pt(r[:pt], d, 0.5 * MM)
+        r = nil
+      end
+      return nil unless r
+      g = r[:path].find { |e| e.respond_to?(:get_attribute) && (e.get_attribute(DICT, 'base') || e.get_attribute(DICT, 'mould')) }
+      s_in = V.dot(V.sub(r[:pt], base), u)
+      # 빠져나오는 자리: 그 조각의 뒷면. 뒷면이 벽과 딱 붙어 있으면 광선이 벽 면으로 잡힐 수 있으므로,
+      # 그 조각의 면이 더 안 잡히면 바로 다음에 닿은 면(벽)을 뒷면 자리로 본다
+      last = nil
+      other = nil
+      cur = r[:pt]
+      30.times do
+        h2 = hit(model, V.pt(cur, d, 0.2 * MM), d, false)
+        break unless h2
+        break if h2[:pt].distance(r[:pt]).to_f > 150.0 * MM
+        cur = h2[:pt]
+        if h2[:path].include?(g)
+          last = h2[:pt]
+        elsif other.nil?
+          other = h2[:pt]
+        end
+      end
+      last ||= other
+      return nil unless last
+      s_out = V.dot(V.sub(last, base), u)
+      # 길게 지나가면 같은 벽에 나란히 놓인 것이므로 모서리 상대가 아니다
+      return nil if (s_out - s_in) * dir > 150.0 * MM || (s_out - s_in) * dir < 0.5 * MM
+      [s_in, s_out, g]
+    rescue StandardError
+      nil
+    end
+
+    def self.own_of(path)
+      (path || []).find { |e| e.respond_to?(:get_attribute) && (e.get_attribute(DICT, 'base') || e.get_attribute(DICT, 'mould')) }
+    end
+
+    # 바깥 모서리 너머, 꺾인 면에 이미 놓여 있는 조각
+    def self.outer_partner(model, base, u, n, z0, floor, s_e, dir, w)
+      zz = floor ? z0 + 2.0 * MM : z0 - 2.0 * MM
+      far = w + 60.0 * MM
+      r = hit(model, line_pt(base, u, n, s_e + dir * far, -5.0 * MM, zz), [-dir * u[0], -dir * u[1], 0.0], false)
+      return nil unless r && own_path?(r[:path]) && r[:dist] < far + 1.0 * MM
+      own_of(r[:path])
+    rescue StandardError
+      nil
+    end
+
+    # 조각 끝(안쪽 모서리)에 가로질러 놓여 있는 조각
+    def self.crossing_at(model, a, u, n, z0, floor, s_end, dir, w, len)
+      zz = floor ? z0 + 2.0 * MM : z0 - 2.0 * MM
+      # 턱이 몰딩 폭보다 짧으면(예: 턱 28, 몰딩 30) 가까운 자리는 상대 조각 속이라 못 찾는다.
+      # 그럴 때는 상대 조각 바깥(폭 + 40)에서 한 번 더 찾는다
+      [[len * 0.5, w + 40.0 * MM].min, w + 40.0 * MM].uniq.each do |back|
+        r = hit(model, line_pt(a, u, n, s_end - dir * back, w / 2.0, zz), [dir * u[0], dir * u[1], 0.0], false)
+        next unless r && own_path?(r[:path]) && r[:dist] < back + 1.0 * MM
+        return own_of(r[:path])
+      end
+      nil
+    rescue StandardError
+      nil
+    end
+
+    # 상대 조각의 어느 끝이 이 모서리(pt)에 닿아 있는지. 0/1 = 그 끝, nil = 끝이 아님(중간을 지나감),
+    # :unknown = 예전에 넣어 정보가 없는 조각
+    def self.partner_end(g, pt)
+      sv = g.get_attribute(DICT, 'seg')
+      return :unknown unless sv.is_a?(Array) && sv.size == 9
+      tr = Runs.full_tr(g)
+      ds = [7, 8].map do |i|
+        q = Geom::Point3d.new(sv[0] + sv[3] * sv[i], sv[1] + sv[4] * sv[i], sv[2]).transform(tr)
+        Math.sqrt((q.x.to_f - pt.x.to_f)**2 + (q.y.to_f - pt.y.to_f)**2)
+      end
+      return nil if ds.min > 400.0 * MM
+      ds[0] <= ds[1] ? 0 : 1
+    rescue StandardError
+      :unknown
+    end
+
+    # 바깥 모서리에서 꺾인 면이 짧은 턱(400 이하)이고 그 끝이 다시 벽이면, 그 턱에 들어갈 조각을 돌려준다.
+    # (ㄹ자로 꺾인 벽에서 짧은 면을 따로 누르지 않아도 이어지게)
+    def self.short_return(model, base, u, n, z0, zr, s_e, dir, w)
+      n2 = [dir * u[0], dir * u[1], 0.0]
+      back = [-n[0], -n[1], 0.0]
+      o = hit(model, line_pt(base, u, n, s_e + dir * w / 2.0, 1.0 * MM, zr), back)
+      return nil unless o
+      len = o[:dist] - 1.0 * MM
+      return nil if len < 2.0 * MM || len > 400.0 * MM
+      # 그 구간에 턱 면(벽)이 실제로 이어져 있는지
+      [len * 0.5, len - 2.0 * MM].each do |dd|
+        hh = hit(model, line_pt(base, u, n, s_e + dir * 20.0 * MM, -dd, zr), [-dir * u[0], -dir * u[1], 0.0], false)
+        return nil unless hh && (hh[:dist] - 20.0 * MM).abs < 1.0 * MM
+      end
+      # 턱 끝을 막은 것이 벽이면 45도, 아니면(샤시 틀 등) 직각
+      fn = o[:face] ? wnormal(o[:face], o[:tr]) : nil
+      wallish = !fn.nil? && fn[2].abs < 0.05 && V.dot(fn, n).abs > 0.9 && !skip_path?(o[:path])
+      if wallish
+        o2 = hit(model, line_pt(base, u, n, s_e + dir * (w + 100.0 * MM), -(len - 5.0 * MM), zr), back)
+        wallish = !o2.nil? && (o2[:dist] - 5.0 * MM).abs < 2.0 * MM
+      end
+      kfar = wallish ? :inner : :flat
+      c = line_pt(base, u, n, s_e, 0.0, z0)
+      u2 = [-n2[1], n2[0], 0.0]
+      if V.dot(back, u2) > 0
+        { a: c, u: u2, n: n2, s0: 0.0, s1: len, k0: :outer, k1: kfar }
+      else
+        { a: c, u: u2, n: n2, s0: -len, s1: 0.0, k0: kfar, k1: :outer }
+      end
+    rescue StandardError
+      nil
+    end
+
+    # 그 자리 바로 위에 같은 높이(z0)의 천장이 있는지
+    def self.ceil_at?(model, base, u, n, z0, s, w)
+      hh = hit(model, line_pt(base, u, n, s, w / 2.0, z0 - 5.0 * MM), UP, false)
+      return false unless hh
+      own_path?(hh[:path]) || (hh[:pt].z.to_f - z0).abs < 2.0 * MM
+    end
+
+    # 천장 높이가 바뀌는 곳(커튼박스·단천장·우물천장 턱)을 찾는다. 바뀌는 곳이 없으면 s_to 그대로
+    def self.ceil_limit(model, base, u, n, z0, w, s_to, dir)
+      return s_to unless ceil_at?(model, base, u, n, z0, 0.0, w)
+      ok = 0.0
+      bad = nil
+      step = 200.0 * MM
+      s = 0.0
+      loop do
+        s += dir * step
+        s = s_to - dir * 2.0 * MM if (s_to - s) * dir < 2.0 * MM
+        if ceil_at?(model, base, u, n, z0, s, w)
+          ok = s
+        else
+          bad = s
+          break
+        end
+        break if (s_to - s) * dir <= 2.5 * MM
+      end
+      return s_to unless bad
+      10.times do
+        mid = (ok + bad) / 2.0
+        if ceil_at?(model, base, u, n, z0, mid, w)
+          ok = mid
+        else
+          bad = mid
+        end
+      end
+      ok
+    end
+
+    # 위아래로 쏜 광선이 이미 넣은 걸레받이(몰딩)에 닿았으면, 그것이 붙어 있는 바닥(천장) 높이를 돌려준다
+    def self.own_z(h, floor)
+      own = (h[:path] || []).find { |e| e.respond_to?(:get_attribute) && (e.get_attribute(DICT, 'base') || e.get_attribute(DICT, 'mould')) }
+      return h[:pt].z.to_f unless own
+      bb = Runs.world_bounds(own)
+      floor ? bb.min.z.to_f : bb.max.z.to_f
+    end
+
+    # 이미 넣은 걸레받이(몰딩)가 차지한 높이. 훑는 광선이 그 속을 지나가면 벽과 겹친 면 때문에
+    # 벽을 놓치므로, 그보다 살짝 위(몰딩은 아래)에서 훑는다
+    def self.own_height(model, z0, floor)
+      h = 0.0
+      Runs.all(model.active_entities, floor ? 'base' : 'mould').each do |e, run|
+        bb = Runs.world_bounds(e, run)
+        if floor
+          next if (bb.min.z.to_f - z0).abs > 50.0 * MM
+          h = [h, bb.max.z.to_f - z0].max
+        else
+          next if (bb.max.z.to_f - z0).abs > 50.0 * MM
+          h = [h, z0 - bb.min.z.to_f].max
+        end
+      end
+      h
+    rescue StandardError
+      0.0
+    end
+
+    # 면의 가로 모서리 선 중 마우스(p)와 가장 가까운 것과, 그 선에 붙은 세로 면을 찾는다.
+    # up = true 면 선 위로 올라가는 세로 면만(천장 턱), false 면 아무 세로 면(벽 윗면 아래의 벽면)
+    def self.edge_wall(first, limit, up)
+      f = first[:face]; tr = first[:tr]; p = first[:pt]
+      best = nil
+      f.edges.each do |e|
+        a = e.start.position.transform(tr); b = e.end.position.transform(tr)
+        d = V.sub(b, a)
+        next if d[2].abs > 0.5 * MM
+        len2 = d[0] * d[0] + d[1] * d[1]
+        next if len2 < 1.0e-9
+        k = ((p.x.to_f - a.x.to_f) * d[0] + (p.y.to_f - a.y.to_f) * d[1]) / len2
+        k = [[k, 0.0].max, 1.0].min
+        cx = a.x.to_f + d[0] * k; cy = a.y.to_f + d[1] * k
+        dist = Math.sqrt((p.x.to_f - cx)**2 + (p.y.to_f - cy)**2)
+        next if dist > limit
+        other = e.faces.find do |g|
+          next false if g == f || !g.valid?
+          gn = wnormal(g, tr)
+          next false unless gn && gn[2].abs < 0.05
+          !up || g.bounds.center.transform(tr).z.to_f > a.z.to_f + 1.0 * MM
+        end
+        next unless other
+        best = { dist: dist, face: other, c: Geom::Point3d.new(cx, cy, a.z.to_f) } if best.nil? || dist < best[:dist]
+      end
+      best
+    end
+
+    # 위에서 내려다본 벽 윗면: 마우스와 가장 가까운 윗면 모서리 선 아래의 벽면. [벽, 방 쪽 방향, 선 위의 점]
+    def self.wall_from_top(first)
+      best = edge_wall(first, 200.0 * MM, false)
+      return nil unless best
+      nw = wnormal(best[:face], first[:tr])
+      n = V.norm([nw[0], nw[1], 0.0])
+      return nil unless n
+      # 벽 윗면(마우스 쪽)의 반대 방향이 방 쪽
+      n = [-n[0], -n[1], 0.0] if V.dot(n, V.sub(first[:pt], best[:c])) > 0
+      [{ face: best[:face], tr: first[:tr] }, n, best[:c]]
+    end
+
+    # 올려다본 천장 면에서, 가까운(150 이내) '천장이 끝나며 위로 꺾이는 선'(커튼박스 앞선).
+    # [위로 올라가는 턱 면, 천장 쪽을 향한 방향, 선 위의 점]
+    def self.step_from_ceiling(first)
+      best = edge_wall(first, 150.0 * MM, true)
+      return nil unless best
+      nw = wnormal(best[:face], first[:tr])
+      n = V.norm([nw[0], nw[1], 0.0])
+      return nil unless n
+      n = [-n[0], -n[1], 0.0] if V.dot(n, V.sub(first[:pt], best[:c])) < 0
+      [{ face: best[:face], tr: first[:tr] }, n, best[:c]]
+    end
+
+    # 마우스가 바닥/천장 면 위일 때: 가까운(150 이내) 벽을 찾는다. [벽, 벽 법선, 벽 위의 점]
+    def self.near_wall(model, org)
+      best = nil
+      24.times do |i|
+        a = i * Math::PI / 12.0
+        hh = hit(model, org, [Math.cos(a), Math.sin(a), 0.0])
+        next unless hh && hh[:face] && hh[:dist] < 400.0 * MM
+        next if skip_path?(hh[:path])
+        fn = wnormal(hh[:face], hh[:tr])
+        next unless fn && fn[2].abs < 0.05
+        nn = V.norm([fn[0], fn[1], 0.0])
+        next unless nn
+        back = V.sub(org, hh[:pt])
+        nn = [-nn[0], -nn[1], 0.0] if V.dot(nn, back) < 0
+        perp = V.dot(back, nn)
+        next if perp > 150.0 * MM
+        best = { perp: perp, n: nn, hit: hh } if best.nil? || perp < best[:perp]
+      end
+      return nil unless best
+      [best[:hit], best[:n], V.pt(org, best[:n], -best[:perp])]
+    end
+
+    # v = 세로, w = 가로 (인치). kind = :base(걸레받이) / :mould(몰딩)
+    def self.find(view, x, y, v, w, kind, through = false)
+      model = view.model
+      ray = view.pickray(x, y)
+      rd = V.norm(V.arr(ray[1]))
+      first = hit(model, ray[0], rd, false)
+      return nil unless first && first[:face]
+      return nil if skip_path?(first[:path])
+      nw = wnormal(first[:face], first[:tr])
+      return nil unless nw
+      floor = kind == :base
+      off = [v / 2.0, 30.0 * MM].min
+      wall = nil; n = nil; base = nil; z0 = nil; ceil = false; step = false
+      if nw[2].abs < 0.05
+        # 마우스가 벽면 위
+        n = V.norm([nw[0], nw[1], 0.0])
+        n = [-n[0], -n[1], 0.0] if V.dot(n, rd) > 0
+        wall = first
+        zs = first[:face].vertices.map { |q| q.position.transform(first[:tr]).z.to_f }
+        if floor
+          dn = hit(model, V.pt(first[:pt], n, 2.0 * MM), [0.0, 0.0, -1.0], false)
+          z0 = dn ? own_z(dn, true) : zs.min
+        else
+          # 바로 위 천장. 천장이 없으면 벽 꼭대기 선
+          upv = hit(model, V.pt(first[:pt], n, 2.0 * MM), UP, false)
+          uz = upv ? own_z(upv, false) : nil
+          ceil = !uz.nil? && uz <= zs.max + 1.0 * MM
+          z0 = ceil ? uz : zs.max
+          # 짚은 면이 벽이 아니라 '천장 턱'(커튼박스 안쪽 면)인지: 면 아래가 비어 있고, 면 뒤쪽 아래에 천장이 있다
+          bz = zs.min
+          dn = hit(model, V.pt(first[:pt], n, 2.0 * MM), [0.0, 0.0, -1.0], false)
+          if dn && bz - dn[:pt].z.to_f > 1000.0 * MM
+            q = Geom::Point3d.new(first[:pt].x.to_f - n[0] * 20.0 * MM, first[:pt].y.to_f - n[1] * 20.0 * MM, bz - 5.0 * MM)
+            bh = hit(model, q, UP, false)
+            if bh && (bh[:pt].z.to_f - bz).abs < 2.0 * MM
+              step = true; ceil = true
+              n = [-n[0], -n[1], 0.0]
+              z0 = bz
+            end
+          end
+        end
+        base = Geom::Point3d.new(first[:pt].x.to_f, first[:pt].y.to_f, z0)
+      elsif nw[2].abs > 0.95
+        if floor
+          # 마우스가 바닥 위
+          z0 = first[:pt].z.to_f
+          off = [off, [own_height(model, z0, true) + 10.0 * MM, 400.0 * MM].min].max
+          r = near_wall(model, V.pt(first[:pt], UP, off))
+          return nil unless r
+          wall, n, q = r
+          base = Geom::Point3d.new(q.x.to_f, q.y.to_f, z0)
+        elsif rd[2] > 0
+          # 올려다본 천장 위
+          z0 = first[:pt].z.to_f
+          ceil = true
+          off = [off, [own_height(model, z0, false) + 10.0 * MM, 400.0 * MM].min].max
+          r = near_wall(model, V.pt(first[:pt], UP, -off))
+          if r
+            wall, n, q = r
+            base = Geom::Point3d.new(q.x.to_f, q.y.to_f, z0)
+          else
+            # 벽이 없으면 천장이 끝나는 턱(커튼박스 앞선)을 찾는다
+            r = step_from_ceiling(first)
+            return nil unless r
+            wall, n, base = r
+            z0 = base.z.to_f
+            step = true
+          end
+        else
+          # 위에서 내려다본 벽 윗면 (천장이 없는 모델)
+          r = wall_from_top(first)
+          return nil unless r
+          wall, n, base = r
+          z0 = base.z.to_f
+        end
+      else
+        return nil
+      end
+      u = [-n[1], n[0], 0.0]
+      off = [off, [own_height(model, z0, floor) + 10.0 * MM, 400.0 * MM].min].max
+      zr = floor ? z0 + off : z0 - off
+      zq = floor ? zr + 0.37 * MM : zr - 0.37 * MM
+      if step
+        # 천장 턱: 턱 면은 천장 위로 올라가 있으므로 천장 바로 위 높이에서 폭을 읽는다
+        iv = interval(wall[:face], wall[:tr], base, u, z0 + 3.0 * MM, 0.0, true)
+        return nil unless iv
+        s0, s1 = iv
+        zq = zr
+      else
+        iv = interval(wall[:face], wall[:tr], base, u, zq, 0.0, through)
+        return nil unless iv
+        s0 = extend_end(model, base, u, n, zq, iv[0], -1.0, through)
+        s1 = extend_end(model, base, u, n, zq, iv[1], 1.0, through)
+      end
+      if through
+        # 통과: 창·문 구멍과 샤시 틀을 무시하고 옆 벽(방 모서리)까지 간다
+        o1 = wall_stop(model, base, u, n, zr, 1.0, w)
+        o0 = wall_stop(model, base, u, n, zr, -1.0, w)
+      else
+        # 마우스 위치에서 좌우로 훑어 막히는 곳
+        org = line_pt(base, u, n, 0.0, w / 2.0, zr)
+        o1 = hit(model, org, [u[0], u[1], 0.0])
+        o0 = hit(model, org, [-u[0], -u[1], 0.0])
+      end
+      f0 = s0; f1 = s1
+      oc1 = own_corner(model, base, u, n, z0, floor, 1.0, w)
+      oc1 = nil if oc1 && (oc1[0] - s1) > 1.0 * MM   # 벽 끝을 지나서 닿으면 바깥 모서리 쪽이므로 제외
+      oc0 = own_corner(model, base, u, n, z0, floor, -1.0, w)
+      oc0 = nil if oc0 && (s0 - oc0[0]) > 1.0 * MM
+      if oc1
+        s1 = oc1[1]; k1 = :inner; d1 = '먼저 넣은 것에 맞춤'
+      elsif through && o1
+        # 통과: 창이 옆 벽까지 이어져 건너편에 같은 면의 벽이 없어도, 옆 벽(방 모서리)까지 간다
+        s1 = V.dot(V.sub(o1[:pt], base), u); k1 = :inner; d1 = '통과: 옆 벽까지'
+      else
+        s1, k1, d1 = resolve(model, base, u, n, zq, zr, s1, 1.0, o1, w)
+      end
+      if oc0
+        s0 = oc0[1]; k0 = :inner; d0 = '먼저 넣은 것에 맞춤'
+      elsif through && o0
+        s0 = V.dot(V.sub(o0[:pt], base), u); k0 = :inner; d0 = '통과: 옆 벽까지'
+      else
+        s0, k0, d0 = resolve(model, base, u, n, zq, zr, s0, -1.0, o0, w)
+      end
+      dbg = "턱=#{step} 천장=#{ceil} 통과=#{through} 훑는높이=#{mmr(zr - z0)} 면끝=#{mmr(f0)}~#{mmr(f1)} | 시작쪽: #{d0} | 끝쪽: #{d1}"
+      if ceil
+        # 몰딩은 마우스 자리의 천장 높이를 따라가고, 천장 높이가 바뀌는 곳(커튼박스 등)에서 끝난다
+        l1 = ceil_limit(model, base, u, n, z0, w, s1, 1.0)
+        if l1 < s1 - 1.0 * MM
+          s1 = l1; k1 = :inner
+          oc1 = nil if oc1 && (oc1[1] - s1).abs > 3.0 * MM
+        end
+        l0 = ceil_limit(model, base, u, n, z0, w, s0, -1.0)
+        if l0 > s0 + 1.0 * MM
+          s0 = l0; k0 = :inner
+          oc0 = nil if oc0 && (oc0[1] - s0).abs > 3.0 * MM
+        end
+      end
+      extra = []
+      e1 = nil; e0 = nil
+      # 바깥 모서리 너머 꺾인 면에 이미 넣어 둔 조각이 있으면, 턱 조각을 또 만들지 않고 그 조각과 45도로 맞춘다
+      op1 = k1 == :outer ? outer_partner(model, base, u, n, z0, floor, s1, 1.0, w) : nil
+      op0 = k0 == :outer ? outer_partner(model, base, u, n, z0, floor, s0, -1.0, w) : nil
+      unless step
+        e1 = k1 == :outer && op1.nil? ? short_return(model, base, u, n, z0, zr, s1, 1.0, w) : nil
+        e0 = k0 == :outer && op0.nil? ? short_return(model, base, u, n, z0, zr, s0, -1.0, w) : nil
+        extra << e1 if e1
+        extra << e0 if e0
+      end
+      # 45도(도메)는 이어 붙일 상대 조각이 있을 때만 딴다. 혼자 놓일 때는 끝까지 직각으로 마감한다.
+      # 상대가 있으면 클릭할 때 상대 조각의 끝도 45도로 다시 자른다 (recut)
+      recut = []
+      ends = [[1, s1, k1, oc1, e1, op1], [0, s0, k0, oc0, e0, op0]].map do |idx, se, kk, oc, ex, op|
+        pt = line_pt(base, u, n, se, 0.0, z0)
+        if kk == :inner
+          g = oc ? oc[2] : nil
+          pe = g ? partner_end(g, pt) : nil
+          if g && pe
+            recut << [g, pt, :inner] unless pe == :unknown
+          elsif g
+            se = oc[0]; kk = :flat      # 상대의 중간에 닿는 곳: 그 앞면에 직각으로 붙인다
+          else
+            kk = :flat
+          end
+        elsif kk == :outer && ex.nil?
+          g = op
+          pe = g ? partner_end(g, pt) : nil
+          if g && pe
+            recut << [g, pt, :outer] unless pe == :unknown
+          else
+            kk = :flat
+          end
+        end
+        [idx, se, kk]
+      end
+      ends.each do |idx, se, kk|
+        if idx == 1
+          s1 = se; k1 = kk
+        else
+          s0 = se; k0 = kk
+        end
+      end
+      # 자동 턱 조각의 먼 쪽 끝도 같은 규칙
+      extra.each do |ex|
+        fi = ex[:k1] == :outer ? 0 : 1
+        next unless (fi == 0 ? ex[:k0] : ex[:k1]) == :inner
+        se = fi == 0 ? ex[:s0] : ex[:s1]
+        dir = fi == 0 ? -1.0 : 1.0
+        pt = line_pt(ex[:a], ex[:u], ex[:n], se, 0.0, z0)
+        g = crossing_at(model, ex[:a], ex[:u], ex[:n], z0, floor, se, dir, w, ex[:s1] - ex[:s0])
+        pe = g ? partner_end(g, pt) : nil
+        if g && pe
+          recut << [g, pt, :inner] unless pe == :unknown
+        else
+          ex[fi == 0 ? :k0 : :k1] = :flat
+        end
+      end
+      short = (s1 - s0) - (k0 == :inner ? w : 0.0) - (k1 == :inner ? w : 0.0)
+      return nil if short < 1.0 * MM
+      dbg += " | 다시자를상대=#{recut.size}"
+      dbg += " | 턱조각=#{extra.size}"
+      { a: base, u: u, n: n, s0: s0, s1: s1, k0: k0, k1: k1, dbg: dbg, extra: extra, recut: recut }
+    end
+  end
+
+  # ---------------------------------------------------------------
+  # 도구
+  # ---------------------------------------------------------------
+  class BaseTool
+    END_NAMES = { inner: '안쪽45도', outer: '바깥45도', flat: '직각' }.freeze unless defined?(END_NAMES)
+
+    def activate
+      @fit = nil
+      @err = false
+      @through = false
+      @lx = nil; @ly = nil
+      show_help
+    end
+
+    def deactivate(view)
+      view.invalidate
+    end
+
+    def resume(view)
+      show_help
+      view.invalidate
+    end
+
+    def ty
+      DabinBaseboard.type
+    end
+
+    def kind
+      ty == 'base' ? :base : :mould
+    end
+
+    def show_help
+      where = ty == 'base' ? '벽과 바닥이 만나는 선' : '벽과 천장이 만나는 선(천장이 없으면 벽 꼭대기 선)'
+      Sketchup.status_text = "#{DabinBaseboard.label}: #{where}에 마우스를 올리고 클릭하세요. Shift = 창·문 구멍을 지나 한 줄로. (숫자 입력 = 높이 변경)"
+      Sketchup.vcb_label = '높이'
+      Sketchup.vcb_value = DabinBaseboard.dims[0].round.to_s
+    end
+
+    def enableVCB?
+      true
+    end
+
+    def onUserText(text, view)
+      v = text.to_f
+      if v >= 1 && v <= 500
+        Sketchup.write_default(DICT, DabinBaseboard.keys(ty)[0], v)
+      else
+        UI.beep
+      end
+      show_help
+      view.invalidate
+    end
+
+    def onCancel(_reason, view)
+      @fit = nil
+      view.invalidate
+    end
+
+    # 놓인 방향 기준 [세로, 벽에서 나오는 길이] 인치
+    def dims
+      v, w = DabinBaseboard.extent
+      [v / 25.4, w / 25.4]
+    end
+
+    def probe(view, x, y)
+      v, w = dims
+      Finder.find(view, x, y, v, w, kind, @through)
+    rescue StandardError => e
+      unless @err
+        @err = true
+        DabinBaseboard.log("찾기 오류: #{e.class}: #{e.message} | #{(e.backtrace || []).first(5).join(' | ')}")
+      end
+      nil
+    end
+
+    def onMouseMove(flags, x, y, view)
+      @through = (flags & CONSTRAIN_MODIFIER_MASK) != 0
+      @lx = x; @ly = y
+      refresh(view)
+    end
+
+    def refresh(view)
+      @fit = @lx ? probe(view, @lx, @ly) : nil
+      tip = @fit ? "#{DabinBaseboard.type_name} 길이 #{((@fit[:s1] - @fit[:s0]) * 25.4).round}" : ''
+      tip += ' (통과)' if @fit && @through
+      view.tooltip = tip
+      view.invalidate
+    end
+
+    # Shift를 누르고 있는 동안: 창·문 구멍을 무시하고 방 모서리에서 모서리까지 한 줄로
+    def onKeyDown(key, _repeat, _flags, view)
+      return unless key == CONSTRAIN_MODIFIER_KEY
+      @through = true
+      refresh(view)
+    end
+
+    def onKeyUp(key, _repeat, _flags, view)
+      return unless key == CONSTRAIN_MODIFIER_KEY
+      @through = false
+      refresh(view)
+    end
+
+    # 한쪽 끝의 단면 점들 (which: 0 = 시작, 1 = 끝). 모서리에서는 45도로 잘린 모양이 된다
+    def section(fit, which)
+      k = which == 0 ? fit[:k0] : fit[:k1]
+      sgn = which == 0 ? 1.0 : -1.0
+      s_end = which == 0 ? fit[:s0] : fit[:s1]
+      sp = fit[:spec] || DabinBaseboard.cur_spec
+      DabinBaseboard.profile_up(sp[:ty], sp[:shape], sp[:v], sp[:w], sp[:o]).map do |x, yu|
+        xi = x / 25.4
+        d = case k
+            when :inner then sgn * xi
+            when :outer then -sgn * xi
+            else 0.0
+            end
+        V.pt(fit[:a], fit[:u], s_end + d, fit[:n], xi, [0, 0, 1], yu / 25.4)
+      end
+    end
+
+    # 미리보기에서 길이 방향 선을 그을 꼭지점만 고른다: 각진 모서리와, 곡선이 시작하고 끝나는 자리.
+    # (곡선을 이루는 점마다 선을 그으면 줄이 너무 많아진다)
+    def key_idx(loop)
+      m = loop.size
+      sharp = (0...m).map do |i|
+        a = V.norm(V.sub(loop[i], loop[i - 1]))
+        b = V.norm(V.sub(loop[(i + 1) % m], loop[i]))
+        a.nil? || b.nil? || V.dot(a, b) < 0.9
+      end
+      (0...m).select { |i| sharp[i] || sharp[i - 1] || sharp[(i + 1) % m] }
+    end
+
+    def getExtents
+      bb = Geom::BoundingBox.new
+      if @fit
+        ([@fit] + (@fit[:extra] || [])).each { |sg| (section(sg, 0) + section(sg, 1)).each { |q| bb.add(q) } }
+      end
+      bb
+    end
+
+    def draw(view)
+      return unless @fit
+      view.line_stipple = ''
+      blue = Sketchup::Color.new(30, 90, 200)
+      fill = Sketchup::Color.new(40, 110, 230, 90)
+      v, w = dims
+      p0 = section(@fit, 0); p1 = section(@fit, 1)
+      zs = kind == :base ? v : -v
+      e0 = { inner: w, outer: -w }[@fit[:k0]] || 0.0
+      e1 = { inner: -w, outer: w }[@fit[:k1]] || 0.0
+      front = [V.pt(@fit[:a], @fit[:u], @fit[:s0] + e0, @fit[:n], w),
+               V.pt(@fit[:a], @fit[:u], @fit[:s1] + e1, @fit[:n], w),
+               V.pt(@fit[:a], @fit[:u], @fit[:s1] + e1, @fit[:n], w, [0, 0, 1], zs),
+               V.pt(@fit[:a], @fit[:u], @fit[:s0] + e0, @fit[:n], w, [0, 0, 1], zs)]
+      view.drawing_color = fill
+      view.draw(GL_QUADS, front)
+      view.line_width = 2
+      view.drawing_color = blue
+      view.draw(GL_LINE_LOOP, p0)
+      view.draw(GL_LINE_LOOP, p1)
+      lines = []
+      key_idx(p0).each { |i| lines << p0[i] << p1[i] }
+      view.draw(GL_LINES, lines)
+      # 자동으로 같이 들어가는 짧은 턱 조각
+      (@fit[:extra] || []).each do |sg|
+        q0 = section(sg, 0); q1 = section(sg, 1)
+        view.draw(GL_LINE_LOOP, q0)
+        view.draw(GL_LINE_LOOP, q1)
+        ls = []
+        key_idx(q0).each { |i| ls << q0[i] << q1[i] }
+        view.draw(GL_LINES, ls)
+      end
+      # 이어 붙이면 먼저 넣은 조각의 끝도 45도로 다시 잘린다. 그 바뀔 모양을 주황색으로 같이 보여 준다
+      (@fit[:recut] || []).each do |g, pt, kind|
+        ps = partner_seg(g, pt, kind)
+        next unless ps
+        seg, which = ps
+        tr = Runs.full_tr(g)
+        cut = section(seg, which).map { |q| q.transform(tr) }
+        far = section(seg, 1 - which).map { |q| q.transform(tr) }
+        view.line_width = 3
+        view.drawing_color = Sketchup::Color.new(240, 120, 20)
+        view.draw(GL_LINE_LOOP, cut)
+        view.line_width = 1
+        ls = []
+        key_idx(cut).each { |i| ls << cut[i] << far[i] }
+        view.draw(GL_LINES, ls)
+      end
+      anchor = front[2]
+      sc = view.screen_coords(anchor)
+      view.draw_text(Geom::Point3d.new(sc.x + 10, sc.y - 20, 0),
+                     "#{DabinBaseboard.label}  길이 #{((@fit[:s1] - @fit[:s0]) * 25.4).round}#{@through ? '  (통과)' : ''}  끝: #{END_NAMES[@fit[:k0]]}/#{END_NAMES[@fit[:k1]]}")
+    end
+
+    def self.newell(pts)
+      x = 0.0; y = 0.0; z = 0.0
+      pts.each_with_index do |a, i|
+        b = pts[(i + 1) % pts.size]
+        x += (a.y.to_f - b.y.to_f) * (a.z.to_f + b.z.to_f)
+        y += (a.z.to_f - b.z.to_f) * (a.x.to_f + b.x.to_f)
+        z += (a.x.to_f - b.x.to_f) * (a.y.to_f + b.y.to_f)
+      end
+      Geom::Vector3d.new(x, y, z)
+    end
+
+    # 두 끝 단면을 이어 덩어리를 만든다
+    def self.build_solid(ents, p0, p1, miter0 = false, miter1 = false)
+      polys = [p0, p1.reverse]
+      p0.each_index do |i|
+        j = (i + 1) % p0.size
+        polys << [p0[i], p1[i], p1[j], p0[j]]
+      end
+      polys.each do |pts|
+        f = ents.add_face(pts)
+        next unless f
+        want = newell(pts)
+        f.reverse! if want.length.to_f > 1.0e-9 && (f.normal % want) < 0
+      end
+      # 곡면을 이루는 면 사이의 줄은 숨겨서 매끈하게 보이게 한다 (각진 모서리는 그대로)
+      ents.grep(Sketchup::Edge).each do |e|
+        fs = e.faces
+        next unless fs.size == 2
+        next unless (fs[0].normal % fs[1].normal) > 0.94
+        e.soft = true
+        e.smooth = true
+      end
+      # 45도로 맞물리는 끝: 윗면·아랫면처럼 옆 조각과 한 평면으로 이어지는 곳의 이음선은 숨긴다.
+      # (앞면이 꺾이는 모서리 선은 실제 모서리이므로 그대로 둔다)
+      key = lambda { |q| [(q.x.to_f * 1000).round, (q.y.to_f * 1000).round, (q.z.to_f * 1000).round] }
+      [[p0, miter0], [p1, miter1]].each do |pts, on|
+        next unless on
+        set = {}
+        pts.each { |q| set[key.call(q)] = true }
+        ents.grep(Sketchup::Edge).each do |e|
+          next unless set[key.call(e.start.position)] && set[key.call(e.end.position)]
+          side = e.faces.find { |f| f.vertices.any? { |v| !set[key.call(v.position)] } }
+          next unless side && side.normal.z.abs > 0.99
+          e.hidden = true
+        end
+      end
+    end
+
+    # 조각 하나를 그룹으로 만든다. 나중에 끝을 다시 자를 수 있게 치수 정보를 같이 적어 둔다
+    def make_piece(model, sg)
+      sp = sg[:spec] || DabinBaseboard.cur_spec
+      inv = model.edit_transform.inverse
+      g = model.active_entities.add_group
+      p0 = section(sg, 0).map { |q| q.transform(inv) }
+      p1 = section(sg, 1).map { |q| q.transform(inv) }
+      BaseTool.build_solid(g.entities, p0, p1)
+      base = sp[:ty] == 'base'
+      mname = base ? '다빈_걸레받이' : '다빈_몰딩'
+      mat = model.materials[mname]
+      unless mat
+        mat = model.materials.add(mname)
+        mat.color = Sketchup::Color.new(245, 245, 242)
+      end
+      g.material = mat
+      g.name = DabinBaseboard.spec_label(sp)
+      g.set_attribute(DICT, base ? 'base' : 'mould', true)
+      if model.edit_transform.identity?
+        a = sg[:a]
+        g.set_attribute(DICT, 'seg', [a.x.to_f, a.y.to_f, a.z.to_f, sg[:u][0], sg[:u][1], sg[:n][0], sg[:n][1], sg[:s0], sg[:s1]])
+        g.set_attribute(DICT, 'k0', sg[:k0].to_s)
+        g.set_attribute(DICT, 'k1', sg[:k1].to_s)
+        g.set_attribute(DICT, 'sp_ty', sp[:ty])
+        g.set_attribute(DICT, 'sp_shape', sp[:shape])
+        g.set_attribute(DICT, 'sp_v', sp[:v].to_f)
+        g.set_attribute(DICT, 'sp_w', sp[:w].to_f)
+        g.set_attribute(DICT, 'sp_o', sp[:o].to_i)
+      end
+      lname = base ? '걸레받이' : '몰딩'
+      g.layer = model.layers[lname] || model.layers.add(lname)
+      g
+    end
+
+    # 먼저 넣어 둔 상대 조각을, 이 모서리(pt)에 닿은 끝을 kind 로 바꾼 모양으로 읽어 온다. [조각 정보, 어느 끝]
+    def partner_seg(g, pt, kind)
+      return nil unless g && g.valid?
+      which = Finder.partner_end(g, pt)
+      return nil unless which == 0 || which == 1
+      sv = g.get_attribute(DICT, 'seg')
+      sp = { ty: g.get_attribute(DICT, 'sp_ty'), shape: g.get_attribute(DICT, 'sp_shape').to_s,
+             v: g.get_attribute(DICT, 'sp_v').to_f, w: g.get_attribute(DICT, 'sp_w').to_f,
+             o: g.get_attribute(DICT, 'sp_o').to_i }
+      return nil unless sp[:ty] && sp[:v] > 0 && sp[:w] > 0
+      seg = { a: Geom::Point3d.new(sv[0], sv[1], sv[2]), u: [sv[3], sv[4], 0.0], n: [sv[5], sv[6], 0.0],
+              s0: sv[7], s1: sv[8],
+              k0: (g.get_attribute(DICT, 'k0') || 'flat').to_sym, k1: (g.get_attribute(DICT, 'k1') || 'flat').to_sym,
+              spec: sp }
+      seg[which == 0 ? :k0 : :k1] = kind
+      [seg, which]
+    rescue StandardError
+      nil
+    end
+
+    # 먼저 넣어 둔 상대 조각의, 이 모서리(pt)에 닿은 끝을 45도로 다시 자른다
+    def recut(g, pt, kind)
+      ps = partner_seg(g, pt, kind)
+      return unless ps
+      seg, which = ps
+      return if (g.get_attribute(DICT, which == 0 ? 'k0' : 'k1') || 'flat').to_sym == kind
+      ge = g.respond_to?(:entities) ? g.entities : g.definition.entities
+      ge.clear!
+      BaseTool.build_solid(ge, section(seg, 0), section(seg, 1))
+      g.set_attribute(DICT, which == 0 ? 'k0' : 'k1', kind.to_s)
+    end
+
+    def onLButtonDown(flags, x, y, view)
+      @through = (flags & CONSTRAIN_MODIFIER_MASK) != 0
+      fit = probe(view, x, y)
+      unless fit
+        UI.beep
+        return
+      end
+      model = view.model
+      model.start_operation("#{DabinBaseboard.type_name} 넣기", true)
+      begin
+        fresh = ([fit] + (fit[:extra] || [])).map { |sg| make_piece(model, sg) }
+        (fit[:recut] || []).each { |g, pt, kind| recut(g, pt, kind) }
+        # 이어진 조각들을 한 묶음으로. 묶다가 문제가 생겨도 조각은 그대로 남게 따로 감싼다
+        joined = begin
+          Runs.join(model, fresh)
+        rescue StandardError => e
+          DabinBaseboard.log("묶기 오류: #{e.class}: #{e.message} | #{(e.backtrace || []).first(4).join(' | ')}")
+          -1
+        end
+        model.commit_operation
+        DabinBaseboard.log("묶음: 조각 #{joined}개가 한 그룹")
+        DabinBaseboard.log("넣기 완료: #{DabinBaseboard.label} 길이 #{((fit[:s1] - fit[:s0]) * 25.4).round} 끝 #{fit[:k0]}/#{fit[:k1]} || #{fit[:dbg]}")
+      rescue StandardError => e
+        model.abort_operation
+        DabinBaseboard.log("넣기 오류: #{e.class}: #{e.message} | #{(e.backtrace || []).first(5).join(' | ')}")
+        UI.messagebox("넣지 못했습니다.\n#{e.class}: #{e.message}")
+      end
+      @fit = nil
+      view.invalidate
+    end
+  end
+
+  # ---------------------------------------------------------------
+  # 설정창: 왼쪽에 종류·치수·모양, 오른쪽에 단면 그림
+  # ---------------------------------------------------------------
+  module Panel
+    def self.num(v)
+      v.round(1).to_s.sub(/\.0$/, '')
+    end
+
+    def self.icon_data
+      require 'base64'
+      f = File.join(File.dirname(__FILE__), 'icon.png')
+      File.exist?(f) ? 'data:image/png;base64,' + Base64.strict_encode64(File.binread(f)) : ''
+    rescue StandardError
+      ''
+    end
+
+    def self.html
+      cur = DabinBaseboard.type
+      vals = DabinBaseboard.defaults.keys.map { |id| d = DabinBaseboard.dims(id); "#{id}:[#{num(d[0])},#{num(d[1])}]" }.join(',')
+      oris = DabinBaseboard.defaults.keys.map { |id| "#{id}:#{DabinBaseboard.orient(id)}" }.join(',')
+      <<-HTML
+<!DOCTYPE html><html><head><meta charset="UTF-8"><style>
+*{box-sizing:border-box}
+body{margin:0;font-family:'Malgun Gothic','Segoe UI',sans-serif;background:#eef1f5;color:#1f2733;user-select:none}
+.head{display:flex;align-items:center;gap:10px;padding:12px 16px;background:#fff;border-bottom:1px solid #dde2ea}
+.head img{width:30px;height:30px}
+.head b{font-size:15px}
+.head span{font-size:12px;color:#7a8494;margin-left:auto}
+.wrap{display:flex;gap:14px;padding:14px 16px 0}
+.form{width:232px}
+.row{margin-bottom:13px}
+label{display:block;font-size:12px;color:#5d6877;margin-bottom:5px;font-weight:bold}
+.seg{display:flex;background:#e3e7ee;border-radius:9px;padding:3px;gap:3px}
+.seg button{flex:1;border:0;background:transparent;border-radius:7px;padding:7px 0;font-size:13px;font-family:inherit;color:#4a5564;cursor:pointer;white-space:nowrap}
+.seg button.on{background:#fff;color:#1857c2;font-weight:bold;box-shadow:0 1px 2px rgba(20,40,80,.18)}
+.num{position:relative}
+.num input{width:100%;font-size:15px;font-family:inherit;padding:8px 40px 8px 11px;border:1px solid #cfd5df;border-radius:9px;background:#fff;color:#1f2733;outline:none}
+.num input:focus{border-color:#2f7be5;box-shadow:0 0 0 3px rgba(47,123,229,.18)}
+.num i{position:absolute;right:11px;top:9px;font-style:normal;font-size:12px;color:#8a93a1}
+.two{display:flex;gap:10px}
+.two .row{flex:1}
+.view{flex:1;background:#fff;border:1px solid #dde2ea;border-radius:12px;text-align:center;padding-bottom:8px}
+.cap{font-size:12px;color:#7a8494;margin:9px 0 0}
+#svg{cursor:pointer}
+.turn{border:1px solid #cfd5df;background:#fff;border-radius:8px;font-family:inherit;font-size:12px;color:#3c4654;padding:6px 12px;cursor:pointer}
+.turn:hover{border-color:#2f7be5;color:#1857c2}
+.foot{display:flex;justify-content:flex-end;gap:8px;padding:12px 16px 14px}
+.foot button{min-width:92px;font-family:inherit;font-size:14px;padding:9px 0;border-radius:9px;border:1px solid #cfd5df;background:#fff;color:#3c4654;cursor:pointer}
+.foot button.ok{background:#1f66d1;border-color:#1f66d1;color:#fff;font-weight:bold}
+.foot button.ok:hover{background:#1857c2}
+</style></head><body>
+<div class="head"><img src="#{icon_data}"><b>걸레받이·몰딩</b><span>벽 선에 마우스를 올려 미리보기 → 클릭</span></div>
+<div class="wrap">
+  <div class="form">
+    <div class="row"><label>종류</label><div class="seg" id="cat"></div></div>
+    <div class="row"><label>모양</label><div class="seg" id="shp"></div></div>
+    <div class="two">
+      <div class="row"><label id="lv"></label><div class="num"><input id="v" type="number" min="1" max="500"><i>mm</i></div></div>
+      <div class="row"><label id="lw"></label><div class="num"><input id="w" type="number" min="1" max="500"><i>mm</i></div></div>
+    </div>
+  </div>
+  <div class="view">
+    <div class="cap" id="cap"></div>
+    <svg id="svg" width="250" height="236" viewBox="0 0 250 236"></svg>
+    <div id="rb"><button class="turn" onclick="turn()">방향 바꾸기 (그림을 눌러도 됩니다)</button></div>
+  </div>
+</div>
+<div class="foot"><button onclick="sketchup.cancel()">취소</button><button class="ok" onclick="ok()">확인</button></div>
+<script>
+var vals={#{vals}},ori={#{oris}},cyc={flat:[0,2],minus:[0,1,2,3]};
+var labs={base:['높이','두께'],flat:['두께 (아래로)','폭 (천장 쪽)'],minus:['턱 두께','긴 면 (천장 쪽)']};
+var cat='#{cur == 'base' ? 'base' : 'mould'}',mould='#{DabinBaseboard.last_mould}',bshape='#{DabinBaseboard.shape}';
+function el(id){return document.getElementById(id);}
+function cur(){return cat=='base'?'base':mould;}
+function seg(id,items,sel,fn){
+  var h='';items.forEach(function(it){h+='<button data-k="'+it[0]+'" class="'+(it[0]==sel?'on':'')+'">'+it[1]+'</button>';});
+  var box=el(id);box.innerHTML=h;
+  Array.prototype.forEach.call(box.children,function(b){b.onclick=function(){fn(b.getAttribute('data-k'));};});
+}
+function prof(ty,shp,v,w){
+  var p=[[0,0],[w,0]],i,a;
+  if(ty=='base'&&shp=='라운드'){
+    var r=Math.min(w*0.7,8,v*0.3);
+    for(i=0;i<=12;i++){a=i*Math.PI/24;p.push([w-r+r*Math.cos(a),v-r+r*Math.sin(a)]);}
+    p.push([0,v]);
+  }else if(ty=='minus'){
+    var thin=v*8/15,foot=w/3;
+    p.push([w,v]);p.push([w-foot,v]);p.push([w-foot,thin]);p.push([0,thin]);
+  }else{
+    p.push([w,v]);p.push([0,v]);
+  }
+  if(ty!='base'){
+    var d=ori[ty]||0;
+    p=p.map(function(q){return d==1?[w-q[0],q[1]]:d==2?[q[1],q[0]]:d==3?[q[1],w-q[0]]:q;});
+  }
+  return p;
+}
+function turn(){
+  var t=cur();if(t=='base'){return;}
+  var c=cyc[t],i=c.indexOf(ori[t]||0);
+  ori[t]=c[(i+1)%c.length];draw();
+}
+function load(){
+  var t=cur();
+  seg('cat',[['base','걸레받이'],['mould','몰딩']],cat,function(k){cat=k;load();});
+  if(cat=='base'){seg('shp',[['일자','일자'],['라운드','라운드']],bshape,function(k){bshape=k;load();});}
+  else{seg('shp',[['flat','평몰딩'],['minus','마이너스몰딩']],mould,function(k){mould=k;load();});}
+  el('lv').textContent=labs[t][0];el('lw').textContent=labs[t][1];
+  el('v').value=vals[t][0];el('w').value=vals[t][1];
+  el('rb').style.visibility=t=='base'?'hidden':'visible';
+  el('cap').textContent=t=='base'?'단면 · 왼쪽이 벽, 아래가 바닥':'단면 · 왼쪽이 벽, 위가 천장';
+  draw();
+}
+function dim(x1,y1,x2,y2,tx,ty,txt){
+  return '<line x1="'+x1+'" y1="'+y1+'" x2="'+x2+'" y2="'+y2+'" stroke="#e0563f" stroke-width="1.2"/>'+
+         '<text x="'+tx+'" y="'+ty+'" font-size="12" font-weight="bold" fill="#e0563f">'+txt+'</text>';
+}
+function draw(){
+  var t=cur(),v=parseFloat(el('v').value),w=parseFloat(el('w').value),svg=el('svg'),o='';
+  if(!(v>0)||!(w>0)){svg.innerHTML='';return;}
+  vals[t]=[v,w];
+  var ox=64,pts,k,wall='#dfe3e9',line='#8f98a6',fill='#cfe1fb',edge='#1f66d1';
+  if(t=='base'){
+    var oy=204;k=Math.min(170/v,120/w);
+    pts=prof(t,bshape,v,w).map(function(q){return (ox+q[0]*k).toFixed(1)+','+(oy-q[1]*k).toFixed(1);}).join(' ');
+    var top=oy-v*k,right=ox+w*k,dx=Math.min(right+16,214);
+    o+='<rect x="30" y="12" width="34" height="'+(oy-12)+'" fill="'+wall+'"/>';
+    o+='<rect x="30" y="'+oy+'" width="206" height="16" fill="#e3d2b0"/>';
+    o+='<line x1="'+ox+'" y1="12" x2="'+ox+'" y2="'+oy+'" stroke="'+line+'" stroke-width="1.5"/>';
+    o+='<line x1="30" y1="'+oy+'" x2="236" y2="'+oy+'" stroke="'+line+'" stroke-width="1.5"/>';
+    o+='<polygon points="'+pts+'" fill="'+fill+'" stroke="'+edge+'" stroke-width="2.2" stroke-linejoin="round"/>';
+    o+=dim(dx,top,dx,oy,dx+5,(top+oy)/2+4,v);
+    o+=dim(ox,top-8,right,top-8,ox,top-13,w);
+  }else{
+    var cy=44,tall=(ori[t]||0)>=2,ev=tall?w:v,eh=tall?v:w;k=Math.min(125/ev,125/eh,5);
+    o+='<rect x="30" y="12" width="206" height="'+(cy-12)+'" fill="'+wall+'"/>';
+    o+='<rect x="30" y="12" width="34" height="204" fill="#d3d8e0"/>';
+    o+='<line x1="'+ox+'" y1="'+cy+'" x2="'+ox+'" y2="216" stroke="'+line+'" stroke-width="1.5"/>';
+    o+='<line x1="'+ox+'" y1="'+cy+'" x2="236" y2="'+cy+'" stroke="'+line+'" stroke-width="1.5"/>';
+    pts=prof(t,'',v,w).map(function(q){return (ox+q[0]*k).toFixed(1)+','+(cy+q[1]*k).toFixed(1);}).join(' ');
+    o+='<polygon points="'+pts+'" fill="'+fill+'" stroke="'+edge+'" stroke-width="2.2" stroke-linejoin="round"/>';
+    var bot=cy+ev*k,rt=ox+eh*k,ddx=Math.min(rt+14,218);
+    o+=dim(ddx,cy,ddx,bot,ddx+5,(cy+bot)/2+4,ev);
+    o+=dim(ox,bot+10,rt,bot+10,ox,bot+25,eh);
+  }
+  svg.innerHTML=o;
+}
+function ok(){var t=cur();sketchup.apply(t,el('v').value,el('w').value,bshape,ori[t]||0);}
+el('svg').addEventListener('click',turn);
+['v','w'].forEach(function(id){el(id).addEventListener('input',draw);el(id).addEventListener('change',draw);});
+document.addEventListener('keydown',function(e){if(e.key=='Enter'){ok();}if(e.key=='Escape'){sketchup.cancel();}});
+load();
+</script></body></html>
+      HTML
+    end
+
+    def self.show
+      @dlg.close if @dlg && @dlg.visible?
+      @dlg = UI::HtmlDialog.new(dialog_title: '걸레받이·몰딩', preferences_key: 'DabinBaseboardPanel3',
+                                width: 590, height: 520, resizable: true,
+                                style: UI::HtmlDialog::STYLE_UTILITY)
+      dlg = @dlg
+      dlg.add_action_callback('apply') do |_ctx, tyv, vv, wv, sv, ov|
+        v = vv.to_f; w = wv.to_f; t = tyv.to_s
+        if DabinBaseboard.types.none? { |a| a[0] == t }
+          UI.messagebox('종류를 골라 주세요.')
+        elsif v < 1 || v > 500 || w < 1 || w > 500
+          UI.messagebox('치수는 1~500 사이로 넣어 주세요.')
+        else
+          kv, kw = DabinBaseboard.keys(t)
+          Sketchup.write_default(DICT, 'type', t)
+          Sketchup.write_default(DICT, 'mould_type', t) if t != 'base'
+          Sketchup.write_default(DICT, kv, v)
+          Sketchup.write_default(DICT, kw, w)
+          Sketchup.write_default(DICT, 'shape', sv.to_s) if DabinBaseboard.shapes.include?(sv.to_s)
+          Sketchup.write_default(DICT, "o_#{t}", ov.to_i) if t != 'base' && (0..3).cover?(ov.to_i)
+          dlg.close
+          Sketchup.active_model.select_tool(BaseTool.new)
+        end
+      end
+      dlg.add_action_callback('cancel') { |_ctx| dlg.close }
+      dlg.set_html(html)
+      dlg.center
+      dlg.show
+    end
+  end
+
+  # 버튼: 설정창(종류·치수·단면 그림)을 띄우고, 확인하면 도구 시작
+  def self.start
+    Panel.show
+  rescue StandardError => e
+    log("설정창 오류: #{e.class}: #{e.message}")
+    UI.messagebox("설정창을 열지 못했습니다.\n#{e.message}")
+  end
+
+  unless file_loaded?(__FILE__)
+    file_loaded(__FILE__)
+    menu = UI.menu('Extensions').add_submenu('걸레받이·몰딩')
+    cmd = UI::Command.new('걸레받이·몰딩 넣기') { DabinBaseboard.start }
+    icon = File.join(File.dirname(__FILE__), 'icon.png')
+    if File.exist?(icon)
+      cmd.small_icon = icon
+      cmd.large_icon = icon
+    end
+    cmd.tooltip = '걸레받이·몰딩 넣기'
+    cmd.status_bar_text = '종류와 치수를 고른 뒤, 벽과 바닥(천장)이 만나는 선에 마우스를 올려 클릭하면 생깁니다.'
+    menu.add_item(cmd)
+    menu.add_item('같은 설정으로 바로 넣기') { Sketchup.active_model.select_tool(DabinBaseboard::BaseTool.new) }
+    tb = UI::Toolbar.new('걸레받이')
+    tb.add_item(cmd)
+    # 도구모음은 "지난번 상태 되살리기"만 한다 (자리가 잘 유지되는 다빈 벽라인과 같은 방식).
+    # show 로 띄우면 스케치업 2025에서는 붙여 둔 자리를 무시하고 화면 가운데에 떠 버린다
+    begin
+      File.open(File.join(File.dirname(File.dirname(__FILE__)), 'dabin_toolbar_log.txt'), 'a:UTF-8') do |f|
+        f.puts("#{Time.now} #{File.basename(File.dirname(__FILE__))} 지난 상태 #{tb.get_last_state}")
+      end
+    rescue StandardError
+      nil
+    end
+    tb.restore
+  end
+end
