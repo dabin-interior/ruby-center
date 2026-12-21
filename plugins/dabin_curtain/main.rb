@@ -88,6 +88,48 @@ module DabinCurtain
     nil
   end
 
+  # 숨겨 둔 천장 찾기: 위에서 내려다보며 작업하려고 천장을 숨겨 두면 쏘아 보기에 안 걸린다.
+  # 숨겨진(또는 꺼 둔 태그의) 수평 면을 한 번만 모아 두고, 그 가운데 이 자리 바로 위에 있는 가장 낮은 면의 높이를 돌려준다.
+  def self.hidden_flats(model)
+    return @flats if @flats
+    list = []; seen = 0
+    walk = lambda do |ents, tr, hid, depth|
+      # 보이는 묶음 안에서는 하위 묶음만 따라 들어간다 (면을 일일이 보지 않아 가볍다)
+      (hid ? ents.to_a : ents.grep(Sketchup::Group) + ents.grep(Sketchup::ComponentInstance)).each do |e|
+        break if seen > 30000
+        h = hid || e.hidden? || (e.layer && !e.layer.visible?)
+        if e.is_a?(Sketchup::Face)
+          seen += 1
+          nz = e.normal.transform(tr); next if nz.length < 1.0e-9 || (nz.z / nz.length).abs < 0.95
+          list << [e, tr, e.vertices[0].position.transform(tr).z.to_f] if list.size < 400
+        elsif (e.is_a?(Sketchup::Group) || e.is_a?(Sketchup::ComponentInstance)) && depth < 4
+          next if e.get_attribute(DICT, 'kind')
+          walk.call(e.definition.entities, tr * e.transformation, h, depth + 1)
+        end
+      end
+    end
+    walk.call(model.entities, Geom::Transformation.new, false, 0)
+    @flats = list
+  rescue StandardError => e
+    log("숨긴 천장 찾기 오류: #{e.class}: #{e.message}")
+    @flats = []
+  end
+
+  def self.forget_flats
+    @flats = nil
+  end
+
+  def self.hidden_ceiling(model, q, zmin)
+    best = nil
+    hidden_flats(model).each do |f, tr, z|
+      next if z < zmin || (best && z >= best) || !f.valid?
+      c = f.classify_point(tr.inverse * Geom::Point3d.new(q.x, q.y, z))
+      next if c == Sketchup::Face::PointOutside || c == Sketchup::Face::PointNotOnPlane || c == Sketchup::Face::PointUnknown
+      best = z
+    end
+    best
+  end
+
   def self.world_tr(path)
     tr = Geom::Transformation.new
     path[0...-1].each { |e| tr *= e.transformation if e.respond_to?(:transformation) }
@@ -243,7 +285,7 @@ module DabinCurtain
       dn = DabinCurtain.ray(model, q, Z_AXIS.reverse)
       return { why: '바닥을 찾지 못했습니다. 바닥이 있는 방의 벽에서 해 주세요.' } unless dn
       zf = dn[0].z.to_f
-      zc = up ? up[0].z.to_f : zf + 2300.0 * MM
+      zc = up ? up[0].z.to_f : (DabinCurtain.hidden_ceiling(model, q, zf + 600.0 * MM) || zf + 2300.0 * MM)   # 천장을 숨겨 놓았어도 그 천장면에 붙인다
       return { why: '천장과 바닥 사이가 너무 낮습니다.' } if zc - zf < 600.0 * MM
       # 양옆 벽은 천장 바로 아래 높이에서 찾는다 (가구나 창틀에 걸리지 않게)
       eye = Geom::Point3d.new(q.x, q.y, zc - 80.0 * MM)
@@ -312,6 +354,7 @@ module DabinCurtain
     end
 
     def activate
+      DabinCurtain.forget_flats
       @at = nil
       @timer = nil
       @paused = false
