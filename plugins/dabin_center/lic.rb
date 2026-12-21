@@ -1,0 +1,108 @@
+# encoding: UTF-8
+# 설치센터 사용 등록: 컴퓨터마다 다른 기기 코드를 보여 주고, 판매자가 그 코드에 서명해 준 키로만 풀린다.
+# 키는 판매자만 가진 비밀 열쇠로 서명한 것이고, 여기에는 확인용 공개 열쇠만 들어 있다 (이 파일을 봐도 키를 만들 수 없다).
+require 'sketchup.rb'
+require 'digest'
+require 'base64'
+require 'openssl'
+
+module DabinCenter
+  module Lic
+    PUB = <<-PEM.gsub(/^\s+/, '') unless defined?(PUB)
+-----BEGIN PUBLIC KEY-----
+MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEgOsW7GInawyx0BZsOwos2MLIzSJ+
+z4yx8ziMGi++7lmVD2WpP/b/6SX04eSmCenGC4vAXTmWm5D2T0sjH2i0gQ==
+-----END PUBLIC KEY-----
+    PEM
+    PRODUCT = 'DABIN_CENTER' unless defined?(PRODUCT)
+    DICT = 'DabinCenter_Lic' unless defined?(DICT)
+
+    # 이 컴퓨터만의 원재료 (컴퓨터 이름 + 사용자 + CPU). 재부팅해도 바뀌지 않는 값들만 쓴다
+    def self.raw
+      parts = [ENV['COMPUTERNAME'], ENV['USERNAME'] || ENV['USER'], ENV['PROCESSOR_IDENTIFIER']].map { |v| v.to_s.strip }
+      s = parts.join('|')
+      s = (Sketchup.respond_to?(:os_language) ? Sketchup.os_language.to_s : 'x') if s.gsub('|', '').empty?
+      s
+    end
+
+    # 고객에게 보여 주는 기기 코드 (XXXX-XXXX-XXXX)
+    def self.machine_code
+      hex = Digest::SHA256.hexdigest('DBCT-MC|' + raw).upcase
+      (0...3).map { |i| hex[i * 4, 4] }.join('-')
+    end
+
+    def self.message
+      PRODUCT + '|' + machine_code.gsub(/[^A-Z0-9]/, '')
+    end
+
+    # 키 = 위 글에 대한 서명 (r, s 64바이트를 base64url 로 적은 것)
+    def self.valid?(key)
+      k = key.to_s.gsub(/[^A-Za-z0-9_\-]/, '')
+      return false if k.length < 80
+      rawsig = Base64.urlsafe_decode64(k + '=' * ((4 - k.length % 4) % 4))
+      return false unless rawsig.bytesize == 64
+      r = OpenSSL::BN.new(rawsig[0, 32].unpack1('H*'), 16); s = OpenSSL::BN.new(rawsig[32, 32].unpack1('H*'), 16)
+      der = OpenSSL::ASN1::Sequence.new([OpenSSL::ASN1::Integer.new(r), OpenSSL::ASN1::Integer.new(s)]).to_der
+      OpenSSL::PKey.read(PUB).dsa_verify_asn1(OpenSSL::Digest::SHA256.digest(message), der) ? true : false
+    rescue StandardError
+      false
+    end
+
+    def self.stored
+      Sketchup.read_default(DICT, 'key', '').to_s
+    end
+
+    def self.ok?
+      @ok = valid?(stored) if @ok.nil? || @ok == false
+      @ok
+    end
+
+    def self.save(key)
+      Sketchup.write_default(DICT, 'key', key.to_s.gsub(/[^A-Za-z0-9_\-]/, ''))
+      @ok = nil
+    end
+
+    # 등록 창. 등록되면 blk 를 부른다
+    def self.show_dialog(&blk)
+      mc = machine_code
+      dlg = UI::HtmlDialog.new(dialog_title: '설치센터 사용 등록', preferences_key: 'DabinCenterLic', width: 460, height: 380, resizable: false, style: UI::HtmlDialog::STYLE_DIALOG)
+      html = <<-HTML
+<!DOCTYPE html><html><head><meta charset="UTF-8"><style>
+body{margin:0;padding:18px;font-family:'Malgun Gothic',sans-serif;font-size:13px;color:#222;background:#f4f4f4}
+h3{margin:0 0 4px;font-size:15px}.step{margin:12px 0}.lbl{color:#555;margin-bottom:4px}
+.code{font-family:Consolas,monospace;font-size:17px;font-weight:bold;letter-spacing:1px;background:#fff;border:1px solid #ccc;border-radius:6px;padding:8px 10px;display:flex;justify-content:space-between;align-items:center}
+button{font-size:12px;padding:4px 10px;border:1px solid #1a73e8;background:#1a73e8;color:#fff;border-radius:5px;cursor:pointer}button.ghost{background:#fff;color:#1a73e8}
+textarea{width:100%;box-sizing:border-box;font-family:Consolas,monospace;font-size:13px;padding:8px;border:1px solid #bbb;border-radius:6px;height:70px;resize:none}
+.act{width:100%;margin-top:10px;padding:10px;font-size:14px;font-weight:bold}.msg{margin-top:8px;font-size:12px;min-height:16px}
+</style></head><body>
+<h3>설치센터 사용 등록</h3>
+<div class="lbl">아래 기기 코드를 복사해서 판매자에게 보내세요.</div>
+<div class="step"><div class="code"><span id="mc">#{mc}</span><button class="ghost" onclick="copyMc()">복사</button></div></div>
+<div class="step"><div class="lbl">판매자에게 받은 키를 붙여 넣으세요.</div><textarea id="key" autocomplete="off" spellcheck="false"></textarea></div>
+<button class="act" onclick="go()">등록하기</button>
+<div class="msg" id="msg"></div>
+<script>
+function copyMc(){var t=document.getElementById('mc').textContent;var a=document.createElement('textarea');a.value=t;document.body.appendChild(a);a.select();try{document.execCommand('copy');}catch(e){}document.body.removeChild(a);msg('기기 코드를 복사했습니다.',true);}
+function go(){var k=document.getElementById('key').value.trim();if(!k){msg('키를 붙여 넣으세요.',false);return;}sketchup.activate(k);}
+function msg(t,ok){var m=document.getElementById('msg');m.textContent=t;m.style.color=ok?'#188038':'#c0392b';}
+window.result=function(ok){if(ok){msg('등록되었습니다.',true);setTimeout(function(){sketchup.done();},800);}else{msg('키가 맞지 않습니다. 기기 코드와 키를 다시 확인해 주세요.',false);}};
+</script></body></html>
+      HTML
+      dlg.set_html(html)
+      dlg.add_action_callback('activate') do |_c, key|
+        if valid?(key)
+          save(key)
+          dlg.execute_script('window.result(true)')
+        else
+          dlg.execute_script('window.result(false)')
+        end
+      end
+      dlg.add_action_callback('done') do
+        dlg.close
+        blk.call if blk && ok?
+      end
+      dlg.center
+      dlg.show
+    end
+  end
+end
