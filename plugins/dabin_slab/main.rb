@@ -1,0 +1,550 @@
+# encoding: UTF-8
+# 다빈 천장·바닥: 천장(또는 바닥)을 고른 뒤 벽으로 둘러싸인 빈 방에 마우스를 올리면
+# 방 테두리를 알아서 인식해 미리 보여 주고, 클릭하면 그 모양대로 천장(기본 300)·바닥(기본 200)을 만든다.
+#   천장: 윗면이 벽 윗면 높이, 거기서 두께만큼 아래로
+#   바닥: 아랫면이 벽 아랫면 높이, 거기서 두께만큼 위로
+# 테두리는 벽 윗부분(벽 윗면에서 40 아래) 높이에서 벽을 따라 한 바퀴 돌며 찾는다. 문·창 위 인방이 있는 높이라 방이 닫혀 있다.
+require 'sketchup.rb'
+load File.join(File.dirname(__FILE__), 'tracer.rb')
+
+module DabinSlab
+  DICT = 'DabinSlab' unless defined?(DICT)
+  MM = 1.0 / 25.4 unless defined?(MM)
+
+  def self.log(msg)
+    dir = File.join(File.dirname(__FILE__), '_info')
+    Dir.mkdir(dir) unless File.directory?(dir)
+    File.open(File.join(dir, 'log.txt'), 'a:UTF-8') { |f| f.puts("#{Time.now} #{msg}") }
+  rescue StandardError
+    nil
+  end
+
+  def self.thick(mode)
+    v = Sketchup.read_default(DICT, "thick_#{mode}", mode == :ceil ? 300.0 : 200.0).to_f
+    v < 1.0 ? 1.0 : (v > 2000.0 ? 2000.0 : v)
+  end
+
+  def self.set_thick(mode, v)
+    Sketchup.write_default(DICT, "thick_#{mode}", v.to_f) if v.to_f >= 1.0 && v.to_f <= 2000.0
+  end
+
+  def self.word(mode)
+    mode == :ceil ? '천장' : '바닥'
+  end
+
+  # 쏘아 보기: 도면 그림(이미지)과 이 루비로 만든 천장·바닥은 건너뛴다. [맞은 점, 경로, 면] 또는 nil
+  def self.ray(model, org, dir)
+    o = org
+    40.times do
+      r = model.raytest([o, dir])
+      return nil unless r
+      path = r[1] || []
+      bad = path.any? { |e| e.is_a?(Sketchup::Image) || (e.respond_to?(:get_attribute) && e.get_attribute(DICT, 'slab')) }
+      return [r[0], path, path.last] unless bad
+      o = r[0].offset(dir, 0.5 * MM)
+    end
+    nil
+  end
+
+  # 마우스로 가리킬 때 쓰는 쏘아 보기: 도면 그림만 건너뛰고, 이미 만든 천장·바닥은 그대로 맞는다
+  def self.pick(model, org, dir)
+    o = org
+    20.times do
+      r = model.raytest([o, dir])
+      return nil unless r
+      path = r[1] || []
+      return [r[0], path, path.last] unless path.any? { |e| e.is_a?(Sketchup::Image) }
+      o = r[0].offset(dir, 0.5 * MM)
+    end
+    nil
+  end
+
+  # 그 자리에 이 루비로 만든 같은 종류(천장/바닥)가 이미 있는가 (위에서 내려다봐 확인)
+  def self.already?(model, room, mode, z1)
+    org = Geom::Point3d.new(room[:at][0] * MM, room[:at][1] * MM, z1 + 100.0 * MM)
+    r = model.raytest([org, Geom::Vector3d.new(0, 0, -1)])
+    return false unless r && (r[0].z.to_f - z1).abs < 5.0 * MM
+    (r[1] || []).any? { |e| e.respond_to?(:get_attribute) && e.get_attribute(DICT, 'slab') == mode.to_s }
+  rescue StandardError
+    false
+  end
+
+  # 맞은 면이 바라보는 방향 (모델 기준)
+  def self.normal_of(hit)
+    face = hit[2]
+    return nil unless face.is_a?(Sketchup::Face)
+    tr = Geom::Transformation.new
+    hit[1][0...-1].each { |e| tr *= e.transformation if e.respond_to?(:transformation) }
+    n = face.normal.transform(tr)
+    n.length < 1.0e-9 ? nil : n.normalize
+  rescue StandardError
+    nil
+  end
+
+  # ---------------------------------------------------------------
+  # 방 찾기
+  # ---------------------------------------------------------------
+  module Room
+    class TooBig < StandardError; end
+    # 마우스 아래의 방. { pts: [[x,y]..] (mm), ztop:, zbot:, at: [x,y] (mm) } 또는 { why: 이유 }
+    def self.find(view, x, y, mode, known = [])
+      model = view.model
+      pr = view.pickray(x, y)
+      # 마우스가 가리키는 것은 "보이는 그대로" 잡는다. 이미 만든 천장·바닥을 뚫고 그 뒤의 다른 방을 잡으면 안 된다
+      hit = DabinSlab.pick(model, pr[0], pr[1])
+      return { why: '방 안의 바닥이나 벽 안쪽 면에 마우스를 올려 주세요.' } unless hit
+      own = hit[1].map { |e| e.respond_to?(:get_attribute) ? e.get_attribute(DICT, 'slab') : nil }.compact.first
+      return { why: "여기는 이미 #{DabinSlab.word(mode)}이 있습니다." } if own == mode.to_s
+      n = DabinSlab.normal_of(hit)
+      return { why: '방 안의 바닥이나 벽 안쪽 면에 마우스를 올려 주세요.' } unless n
+      pt = hit[0]
+      if n.z.abs < 0.3
+        # 벽 면: 그 면에서 방 쪽으로 조금 나온 자리
+        f = Geom::Vector3d.new(n.x, n.y, 0).normalize
+        f.reverse! if f % pr[1] > 0
+        base = pt.offset(f, 50.0 * MM)
+        zq = pt.z.to_f
+      else
+        base = pt
+        zq = pt.z.to_f + 300.0 * MM
+      end
+      bx = base.x.to_f / MM; by = base.y.to_f / MM
+      # 같은 방 안이면 다시 계산하지 않는다
+      old = known.find { |k| k[:pts] && k[:mode] == mode && Tracer.inside?(k[:pts], bx, by) && (k[:zq] - zq).abs < 3000.0 * MM }
+      return old if old
+      ztop, zbot = wall_heights(model, base, zq, mode == :floor)
+      return { why: '둘레에서 벽을 찾지 못했습니다.' } unless ztop
+      # 천장은 벽 맨 위쪽 테두리, 바닥은 벽 맨 아래쪽 테두리를 따라간다
+      if mode == :ceil
+        zp = ztop - 40.0 * MM
+      else
+        return { why: '벽 아랫면 높이를 찾지 못해 바닥을 만들 수 없습니다.' } unless zbot
+        zp = zbot + 20.0 * MM
+      end
+      rays = 0
+      cast = lambda do |ox, oy, dx, dy|
+        org = Geom::Point3d.new(ox * MM, oy * MM, zp)
+        d = Geom::Vector3d.new(dx, dy, 0)
+        rays += 1
+        raise TooBig if rays > 15_000      # 문이 뚫려 있으면 집 전체를 한 바퀴 돌기 때문에 넉넉히 잡는다
+        h = DabinSlab.ray(model, org, d)
+        next nil unless h
+        nn = DabinSlab.normal_of(h)
+        nx = -dx; ny = -dy
+        if nn && nn.z.abs < 0.7
+          l = Math.hypot(nn.x, nn.y)
+          nx = nn.x / l; ny = nn.y / l
+          nx, ny = -nx, -ny if nx * dx + ny * dy > 0
+        end
+        [org.distance(h[0]).to_f / MM, nx, ny]
+      end
+      pts, why = Tracer.trace(cast, bx, by)
+      return { why: why } unless pts
+      { pts: pts, ztop: ztop, zbot: zbot, at: [bx, by], zq: zq, mode: mode, rays: rays }
+    rescue TooBig
+      { why: '테두리가 너무 복잡해서 끝까지 돌지 못했습니다.' }
+    rescue StandardError => e
+      DabinSlab.log("방 찾기 오류: #{e.class}: #{e.message} | #{(e.backtrace || []).first(3).join(' | ')}")
+      { why: '방을 찾는 중 오류가 났습니다.' }
+    end
+
+    # 둘레 벽의 윗면·아랫면 높이. 여덟 방향으로 벽을 찾아, 가장 높은 벽을 기준으로 한다 (문짝 같은 낮은 것은 제외된다)
+    def self.wall_heights(model, base, zq, need_bottom)
+      best = nil
+      org = Geom::Point3d.new(base.x, base.y, zq)
+      8.times do |i|
+        a = Math::PI / 4 * i
+        d = Geom::Vector3d.new(Math.cos(a), Math.sin(a), 0)
+        h = DabinSlab.ray(model, org, d)
+        next unless h
+        inside = h[0].offset(d, 20.0 * MM)       # 벽 속으로 20 들어간 자리
+        up = DabinSlab.ray(model, inside, Geom::Vector3d.new(0, 0, 1))
+        next unless up
+        top = up[0].z.to_f
+        next if best && top <= best[0] + 0.5 * MM
+        dn = need_bottom ? DabinSlab.ray(model, inside, Geom::Vector3d.new(0, 0, -1)) : nil
+        best = [top, dn ? dn[0].z.to_f : nil]
+      end
+      best
+    end
+  end
+
+  # ---------------------------------------------------------------
+  # 만들기
+  # ---------------------------------------------------------------
+  module Builder
+    def self.mat(model, name, rgb)
+      m = model.materials[name]
+      unless m
+        m = model.materials.add(name)
+        m.color = Sketchup::Color.new(*rgb)
+      end
+      m
+    end
+
+    # [아랫면 높이, 윗면 높이]
+    def self.levels(room, mode)
+      t = DabinSlab.thick(mode) * MM
+      mode == :ceil ? [room[:ztop] - t, room[:ztop]] : [room[:zbot], room[:zbot] + t]
+    end
+
+    # 태그(천장 / 바닥). 없으면 만든다
+    def self.tag(model, mode)
+      model.layers[DabinSlab.word(mode)] || model.layers.add(DabinSlab.word(mode))
+    end
+
+    # 천장은 천장끼리, 바닥은 바닥끼리 모아 두는 묶음 그룹 (맨 바깥에 하나씩). 없으면 nil
+    def self.bundle(model, mode)
+      model.entities.grep(Sketchup::Group).find { |g| g.valid? && g.get_attribute(DICT, 'bundle') == mode.to_s }
+    end
+
+    def self.build(model, room, mode)
+      z0, z1 = levels(room, mode)
+      et = model.edit_transform
+      lay = tag(model, mode)
+      lay.visible = true unless lay.visible?     # 꺼 둔 태그면 만든 것이 안 보이므로 켠다
+      box = bundle(model, mode)
+      made = box.nil?
+      box ||= model.entities.add_group
+      inv = box.transformation.inverse
+      g = box.entities.add_group
+      if made
+        box.name = "#{DabinSlab.word(mode)} 모음"
+        box.layer = tag(model, mode)
+        box.set_attribute(DICT, 'bundle', mode.to_s)
+        box.set_attribute(DICT, 'slab', mode.to_s)
+      end
+      pts = room[:pts].map { |q| Geom::Point3d.new(q[0] * MM, q[1] * MM, z0).transform(inv) }
+      face = g.entities.add_face(pts)
+      raise '방 테두리로 면을 만들지 못했습니다.' unless face
+      up = Geom::Vector3d.new(0, 0, 1).transform(inv)
+      face.reverse! if face.normal % up < 0
+      face.pushpull(z1 - z0)
+      m = mode == :ceil ? mat(model, '다빈_천장', [250, 250, 250]) : mat(model, '다빈_바닥', [226, 221, 211])
+      g.material = m
+      g.name = DabinSlab.word(mode)
+      g.layer = tag(model, mode)
+      g.set_attribute(DICT, 'slab', mode.to_s)
+      won = settle(model, g, room, z1, et)
+      [g, won]
+    end
+
+    # 만든 것이 제자리에 있는지 위에서 내려다봐 확인하고, 그룹을 열어 둔 탓에 밀렸으면 바로잡는다
+    def self.settle(model, g, room, z1, et)
+      base = g.transformation
+      tries = [['그대로', base]]
+      tries << ['되돌림', et.inverse * base] << ['옮김', et * base] unless et.identity?
+      org = Geom::Point3d.new(room[:at][0] * MM, room[:at][1] * MM, z1 + 100.0 * MM)
+      tries.each do |name, t|
+        g.transformation = t
+        r = model.raytest([org, Geom::Vector3d.new(0, 0, -1)])
+        return name if r && (r[0].z.to_f - z1).abs < 1.0 * MM && (r[1] || []).include?(g)
+      end
+      g.transformation = base
+      r = model.raytest([org, Geom::Vector3d.new(0, 0, -1)])
+      what = r ? "높이 #{(r[0].z.to_f * 25.4).round} #{(r[1] || []).map { |e| "#{e.class.to_s.split('::').last}#{e.respond_to?(:name) ? '(' + e.name.to_s + ')' : ''}" }.join('>')}" : '아무것도 없음'
+      bb = g.bounds
+      DabinSlab.log("자리 확인 실패: 확인한 점 #{[org.x, org.y].map { |v| (v.to_f * 25.4).round }.inspect} 기대 높이 #{(z1 * 25.4).round} | 맞은 것: #{what} | 만든 것 범위 #{[bb.min.x, bb.min.y, bb.min.z].map { |v| (v.to_f * 25.4).round }.inspect}~#{[bb.max.x, bb.max.y, bb.max.z].map { |v| (v.to_f * 25.4).round }.inspect}")
+      nil
+    rescue StandardError
+      nil
+    end
+  end
+
+  # ---------------------------------------------------------------
+  # 도구
+  # ---------------------------------------------------------------
+  class SlabTool
+    def initialize(mode)
+      @mode = mode
+    end
+
+    def activate
+      @room = nil
+      @known = []
+      @timer = nil
+      @paused = false
+      show_help
+    end
+
+    # 휠을 눌러 화면을 돌리거나 옮기는 동안: 계산을 멈춘다
+    def suspend(_view)
+      @paused = true
+      UI.stop_timer(@timer) if @timer
+      @timer = nil
+    end
+
+    def deactivate(view)
+      UI.stop_timer(@timer) if @timer
+      @timer = nil
+      view.invalidate
+    end
+
+    def resume(view)
+      @paused = false
+      @resumed_at = Time.now.to_f
+      show_help
+      view.invalidate
+    end
+
+    def show_help
+      Sketchup.status_text = "#{DabinSlab.word(@mode)} 만들기 (두께 #{DabinSlab.thick(@mode).round}): 빈 방 안에 마우스를 올리고 클릭하세요. Tab = 천장/바닥 바꾸기, 숫자 입력 = 두께"
+      Sketchup.vcb_label = '두께'
+      Sketchup.vcb_value = DabinSlab.thick(@mode).round.to_s
+    end
+
+    def enableVCB?
+      true
+    end
+
+    def onUserText(text, view)
+      v = text.to_s.gsub(/[^0-9.]/, '').to_f
+      if v >= 1.0 && v <= 2000.0
+        DabinSlab.set_thick(@mode, v)
+        show_help
+        view.invalidate
+      else
+        UI.beep
+      end
+    end
+
+    def onKeyDown(key, _repeat, _flags, view)
+      return false unless key == 9   # Tab
+      @mode = @mode == :ceil ? :floor : :ceil
+      @room = nil
+      show_help
+      view.invalidate
+      true
+    end
+
+    def onCancel(_reason, view)
+      @room = nil
+      @known = []      # Esc: 기억해 둔 방을 지우고 처음부터 다시 찾는다
+      view.invalidate
+    end
+
+    # 마우스가 잠깐 멈추면 그 자리의 방을 찾는다 (움직이는 동안 계속 계산하지 않도록)
+    def onMouseMove(flags, x, y, view)
+      @mx = x; @my = y
+      UI.stop_timer(@timer) if @timer
+      @timer = nil
+      return if @paused || (flags & (MK_MBUTTON | MK_RBUTTON | MK_LBUTTON)) != 0   # 화면을 돌리는 중
+      @timer = UI.start_timer(0.3, false) do
+        @timer = nil
+        next if @paused
+        look(view, @mx, @my)
+        view.tooltip = @room[:why] ? @room[:why] : label
+        view.invalidate
+      end
+    end
+
+    # 그 자리의 방을 찾는다. 한 번 찾은 방은 기억해 두고 다시 계산하지 않는다
+    def look(view, x, y)
+      @room = Room.find(view, x, y, @mode, @known)
+      @known << @room if @room[:pts] && !@known.include?(@room)
+      @known.shift while @known.size > 40
+      @room
+    end
+
+    def area_m2
+      (Tracer.area(@room[:pts]).abs / 1.0e6).round(2)
+    end
+
+    def label
+      "#{DabinSlab.word(@mode)} 두께 #{DabinSlab.thick(@mode).round} · #{area_m2}㎡"
+    end
+
+    def ready?
+      @room && @room[:pts] && (@mode == :ceil || @room[:zbot])
+    end
+
+    def loop3(z)
+      @room[:pts].map { |q| Geom::Point3d.new(q[0] * MM, q[1] * MM, z) }
+    end
+
+    def getExtents
+      bb = Geom::BoundingBox.new
+      if @room && @room[:pts]
+        (loop3(@room[:ztop]) + loop3(@room[:zbot] || @room[:ztop])).each { |q| bb.add(q) }
+      end
+      bb
+    end
+
+    def draw(view)
+      return unless @room
+      if @room[:why] || !ready?
+        why = @room[:why] || '벽 아랫면 높이를 찾지 못해 바닥을 만들 수 없습니다.'
+        view.draw_text(Geom::Point3d.new((@mx || 0) + 16, (@my || 0) + 16, 0), why)
+        return
+      end
+      z0, z1 = Builder.levels(@room, @mode)
+      lo = loop3(z0); hi = loop3(z1)
+      # 투명한 상자로 미리 보여 준다: 천장은 파랑, 바닥은 초록
+      rgb = @mode == :ceil ? [40, 110, 230] : [40, 170, 90]
+      edge = @mode == :ceil ? Sketchup::Color.new(30, 90, 200) : Sketchup::Color.new(20, 130, 60)
+      begin
+        @room[:tris] ||= {}
+        t_lo = (@room[:tris][z0] ||= Geom.tesselate([lo]))
+        t_hi = (@room[:tris][z1] ||= Geom.tesselate([hi]))
+        view.drawing_color = Sketchup::Color.new(rgb[0], rgb[1], rgb[2], 70)
+        view.draw(GL_TRIANGLES, t_lo)
+        view.draw(GL_TRIANGLES, t_hi)
+      rescue StandardError
+        nil
+      end
+      sides = []
+      lo.each_index do |i|
+        k = (i + 1) % lo.size
+        sides << lo[i] << lo[k] << hi[k] << hi[i]
+      end
+      view.drawing_color = Sketchup::Color.new(rgb[0], rgb[1], rgb[2], 45)
+      view.draw(GL_QUADS, sides)
+      view.line_stipple = ''
+      view.drawing_color = edge
+      view.line_width = 3
+      view.draw(GL_LINE_LOOP, @mode == :ceil ? lo : hi)     # 방에서 보이는 면의 테두리는 굵게
+      view.line_width = 1
+      view.draw(GL_LINE_LOOP, @mode == :ceil ? hi : lo)
+      ls = []
+      lo.each_index { |i| ls << lo[i] << hi[i] }
+      view.draw(GL_LINES, ls)
+      view.draw_text(Geom::Point3d.new((@mx || 0) + 16, (@my || 0) + 16, 0), label)
+    end
+
+    def onLButtonDoubleClick(_flags, _x, _y, _view)
+      nil   # 두 번 누르기는 한 번으로만 친다
+    end
+
+    def onLButtonDown(flags, x, y, view)
+      UI.stop_timer(@timer) if @timer
+      @timer = nil
+      since = @resumed_at ? (Time.now.to_f - @resumed_at) : 99.0
+      if @paused || since < 0.5 || (flags & (MK_MBUTTON | MK_RBUTTON)) != 0
+        DabinSlab.log("클릭 무시(화면 돌리는 중·직후): 멈춤 #{@paused} 돌린 뒤 #{since.round(2)}초 flags #{flags}")
+        return
+      end
+      shown = @room
+      look(view, x, y)
+      # 미리보기로 보여 준 그 방만 만든다. 미리보기가 아직 안 나왔거나 다른 방이면, 이번 클릭은 미리보기만 띄운다
+      unless shown && shown[:pts] && shown.equal?(@room)
+        DabinSlab.log("클릭: 미리보기와 다른 자리라 만들지 않음 (#{x},#{y}) #{@room[:why] || (@room[:pts] ? area_m2.to_s + '㎡' : '')}")
+        Sketchup.status_text = '미리보기를 확인하고 한 번 더 클릭하세요. (미리보기로 보인 방만 만듭니다)'
+        view.invalidate
+        return
+      end
+      unless ready?
+        UI.beep
+        Sketchup.status_text = (@room && @room[:why]) || '벽 아랫면 높이를 찾지 못해 바닥을 만들 수 없습니다.'
+        view.invalidate
+        return
+      end
+      model = view.model
+      room = @room
+      if DabinSlab.already?(model, room, @mode, Builder.levels(room, @mode)[1])
+        UI.beep
+        Sketchup.status_text = "이 방에는 이미 #{DabinSlab.word(@mode)}이 있습니다. (겹쳐 만들지 않습니다)"
+        return
+      end
+      model.start_operation("#{DabinSlab.word(@mode)} 만들기", true)
+      begin
+        _g, won = Builder.build(model, room, @mode)
+        model.commit_operation
+        z0, z1 = Builder.levels(room, @mode)
+        DabinSlab.log("만들기: #{label} | 누른 곳 (#{x},#{y}) 방 안 기준점 #{room[:at].map(&:round).inspect} | 꼭짓점 #{room[:pts].size} | 높이 #{(z0 * 25.4).round}~#{(z1 * 25.4).round} | 자리 확인: #{won || '실패'} | 쏜 횟수 #{room[:rays]} | 열린 그룹 #{(model.active_path || []).size}겹")
+      rescue StandardError => e
+        model.abort_operation
+        DabinSlab.log("만들기 오류: #{e.class}: #{e.message} | #{(e.backtrace || []).first(4).join(' | ')}")
+        UI.messagebox("#{DabinSlab.word(@mode)}을 만들지 못했습니다.\n#{e.message}")
+      end
+      view.invalidate
+    end
+  end
+
+  # 태그 켜기/끄기 (천장 / 바닥)
+  def self.toggle_tag(mode)
+    model = Sketchup.active_model
+    layer = model.layers[word(mode)]
+    unless layer
+      UI.beep
+      Sketchup.status_text = "아직 #{word(mode)} 태그가 없습니다. #{word(mode)}을 먼저 만들어 주세요."
+      return
+    end
+    if model.active_layer == layer
+      UI.beep
+      Sketchup.status_text = "#{word(mode)} 태그가 지금 그리는 태그로 잡혀 있어 끌 수 없습니다."
+      return
+    end
+    model.start_operation("#{word(mode)} #{layer.visible? ? '끄기' : '켜기'}", true)
+    layer.visible = !layer.visible?
+    model.commit_operation
+    Sketchup.status_text = "#{word(mode)} #{layer.visible? ? '켬' : '끔'}"
+  rescue StandardError => e
+    log("태그 켜기/끄기 오류: #{e.class}: #{e.message}")
+  end
+
+  def self.tag_on?(mode)
+    l = Sketchup.active_model.layers[word(mode)]
+    l && l.visible?
+  end
+
+  def self.ask_thick
+    r = UI.inputbox(['천장 두께 (mm)', '바닥 두께 (mm)'], [thick(:ceil).round.to_s, thick(:floor).round.to_s], '천장·바닥 두께')
+    return unless r
+    set_thick(:ceil, r[0].to_f)
+    set_thick(:floor, r[1].to_f)
+  end
+
+  unless file_loaded?(__FILE__)
+    file_loaded(__FILE__)
+    menu = UI.menu('Extensions').add_submenu('천장·바닥')
+    tb = UI::Toolbar.new('천장·바닥')
+    [[:ceil, '천장 만들기', 'icon_ceil.png'], [:floor, '바닥 만들기', 'icon_floor.png']].each do |mode, title, icon_name|
+      cmd = UI::Command.new(title) { Sketchup.active_model.select_tool(DabinSlab::SlabTool.new(mode)) }
+      icon = File.join(File.dirname(__FILE__), icon_name)
+      if File.exist?(icon)
+        cmd.small_icon = icon
+        cmd.large_icon = icon
+      end
+      cmd.tooltip = title
+      cmd.status_bar_text = "빈 방 안에 마우스를 올리면 테두리를 인식해 #{mode == :ceil ? '천장' : '바닥'}을 미리 보여 주고, 클릭하면 만듭니다."
+      menu.add_item(cmd)
+      tb.add_item(cmd)
+    end
+    [[:ceil, '천장 켜기/끄기', 'icon_ceil_eye.png'], [:floor, '바닥 켜기/끄기', 'icon_floor_eye.png']].each do |mode, title, icon_name|
+      cmd = UI::Command.new(title) { DabinSlab.toggle_tag(mode) }
+      icon = File.join(File.dirname(__FILE__), icon_name)
+      if File.exist?(icon)
+        cmd.small_icon = icon
+        cmd.large_icon = icon
+      end
+      cmd.tooltip = title
+      cmd.status_bar_text = "#{mode == :ceil ? '천장' : '바닥'} 태그를 켜거나 끕니다. 켜져 있으면 버튼이 눌린 모양입니다."
+      # 켜져 있으면 뜬 눈, 꺼져 있으면 감은 눈으로 아이콘을 바꾼다 (태그가 아직 없으면 켜진 것으로 본다)
+      eye_state = nil
+      off_icon = File.join(File.dirname(__FILE__), icon_name.sub('.png', '_off.png'))
+      cmd.set_validation_proc do
+        lay = Sketchup.active_model.layers[DabinSlab.word(mode)]
+        on = lay.nil? || lay.visible?
+        if on != eye_state && File.exist?(off_icon)
+          eye_state = on
+          cmd.small_icon = on ? icon : off_icon
+          cmd.large_icon = on ? icon : off_icon
+        end
+        on ? MF_CHECKED : MF_UNCHECKED
+      end
+      menu.add_item(cmd)
+      tb.add_item(cmd)
+    end
+    menu.add_item('두께 설정') { DabinSlab.ask_thick }
+    # 도구모음은 "지난번 상태 되살리기"만 한다 (자리가 잘 유지되는 다빈 벽라인과 같은 방식).
+    # show 로 띄우면 스케치업 2025에서는 붙여 둔 자리를 무시하고 화면 가운데에 떠 버린다
+    begin
+      File.open(File.join(File.dirname(File.dirname(__FILE__)), 'dabin_toolbar_log.txt'), 'a:UTF-8') do |f|
+        f.puts("#{Time.now} #{File.basename(File.dirname(__FILE__))} 지난 상태 #{tb.get_last_state}")
+      end
+    rescue StandardError
+      nil
+    end
+    tb.restore
+  end
+end
