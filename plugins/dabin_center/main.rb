@@ -78,11 +78,17 @@ module DabinCenter
     File.exist?(loc) ? 'file:///' + loc.tr('\\', '/').split('/').map { |q| q =~ /\A[A-Za-z]:\z/ ? q : ERB::Util.url_encode(q) }.join('/') : RAW + 'plugins/' + enc(rel)
   end
 
+  # 이 루비의 가장 최근 '바뀐 내용' 한 줄 (없으면 빈 글)
+  def self.news_of(pl)
+    l = pl['log']
+    l.is_a?(Array) && l[0].is_a?(Array) ? l[0][1].to_s : ''
+  end
+
   def self.rows
     (@manifest ? @manifest['plugins'] : []).map do |pl|
       st, need = state_of(pl)
       next if pl['id'] == 'dabin_center' && st == :ok          # 설치센터 자신은 새 버전이 있을 때만 목록에 보인다
-      { id: pl['id'], name: pl['id'] == 'dabin_center' ? '설치센터 (이 프로그램의 새 버전)' : pl['name'], icon: icon_of(pl['id']), state: st.to_s, need: need.size, size: (pl['files'].sum { |f| f[2].to_i } / 1024.0 / 1024.0).round(1), busy: (@busy || {})[pl['id']] ? true : false }
+      { id: pl['id'], name: pl['id'] == 'dabin_center' ? '설치센터 (이 프로그램의 새 버전)' : pl['name'], icon: icon_of(pl['id']), state: st.to_s, need: need.size, size: (pl['files'].sum { |f| f[2].to_i } / 1024.0 / 1024.0).round(1), busy: (@busy || {})[pl['id']] ? true : false, log: news_of(pl) }
     end.compact
   end
 
@@ -129,7 +135,7 @@ module DabinCenter
           rescue Exception => e
             log("불러오기 오류 #{id}: #{e.class}: #{e.message}")
           end
-          @note = fresh ? "#{pl['name']} 설치했습니다." : "#{pl['name']} 업데이트했습니다. 스케치업을 다시 켜면 새 버전이 적용됩니다."
+          @note = fresh ? "#{pl['name']} 설치했습니다." : "#{pl['name']} 업데이트했습니다#{news_of(pl).empty? ? '' : " (#{news_of(pl)})"}. 스케치업을 다시 켜면 새 버전이 적용됩니다."
         else
           @note = "#{pl['name']}: 파일 #{failed.size}개를 받지 못했습니다. 다시 눌러 주세요."
         end
@@ -173,7 +179,9 @@ module DabinCenter
         man = body ? JSON.parse(body.force_encoding('UTF-8')) : nil
         next unless man
         @manifest = man
-        ups = man['plugins'].select { |pl| state_of(pl)[0] == :update }.map { |pl| pl['id'] == 'dabin_center' ? '설치센터' : pl['name'] }
+        upl = man['plugins'].select { |pl| state_of(pl)[0] == :update }
+        ups = upl.map { |pl| pl['id'] == 'dabin_center' ? '설치센터' : pl['name'] }
+        what = upl.map { |pl| news_of(pl).empty? ? nil : "· #{pl['id'] == 'dabin_center' ? '설치센터' : pl['name']}: #{news_of(pl)}" }.compact.first(3)
         next if ups.empty?
         sig = man['published'].to_s
         next if Sketchup.read_default(DICT, 'told', '').to_s == sig && @told       # 같은 배포에 대해 한 번 켤 때 한 번만
@@ -181,7 +189,7 @@ module DabinCenter
         Sketchup.write_default(DICT, 'told', sig)
         if defined?(UI::Notification)
           @ext ||= SketchupExtension.new('설치센터', 'dabin_center/main')
-          @noti = UI::Notification.new(@ext, "루비 새 버전이 있습니다: #{ups.first(4).join(', ')}#{ups.size > 4 ? " 외 #{ups.size - 4}개" : ''}")
+          @noti = UI::Notification.new(@ext, "루비 새 버전이 있습니다: #{ups.first(4).join(', ')}#{ups.size > 4 ? " 외 #{ups.size - 4}개" : ''}#{what.empty? ? '' : "\n" + what.join("\n")}")
           @noti.on_accept('설치센터 열기') { |_n, _t| DabinCenter.show }
           @noti.on_dismiss('나중에') { |_n, _t| nil }
           @noti.show
@@ -208,6 +216,7 @@ button.pri{background:#1f64d6;border-color:#1f64d6;color:#fff;font-weight:bold}b
 .card img{width:64px;height:64px;display:block;margin:0 auto 6px}.card.none img{opacity:.55}
 .nm{font-weight:bold;font-size:12.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .st{font-size:11px;margin-top:3px;white-space:nowrap}.ok{color:#188038}.up{color:#c2185b;font-weight:bold}.no{color:#1f64d6;font-weight:bold}.bz{color:#6b7686}
+.news{grid-column:1/-1;background:#fff7fa;border:1px solid #f3c6d6;border-radius:10px;padding:9px 12px;font-size:12px;line-height:1.6;user-select:text}.news b{color:#c2185b}
 .empty{grid-column:1/-1;color:#6b7686;padding:20px;text-align:center}
 .foot{position:absolute;bottom:0;left:0;right:0;height:52px;background:#fff;border-top:1px solid #dde2ea;display:flex;align-items:center;gap:8px;padding:0 12px}
 .note{flex:1;color:#4a5564;font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -217,10 +226,12 @@ button.pri{background:#1f64d6;border-color:#1f64d6;color:#fff;font-weight:bold}b
 <div class="foot"><div class="note" id="note"></div><button onclick="sketchup.refresh()">새로고침</button><button class="pri" id="all" onclick="sketchup.all()">모두 설치·업데이트</button></div>
 <script>
 function esc(s){return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/"/g,'&quot;');}
-function setRows(rows,note,dev){var h='',todo=0;
+function setRows(rows,note,dev){var h='',todo=0,nw='';
+  rows.forEach(function(r){if(r.state=='update'&&r.log)nw+='<div><b>'+esc(r.name)+'</b> — '+esc(r.log)+'</div>';});
+  if(nw)h+='<div class="news"><div style="font-weight:bold;margin-bottom:2px">이번에 바뀐 내용</div>'+nw+'</div>';
   rows.forEach(function(r){var can=r.state!='ok'&&!r.busy&&!dev;if(r.state!='ok')todo++;
     var st=r.busy?'<span class="bz">받는 중…</span>':(r.state=='ok'?'<span class="ok">✔ 최신</span>':(r.state=='update'?'<span class="up">● 업데이트</span>':'<span class="no">＋ 설치</span>'));
-    h+='<div class="card '+(can?'can ':'')+(r.state=='none'?'none':'')+'" title="'+esc(r.name)+'"'+(can?' onclick="sketchup.install(\\''+esc(r.id)+'\\')"':'')+'><img src="'+esc(r.icon)+'" onerror="this.style.visibility=\\'hidden\\'"><div class="nm">'+esc(r.name)+'</div><div class="st">'+st+'</div></div>';});
+    h+='<div class="card '+(can?'can ':'')+(r.state=='none'?'none':'')+'" title="'+esc(r.name+(r.log?' — '+r.log:''))+'"'+(can?' onclick="sketchup.install(\\''+esc(r.id)+'\\')"':'')+'><img src="'+esc(r.icon)+'" onerror="this.style.visibility=\\'hidden\\'"><div class="nm">'+esc(r.name)+'</div><div class="st">'+st+'</div></div>';});
   if(!rows.length)h='<div class="empty">목록이 비어 있습니다.</div>';
   document.getElementById('list').innerHTML=h;document.getElementById('note').textContent=(dev?'만드는 컴퓨터라서 설치·업데이트는 하지 않습니다. ':'')+(note||'');
   document.getElementById('sub').textContent=rows.length?('루비 '+rows.length+'개'+(todo?' · 설치·업데이트할 것 '+todo+'개':' · 모두 최신')):'';
