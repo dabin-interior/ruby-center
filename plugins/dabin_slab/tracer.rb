@@ -16,7 +16,8 @@ module DabinSlab
     end
 
     # 방 안의 한 점에서 시작해 벽을 따라 한 바퀴 돌며 꼭짓점을 모은다. [점들, nil] 또는 [nil, 이유]
-    def self.trace(real, x0, y0)
+    # tight = true 면, 방 안으로 튀어나온 날개벽(가벽) 끝과 맞은편 벽 사이의 트인 곳도 막아서 그 안쪽 공간만 방으로 본다 (바닥 내리기용)
+    def self.trace(real, x0, y0, tight = false)
       # 밖으로 뚫린 개구부(현관처럼 벽을 비워 둔 곳)는 벽 바깥면 선에 '가상의 벽'을 세워 막는다 → 테두리가 벽 두께만큼 바깥면까지 나간다
       virt = []
       cast = lambda do |ox, oy, dx, dy|
@@ -58,6 +59,13 @@ module DabinSlab
         if s_end
           gap = open_gap(cast, px, py, nx, ny, tx, ty, s_end)
           virt << gap if gap
+          if tight && !gap
+            wing = wing_gap(cast, px, py, nx, ny, tx, ty, s_end)
+            if wing
+              virt << wing
+              next          # 날개벽 끝에서 맞은편 벽까지 가상의 벽이 섰으므로 같은 자리에서 다시 본다
+            end
+          end
           unless gap
             mouth = mouth_gap(cast, px, py, nx, ny, tx, ty, s_end)
             if mouth
@@ -155,6 +163,28 @@ module DabinSlab
       return note(ax, ay, "두께 #{thick.round}") if thick < 45.0
       note(ax, ay, "막음: 폭 #{wide.round} 두께 #{thick.round}")
       [ax - nx * thick, ay - ny * thick, ax - nx * thick + tx * wide, ay - ny * thick + ty * wide, nx, ny]
+    rescue StandardError
+      nil
+    end
+
+    # 날개벽(얇은 벽이 방 안으로 튀어나와 끝나는 곳)의 끝이면, 그 끝에서 맞은편 벽까지를 지금 따라가던 벽면 선에서 막을 가상의 벽을 돌려준다.
+    # 벽이 꺾이는 모서리(끝면이 800 넘게 이어지는 곳)는 날개벽이 아니므로 막지 않는다 → ㄱ자 방이 둘로 쪼개지지 않는다
+    def self.wing_gap(cast, px, py, nx, ny, tx, ty, s_end)
+      ax = px - nx * EPS + tx * s_end
+      ay = py - ny * EPS + ty * s_end
+      qx = ax + tx * EPS - nx * 40.0
+      qy = ay + ty * EPS - ny * 40.0
+      h0 = cast.call(qx, qy, -tx, -ty)
+      return note(ax, ay, '날개벽: 끝면 없음') unless h0 && h0[0] < EPS + TOL
+      h = cast.call(qx, qy, tx, ty)
+      return note(ax, ay, '날개벽: 맞은편 없음') unless h
+      wide = h[0] + EPS
+      return note(ax, ay, "날개벽: 폭 #{wide.round}") if wide < 300.0 || wide > GAP_MAX || h[1] * tx + h[2] * ty > -0.9
+      d = wall_end(cast, ax + tx * EPS - nx * 2.0, ay + ty * EPS - ny * 2.0, tx, ty, -nx, -ny, 800.0)
+      return note(ax, ay, '날개벽: 끝면이 길게 이어짐 (꺾인 모서리)') unless d
+      return note(ax, ay, "날개벽: 두께 #{(d + 2.0).round}") if d + 2.0 < 45.0
+      note(ax, ay, "날개벽 막음: 폭 #{wide.round} 두께 #{(d + 2.0).round}")
+      [ax, ay, ax + tx * wide, ay + ty * wide, nx, ny]
     rescue StandardError
       nil
     end
