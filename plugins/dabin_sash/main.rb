@@ -609,6 +609,8 @@ module DabinSash
         img = spec ? Core.thumb(Sketchup.active_model, spec) : nil
         dlg.execute_script("note(#{(why || '').to_json}, #{(spec ? spec[0] : '').to_json}, #{(img || '').to_json})")
         Sketchup.active_model.active_view.invalidate
+        # 스페이스로 도구에서 나간 뒤에 창에서 종류·비율을 고르면, 다시 넣기 도구를 켠다 (창은 그대로 둔다)
+        DabinSash.start if v['back'] && @tool.nil?
         back if v['back']
       end
       dlg.set_on_closed do
