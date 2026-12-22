@@ -6,7 +6,7 @@ begin
 rescue Exception
   nil
 end
-return unless defined?(DabinCenter::Lic) && DabinCenter::Lic.ok?
+return unless defined?(DabinCenter::Lic) && (DabinCenter::Lic.respond_to?(:allowed?) ? DabinCenter::Lic.allowed?('dabin_lintel') : DabinCenter::Lic.ok?)
 # -----------------------------------------------------------
 require 'sketchup.rb'
 require 'extensions.rb'
