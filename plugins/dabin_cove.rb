@@ -6,7 +6,7 @@ begin
 rescue Exception
   nil
 end
-return unless defined?(DabinCenter::Lic) && DabinCenter::Lic.ok?
+return unless defined?(DabinCenter::Lic) && (DabinCenter::Lic.respond_to?(:allowed?) ? DabinCenter::Lic.allowed?('dabin_cove') : DabinCenter::Lic.ok?)
 # -----------------------------------------------------------
 # 다빈 간접등 (DabinCove) - 로더
 require 'sketchup.rb'
