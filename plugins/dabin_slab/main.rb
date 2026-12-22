@@ -193,11 +193,12 @@ module DabinSlab
         zp = zbot + 20.0 * MM
       end
       rays = 0
+      limit = mode == :sink ? 4_500 : 15_000
       cast = lambda do |ox, oy, dx, dy|
         org = Geom::Point3d.new(ox * MM, oy * MM, zp)
         d = Geom::Vector3d.new(dx, dy, 0)
         rays += 1
-        raise TooBig if rays > (mode == :sink ? 12_000 : 15_000)      # 문이 뚫려 있으면 집 전체를 한 바퀴 돌기 때문에 넉넉히 잡는다 (바닥 내리기는 한 방만 보면 되니 적게)
+        raise TooBig if rays > limit      # 문이 뚫려 있으면 집 전체를 한 바퀴 돌기 때문에 넉넉히 잡는다 (바닥 내리기는 한 방만 보면 되니 적게)
         h = DabinSlab.ray(model, org, d)
         next nil unless h
         nn = DabinSlab.normal_of(h)
@@ -223,22 +224,34 @@ module DabinSlab
         # 벽을 따라 도는 방향에 따라 트인 곳을 지나쳐 버릴 수 있어서, 좌우를 뒤집어 한 번 더 돌아 보고 더 작은 쪽을 고른다
         why = nil
         cands = {}
-        [true, false].each do |pk|       # pk = 옆에 붙은 막힌 작은 공간(신발장 자리 같은 곳)을 한 공간으로 합칠지
+        total = 0
+        run = lambda do |pk|
           found = []
+          opened = false
           [false, true].each do |mir|
             rays = 0
             c2 = mir ? lambda { |ox, oy, dx, dy| h = cast.call(-ox, oy, -dx, dy); h && [h[0], -h[1], h[2]] } : cast
             begin
-              p2, w2 = Tracer.trace(c2, mir ? -bx : bx, by, true, pk)
+              # 밖으로 뚫린 곳(현관문·샤시 자리)은 방 안쪽 면 선에서 막는다 → 문틀·샤시 턱 자리는 내려가지 않는다
+              p2, w2 = Tracer.trace(c2, mir ? -bx : bx, by, true, pk, true)
+              opened = true if p2 && Tracer.last && Tracer.last[:opened]
+              # 한쪽으로 돌아서 잡혔으면, 다른 쪽도 비슷한 횟수 안에 잡혀야 한다 → 못 잡는 쪽에서 오래 헤매지 않는다 (가볍게)
+              limit = [limit, [rays * 3, 1_500].max].min if p2
             rescue TooBig
               p2 = nil; w2 = '방이 너무 넓거나 트여 있어 테두리를 잡지 못했습니다.'
             end
+            total += rays
             p2 = p2.map { |q| [-q[0], q[1]] }.reverse if p2 && mir
             found << p2 if p2
             why ||= w2
           end
-          cands[pk] = found.min_by { |q| Tracer.area(q).abs }
+          [found.min_by { |q| Tracer.area(q).abs }, opened]
         end
+        # pk = 옆에 붙은 막힌 작은 공간(신발장 자리 같은 곳)을 한 공간으로 합칠지
+        cands[true], opened = run.call(true)
+        # 합친 곳이 하나도 없었으면 빼고 돌아도 같은 모양이므로 다시 돌지 않는다 (가볍게)
+        cands[false] = (cands[true] && !opened) ? cands[true] : run.call(false)[0]
+        rays = total
         merge = DabinSlab.sink_merge?
         pts = cands[merge] || cands[!merge]
         other = cands[!merge]
@@ -619,7 +632,8 @@ module DabinSlab
     # 면 안의 한 점 (모델 기준, mm)
     def self.inner_point(face, tr)
       mesh = face.mesh
-      tri = mesh.polygon_points_at(1)
+      # 가장 넓은 세모를 쓴다 (납작한 세모의 가운데는 면 테두리 위에 놓인다)
+      tri = (1..mesh.count_polygons).map { |k| mesh.polygon_points_at(k) }.select { |t| t.size >= 3 }.max_by { |t| ((t[1] - t[0]) * (t[2] - t[0])).length }
       c = Geom::Point3d.new(tri.sum { |q| q.x.to_f } / tri.size, tri.sum { |q| q.y.to_f } / tri.size, tri.sum { |q| q.z.to_f } / tri.size).transform(tr)
       [c.x.to_f / MM, c.y.to_f / MM]
     end
@@ -677,16 +691,43 @@ module DabinSlab
         mesh = f.mesh
         ins = (1..mesh.count_polygons).map do |k|
           tri = mesh.polygon_points_at(k)
+          # 넓이가 없는 납작한 세모(한 줄로 놓인 꼭짓점들 때문에 생긴다)는 방 테두리 선 위에 놓여 안팎을 잘못 가리므로 뺀다
+          next nil if tri.size < 3 || ((tri[1] - tri[0]) * (tri[2] - tri[0])).length < 2.0 * MM * MM
           c = Geom::Point3d.new(tri.sum { |q| q.x.to_f } / tri.size, tri.sum { |q| q.y.to_f } / tri.size, tri.sum { |q| q.z.to_f } / tri.size).transform(tr)
           Tracer.inside?(room[:pts], c.x.to_f / MM, c.y.to_f / MM)
-        end
+        end.compact
+        next :out if ins.empty?
         ins.all? ? :in : (ins.any? ? :mixed : :out)
+      end
+      top_faces = lambda do
+        ents.grep(Sketchup::Face).select do |f|
+          f.valid? && (f.normal % up).abs > 0.99 && f.vertices.all? { |v| (v.position.transform(tr).z.to_f - z1).abs < 0.5 * MM }
+        end
       end
       kinds = at_top.map { |f| [f, part.call(f)] }
       tops = kinds.select { |_f, k| k == :in }.map(&:first)
       mixed = kinds.count { |_f, k| k == :mixed }
+      if tops.empty? || mixed > 0
+        # 기둥으로 나뉘지 않은 곳(방 테두리가 바닥 테두리와 딱 겹치는 문 자리 등)은 윗면에 방 테두리를 직접 그어 나눈다.
+        # 바닥 윗면의 꼭짓점과 거의 같은 자리(2 안쪽)는 그 꼭짓점에 맞춘다 → 가는 조각이 생기지 않는다
+        vs = at_top.flat_map(&:vertices).uniq.map(&:position)
+        loop_pts = pts.map { |q| vs.find { |v| v.distance(q) < 2.0 * MM } || q }
+        loop_pts = loop_pts.each_with_index.reject { |q, k| q.distance(loop_pts[k - 1]) < 0.05 * MM }.map(&:first)
+        loop_pts.each_index do |k|
+          a = loop_pts[k - 1]; b = loop_pts[k]
+          begin
+            ents.add_edges(a, b)
+          rescue StandardError
+            nil
+          end
+        end
+        at_top = top_faces.call
+        kinds = at_top.map { |f| [f, part.call(f)] }
+        tops = kinds.select { |_f, k| k == :in }.map(&:first)
+        mixed = kinds.count { |_f, k| k == :mixed }
+      end
       if tops.empty?
-        DabinSlab.log("바닥 내리기: 윗면이 나뉘지 않음 (윗면 #{at_top.size}개 · 걸친 면 #{mixed}개 · 방 꼭짓점 #{room[:pts].size})")
+        DabinSlab.log("바닥 내리기: 윗면이 나뉘지 않음 (윗면 #{at_top.size}개 · 걸친 면 #{mixed}개 · 방 꼭짓점 #{room[:pts].size}) 기준점 #{room[:at].map(&:round).inspect} 테두리 #{room[:pts].map { |q| "#{q[0].round(1)},#{q[1].round(1)}" }.join(' ')}")
         raise '바닥 윗면에서 이 방 자리를 떼어 내지 못했습니다.'
       end
       tops.each { |f| f.reverse! if f.valid? && (f.normal % up) < 0 }
@@ -716,7 +757,7 @@ module DabinSlab
   end
 
   class SinkTool
-    @@cursor = nil unless defined?(@@cursor)
+    @@cursor = nil      # 파일을 다시 읽으면 커서 그림도 새로 읽는다
 
     def activate
       @room = nil
@@ -785,6 +826,7 @@ module DabinSlab
       return false unless key == 9
       DabinSlab.sink_merge = !DabinSlab.sink_merge?
       @known = []
+      @fail_at = nil
       look(view, *@xy) if @xy
       view.invalidate
       true
@@ -801,7 +843,11 @@ module DabinSlab
       @timer = UI.start_timer(0.3, false) do
         @timer = nil
         next if @paused
-        look(view, @mx, @my)
+        # 못 잡은 자리에서 마우스가 거의 안 움직였으면 다시 계산하지 않는다 (가볍게)
+        unless @room && @room[:why] && @fail_at && (@mx - @fail_at[0]).abs < 12 && (@my - @fail_at[1]).abs < 12
+          look(view, @mx, @my)
+          @fail_at = @room && @room[:why] ? [@mx, @my] : nil
+        end
         view.tooltip = why || label
         view.invalidate
       end
