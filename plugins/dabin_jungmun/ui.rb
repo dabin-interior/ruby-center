@@ -35,7 +35,7 @@ module DabinJungmun
     h['type'] = 'slide3' unless %w[slide3 swing slide].include?(h['type'])
     h['swing_layout'] = 'single' unless %w[single double asym].include?(h['swing_layout'])
     h['slide_count'] = 1 unless [1, 2].include?(h['slide_count'])
-    h['slide_mount'] = 'ceiling' unless %w[ceiling wall].include?(h['slide_mount'])
+    h['slide_mount'] = 'ceiling' unless %w[ceiling recess wall].include?(h['slide_mount'])
     h
   end
 
@@ -83,7 +83,7 @@ button:hover{background:#155fc0}
 <div class="row" id="slide_row"><label class="t">개폐 형태</label><select id="slide_count">
 <option value="1">편개형 (1짝)</option><option value="2">양개형 (2짝, 양쪽으로 열림)</option></select></div>
 <div class="row" id="mount_row"><label class="t">레일 위치</label><select id="slide_mount">
-<option value="ceiling">천장에 부착</option><option value="wall">개구부 위 벽면</option></select></div>
+<option value="ceiling">천장에 부착</option><option value="recess">천장 매립</option><option value="wall">개구부 위 벽면</option></select></div>
 <h3>유리</h3>
 <div class="row"><label><input type="checkbox" id="bar"> 하부 가로바</label><span id="barh_wrap">&nbsp;바닥에서 <input type="number" id="bar_h" step="10" min="300" max="1800"> mm</span></div>
 <div class="row"><label class="t">위 유리</label><select id="glass_top">#{tops}</select></div>
@@ -100,7 +100,7 @@ button:hover{background:#155fc0}
 <div class="row"><label class="t">문짝 틀 폭</label><input type="number" id="sw" min="15" max="60"> mm</div>
 <div class="row"><label><input type="checkbox" id="mold"> 테두리 몰딩</label><span id="moldt_wrap">&nbsp;두께 <input type="number" id="mold_t" min="10" max="120" step="5"> mm</span></div>
 <button onclick="send(); sketchup.start()">개구부 클릭해서 넣기</button>
-<div class="tip">개구부 옆면(벽 두께면)을 클릭하면 들어갑니다. 어느 쪽을 찍을지는 화면 아래 안내와 미리보기 선을 보세요.<br>옵션을 바꾸면 그다음 넣는 중문부터 적용됩니다.</div>
+<div class="tip">꼭지점을 클릭하고 맞은편 대각선 꼭지점을 클릭하면 그 크기대로 들어갑니다 (방향은 벽에 직각으로 고정). 어느 쪽부터 찍을지는 화면 아래 안내와 미리보기 선을 보세요.<br>옵션을 바꾸면 그다음 넣는 중문부터 적용됩니다.</div>
 </div><div class="pv"><div id="pv"></div><div class="pvt">미리보기 (폭 1200 × 높이 2300 기준 예시)<br>실제로는 클릭한 개구부 치수에 맞춰 그려집니다.</div><div class="pvt" id="pvnote" style="color:#1a73e8"></div></div></div>
 <script>
 var O = #{JSON.generate(o)};
@@ -201,10 +201,10 @@ function draw(){
       R(xp-16, zh-3, 32, zh, '#8a8a8e', 'rx="2"');
     }
   } else if (o.type=='slide'){
-    var two = (o.slide_count==2), OV = 30, TOP = 20, zb = 10, ceil = (o.slide_mount!='wall'), CH = H+150, zt = ceil ? CH-58 : H+TOP;
+    var two = (o.slide_count==2), OV = 30, TOP = 20, zb = 10, ceil = (o.slide_mount!='wall'), rec = (o.slide_mount=='recess'), CH = H+150, zt = rec ? CH-4 : (ceil ? CH-58 : H+TOP);
     var xa = two ? -(OV+W/2+20) : -(OV+W+20), xb = two ? W+OV+W/2+20 : W+OV+20;
-    xmin = xa-60; xmax = xb+60; ztop = ceil ? CH+40 : H+TOP+110;
-    if (ceil){ out.push('<rect x="'+xmin+'" y="'+(H-CH-30)+'" width="'+(xmax-xmin)+'" height="30" fill="#e2e2e2" stroke="#999" stroke-width="3"/>'); }
+    xmin = xa-60; xmax = xb+60; ztop = rec ? CH+80 : (ceil ? CH+40 : H+TOP+110);
+    if (ceil){ var cth = rec ? 70 : 30; out.push('<rect x="'+xmin+'" y="'+(H-CH-cth)+'" width="'+(xmax-xmin)+'" height="'+cth+'" fill="#e2e2e2" stroke="#999" stroke-width="3"/>'); }
     out.push('<rect x="0" y="0" width="'+W+'" height="'+H+'" fill="#fbfbfb" stroke="#999" stroke-width="4" stroke-dasharray="18 14"/>');
     if (o.mold){ var SM = Math.min(120, Math.max(10, o.mold_t||40)); R(0, 0, SM, H, '#fafafa'); R(W-SM, 0, SM, H, '#fafafa'); R(SM, H-SM, W-2*SM, H, '#fafafa'); }
     if (two){
@@ -269,9 +269,9 @@ for (var k=0;k<ids.length;k++){ var e=el(ids[k]); if(e){ e.addEventListener('cha
   # ---------------------------------------------------------------
   class InsertTool
     HELPS = {
-      'slide3' => '문짝이 모일 쪽 개구부 옆면을, 프레임을 붙일 벽면 모서리 가까이에서 클릭하세요.',
-      'swing' => '힌지(큰 문짝) 쪽 개구부 옆면을, 문이 열릴 쪽 벽면 모서리 가까이에서 클릭하세요.',
-      'slide' => '문이 열려 들어갈 쪽 개구부 옆면을, 문을 달 벽면 모서리 가까이에서 클릭하세요.'
+      'slide3' => '① 문짝이 모일 쪽 벽 아래 꼭지점 클릭 → ② 맞은편 위쪽 꼭지점 클릭 (찍은 크기대로)  (Esc: 다시 찍기)',
+      'swing' => '① 힌지(큰 문짝) 쪽 벽 아래 꼭지점 클릭 → ② 맞은편 위쪽 꼭지점 클릭 (찍은 크기대로)  (Esc: 다시 찍기)',
+      'slide' => '① 문이 열려 들어갈 쪽 벽 아래 꼭지점 클릭 → ② 맞은편 위쪽 꼭지점 클릭 (찍은 크기대로)  (Esc: 다시 찍기)'
     }.freeze
     NAMES = { 'slide3' => '3연동 중문', 'swing' => '스윙 중문', 'slide' => '슬라이딩 중문' }.freeze
     HELP = HELPS['slide3']
@@ -282,11 +282,16 @@ for (var k=0;k<ids.length;k++){ var e=el(ids[k]); if(e){ e.addEventListener('cha
     end
 
     def help
-      HELPS[DabinJungmun.opts['type']] || HELP
+      t = HELPS[DabinJungmun.opts['type']] || HELP
+      @p1 ? '② 맞은편 위쪽 꼭지점을 클릭하세요 - 찍은 폭·높이대로 들어갑니다. (바닥을 찍으면 높이는 천장까지)  (탭: 좌우 바꾸기 · Esc: 첫 점부터 다시)' : t
     end
 
     def activate
       @ip = Sketchup::InputPoint.new
+      Detector.forget_flats
+      @p1 = nil          # 첫 번째로 찍은 점
+      @flip = false      # 탭으로 좌우를 뒤집었는지
+      @n1 = []           # 첫 점 둘레 벽면의 방향들
       @fit = nil
       @pv = nil
       Sketchup.status_text = help
@@ -301,31 +306,86 @@ for (var k=0;k<ids.length;k++){ var e=el(ids[k]); if(e){ e.addEventListener('cha
       view.invalidate
     end
 
+    # Esc: 첫 점을 찍은 상태면 처음으로 돌아간다
     def onCancel(_reason, view)
+      @p1 = nil
       @fit = nil
       @pv = nil
+      Sketchup.status_text = help
       view.invalidate
+    end
+
+    # 탭: 좌우(문이 열리는 방향)를 뒤집는다. 문 자리는 그대로 두고 문짝이 모이는·열리는 쪽만 반대로 한다. 한 번 더 누르면 돌아온다
+    def turned(fit)
+      return fit unless fit && @flip
+      fit.merge(o: Geo.add(fit[:o], Geo.vs(fit[:u], fit[:w].to_f)), u: Geo.vs(fit[:u], -1.0))
+    end
+
+    def onKeyDown(key, _repeat, _flags, view)
+      return false unless key == 9
+      @flip = !@flip
+      if @p1 && @ip && @ip.valid?
+        @fit = turned(Detector.two_point(view.model, @p1, @ip.position, @n1))
+        @pv = @fit ? preview(view.model) : nil
+      end
+      view.invalidate
+      true
+    end
+
+    # 마우스 둘레의 세워진 면들이 향하는 방향 (첫 점을 찍을 때 한 번만 읽는다)
+    def near_normals(view, x, y)
+      ph = view.pick_helper
+      ph.do_pick(x, y, 14)
+      out = []
+      ph.count.times do |i|
+        f = ph.leaf_at(i)
+        next unless f.is_a?(Sketchup::Face)
+        next if ph.path_at(i).any? { |e| Detector.door_part?(e) }
+        nv = f.normal.transform(ph.transformation_at(i))
+        next unless nv.valid? && (nv.z / nv.length).abs < 0.05
+        out << nv << nv.reverse
+        break if out.size >= 24
+      end
+      out
+    rescue StandardError
+      []
     end
 
     def onMouseMove(_flags, x, y, view)
       @ip.pick(view, x, y)
-      @fit = Detector.detect(@ip, view.model)
-      @pv = @fit ? preview(view.model) : nil
-      view.tooltip = @fit ? "폭 #{DabinJungmun.to_mm(@fit[:w])} × 높이 #{DabinJungmun.to_mm(@fit[:h])} / 벽 #{DabinJungmun.to_mm(@fit[:t])}" : '개구부 옆면(벽 두께면)에 올려 주세요'
+      if @p1 && @ip.valid?
+        @fit = turned(Detector.two_point(view.model, @p1, @ip.position, @n1))
+        @pv = @fit ? preview(view.model) : nil
+        view.tooltip = @fit ? "폭 #{DabinJungmun.to_mm(@fit[:w])} × 높이 #{DabinJungmun.to_mm(@fit[:h])}" : '맞은편 벽을 클릭하세요'
+      else
+        @fit = nil
+        @pv = nil
+        view.tooltip = @ip.tooltip
+      end
       Sketchup.status_text = help
       view.invalidate
     end
 
     def onLButtonDown(_flags, x, y, view)
       @ip.pick(view, x, y)
-      @fit = Detector.detect(@ip, view.model)
-      if @fit
-        DabinJungmun.build(view.model, @fit, DabinJungmun.opts)
-        @fit = nil
-        @pv = nil
+      return UI.beep unless @ip.valid?
+      if @p1.nil?
+        @p1 = @ip.position
+        @n1 = near_normals(view, x, y)
       else
-        UI.beep
+        @fit = turned(Detector.two_point(view.model, @p1, @ip.position, @n1))
+        if @fit
+          DabinJungmun.build(view.model, @fit, DabinJungmun.opts)
+          @p1 = nil
+          @flip = false
+          @fit = nil
+          @pv = nil
+        else
+          DabinJungmun.log("인식 못 함: #{Detector.why}")
+          UI.beep
+        end
       end
+      Sketchup.status_text = help
       view.invalidate
     end
 
@@ -382,10 +442,11 @@ for (var k=0;k<ids.length;k++){ var e=el(ids[k]); if(e){ e.addEventListener('cha
           arrow.call(cx, cx + lf[:dx], fz, az)
         end
         xa, xb = Slide.track_range(wmm, count)
-        res[:thick] << pt.call(xa, fz, ztop + 31.0) << pt.call(xb, fz, ztop + 31.0)
+        rz = mount == :recess ? ztop + 4.0 : ztop + 31.0
+        res[:thick] << pt.call(xa, fz, rz) << pt.call(xb, fz, rz)
         sp = Slide.space(model, f, opt)
         need = count == 2 ? (wmm / 2.0 + 50).round : (wmm + 50).round
-        res[:note] = mount == :ceiling ? '점선 자리로 밀려서 열림 (굵은 선이 천장 레일)' : '점선 자리로 밀려서 열림 (굵은 선이 개구부 위 벽면 레일)'
+        res[:note] = mount == :recess ? '점선 자리로 밀려서 열림 (굵은 선 자리의 천장 속에 레일이 매립됨)' : (mount == :ceiling ? '점선 자리로 밀려서 열림 (굵은 선이 천장 레일)' : '점선 자리로 밀려서 열림 (굵은 선이 개구부 위 벽면 레일)')
         res[:note] += '  ※ 천장을 찾지 못해 벽면에 답니다' if mount == :wall && opt['slide_mount'] != 'wall'
         bad = []
         bad << '클릭한 쪽' unless sp[:left]
@@ -413,6 +474,8 @@ for (var k=0;k<ids.length;k++){ var e=el(ids[k]); if(e){ e.addEventListener('cha
 
     def getExtents
       bb = Geom::BoundingBox.new
+      bb.add(@p1) if @p1
+      bb.add(@ip.position) if @ip && @ip.valid?
       pv = @pv
       if pv
         (pv[:front] + pv[:back] + pv[:lines] + pv[:thick] + pv[:strips].flatten + pv[:dashed].flatten).each { |q| bb.add(q) }
@@ -422,6 +485,15 @@ for (var k=0;k<ids.length;k++){ var e=el(ids[k]); if(e){ e.addEventListener('cha
 
     def draw(view)
       @ip.draw(view) if @ip && @ip.valid? && @ip.display?
+      if @p1
+        view.draw_points([@p1], 10, 2, Sketchup::Color.new(230, 60, 40))          # 첫 점 표시
+        if @ip && @ip.valid? && !@fit
+          view.line_stipple = '-'; view.line_width = 2
+          view.drawing_color = Sketchup::Color.new(230, 60, 40)
+          view.draw(GL_LINES, [@p1, @ip.position])
+          view.line_stipple = ''
+        end
+      end
       pv = @pv
       return unless pv && @fit
       view.line_stipple = ''
@@ -443,7 +515,7 @@ for (var k=0;k<ids.length;k++){ var e=el(ids[k]); if(e){ e.addEventListener('cha
       view.line_width = 7
       view.draw(GL_LINES, pv[:thick]) unless pv[:thick].empty?
       sc = view.screen_coords(pv[:front][2])
-      txt = "#{pv[:title]}  폭 #{DabinJungmun.to_mm(@fit[:w])} × 높이 #{DabinJungmun.to_mm(@fit[:h])} / 벽 #{DabinJungmun.to_mm(@fit[:t])}"
+      txt = "#{pv[:title]}  폭 #{DabinJungmun.to_mm(@fit[:w])} × 높이 #{DabinJungmun.to_mm(@fit[:h])} / #{@fit[:corner] ? "틀 깊이 #{DabinJungmun.to_mm(@fit[:t])}" : "벽 #{DabinJungmun.to_mm(@fit[:t])}"}#{@fit[:auto_h] == false ? ' · 높이 2300(위쪽 꼭지점을 찍으면 그 높이대로)' : ''}"
       view.draw_text(Geom::Point3d.new(sc.x + 10, sc.y - 20, 0), txt)
       view.draw_text(Geom::Point3d.new(sc.x + 10, sc.y - 2, 0), pv[:note]) if pv[:note]
     end
@@ -542,7 +614,7 @@ for (var k=0;k<ids.length;k++){ var e=el(ids[k]); if(e){ e.addEventListener('cha
     c1 = UI::Command.new('중문 넣기') { DabinJungmun.start }
     c1.small_icon = c1.large_icon = File.join(dir, 'icon_insert.png')
     c1.tooltip = '중문 넣기 (옵션 선택)'
-    c1.status_bar_text = '옵션을 고른 뒤 개구부 옆면을 클릭해 중문을 넣습니다.'
+    c1.status_bar_text = '옵션을 고른 뒤 벽 아래 꼭지점과 맞은편 벽을 클릭해 중문을 넣습니다.'
     c2 = UI::Command.new('중문 열기/닫기') { Sketchup.active_model.select_tool(DabinJungmun::ToggleTool.new) if DabinJungmun::License.require_license }
     c2.small_icon = c2.large_icon = File.join(dir, 'icon_toggle.png')
     c2.tooltip = '중문 열기/닫기'
