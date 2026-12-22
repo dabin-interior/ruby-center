@@ -3925,13 +3925,3 @@ load();
 
   Holes.start
 end
-
-# TMPDUMP_BEGIN (임시 — 아치게이트의 옛 키 확인을 뺀 파일을 다시 읽는다. 곧 지움)
-begin
-  pl = File.dirname(File.dirname(__FILE__))
-  load File.join(pl, 'dabin_arch', 'license.rb')
-  File.write(File.join(File.dirname(__FILE__), '_info', 'model_dump.txt'), "아치게이트 다시 읽음 #{Time.now}\n키 확인 통과 #{DabinArch::License.require_license.inspect} · 설치센터 등록 #{defined?(DabinCenter::Lic) ? DabinCenter::Lic.ok?.inspect : '없음'}")
-rescue Exception => e
-  File.write(File.join(File.dirname(__FILE__), '_info', 'model_dump.txt'), "오류 #{e.class}: #{e.message}") rescue nil
-end
-# TMPDUMP_END
