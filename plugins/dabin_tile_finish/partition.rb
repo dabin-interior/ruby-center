@@ -47,7 +47,7 @@ module Dabin
           boxes=JoinGeometry.partition(t,w,height); cut=@jolly ? 2.mm.to_f : 0.0; faces=JoinGeometry.faces(boxes,cut); world=Jendai.points(faces,tr)
           {boxes:boxes,cut:cut,faces:faces,tr:tr,world:world,body_world:world,cap_world:[],span:hi-lo,height:height,width:w,thickness:t,master:TileFinish.finish_master?(p[:root]) ? p[:root] : nil}
         rescue StandardError=>e
-          puts "DABIN Partition preview: #{e.message}"; nil
+          puts "조적파티션 preview: #{e.message}"; nil
         end
         def onMouseMove(flags,x,y,view)
           @last=[x,y]; p=pick_any(x,y,view); @preview=@datum_pick ? nil : build(p)
@@ -98,7 +98,7 @@ module Dabin
             else
               master=TileFinish.mark_master(@model.entities.add_group)
             end
-            group=master.entities.add_group; group.name='DABIN 조적파티션'; group.transformation=master.transformation.inverse*v[:tr]
+            group=master.entities.add_group; group.name='조적파티션'; group.transformation=master.transformation.inverse*v[:tr]
             Join.rebuild(group,v[:boxes],v[:cut])
             group.set_attribute(PREF,'dimensions_mm',[v[:width],v[:thickness],v[:height]].map { |n| n*25.4 })
             group=Join.merge(master,group)
