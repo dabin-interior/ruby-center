@@ -35,15 +35,31 @@ z4yx8ziMGi++7lmVD2WpP/b/6SX04eSmCenGC4vAXTmWm5D2T0sjH2i0gQ==
       PRODUCT + '|' + machine_code.gsub(/[^A-Z0-9]/, '')
     end
 
-    # 키 = 위 글에 대한 서명 (r, s 64바이트를 base64url 로 적은 것)
+    # 키는 두 가지다.
+    #   묶음 키  : 서명만 있는 것 (86자). 모든 루비를 쓸 수 있다.
+    #   낱개 키  : '루비이름,루비이름.서명' 꼴. 앞에 적힌 루비만 쓸 수 있다 (이름은 dabin_ 을 뺀 것, 예: jungmun,doorfit)
+    # 서명한 글: 묶음 = 'DABIN_CENTER|기기코드',  낱개 = 'DABIN_CENTER|기기코드|루비이름,루비이름'
+    def self.clean(key)
+      key.to_s.gsub(/[^A-Za-z0-9_\-.,]/, '')
+    end
+
+    # [루비 목록(묶음이면 nil), 서명 글자]
+    def self.split(key)
+      k = clean(key)
+      return [nil, k] unless k.include?('.')
+      list, sig = k.split('.', 2)
+      [list.to_s.split(',').map { |x| x.strip.downcase }.reject(&:empty?).uniq.sort, sig.to_s]
+    end
+
     def self.valid?(key)
-      k = key.to_s.gsub(/[^A-Za-z0-9_\-]/, '')
-      return false if k.length < 80
+      list, k = split(key)
+      return false if k.length < 80 || (list && list.empty?)
       rawsig = Base64.urlsafe_decode64(k + '=' * ((4 - k.length % 4) % 4))
       return false unless rawsig.bytesize == 64
       r = OpenSSL::BN.new(rawsig[0, 32].unpack1('H*'), 16); s = OpenSSL::BN.new(rawsig[32, 32].unpack1('H*'), 16)
       der = OpenSSL::ASN1::Sequence.new([OpenSSL::ASN1::Integer.new(r), OpenSSL::ASN1::Integer.new(s)]).to_der
-      OpenSSL::PKey.read(PUB).dsa_verify_asn1(OpenSSL::Digest::SHA256.digest(message), der) ? true : false
+      msg = list ? "#{message}|#{list.join(',')}" : message
+      OpenSSL::PKey.read(PUB).dsa_verify_asn1(OpenSSL::Digest::SHA256.digest(msg), der) ? true : false
     rescue StandardError
       false
     end
@@ -57,9 +73,29 @@ z4yx8ziMGi++7lmVD2WpP/b/6SX04eSmCenGC4vAXTmWm5D2T0sjH2i0gQ==
       @ok
     end
 
+    # 이 키로 쓸 수 있는 루비 목록 (dabin_ 붙은 이름). 묶음 키면 nil = 전부
+    def self.products
+      return nil unless ok?
+      list, = split(stored)
+      list && list.map { |x| "dabin_#{x}" }
+    end
+
+    # 이 루비를 쓸 수 있는가 (설치센터 자신은 등록만 되어 있으면 된다)
+    def self.allowed?(id)
+      return false unless ok?
+      @prod_for = nil unless @prod_key == stored
+      unless @prod_for
+        @prod_key = stored
+        @prod_for = [products]
+      end
+      list = @prod_for[0]
+      list.nil? || id.to_s == 'dabin_center' || list.include?(id.to_s)
+    end
+
     def self.save(key)
-      Sketchup.write_default(DICT, 'key', key.to_s.gsub(/[^A-Za-z0-9_\-]/, ''))
+      Sketchup.write_default(DICT, 'key', clean(key))
       @ok = nil
+      @prod_for = nil
     end
 
     # 등록 창. 등록되면 blk 를 부른다
