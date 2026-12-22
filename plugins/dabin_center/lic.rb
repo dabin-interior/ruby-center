@@ -67,48 +67,62 @@ z4yx8ziMGi++7lmVD2WpP/b/6SX04eSmCenGC4vAXTmWm5D2T0sjH2i0gQ==
 
     # 키는 스케치업 설정에 넣어 두고, 같은 것을 파일로도 한 벌 더 둔다.
     # (스케치업이 비정상 종료되거나 창을 여러 개 띄웠다 닫으면 설정이 저장되지 않아 키가 사라질 수 있다 → 파일에서 되살린다)
+    # 키는 여러 개를 가질 수 있다(';' 로 이어 둔다): 낱개로 산 사람이 루비를 더 사면 추가분 키만 더 넣으면 된다.
     def self.keyfile
       File.join((ENV['APPDATA'] || Dir.home).to_s.tr('\\', '/'), 'SketchUp', 'ruby_center_key.txt')
     end
 
-    def self.file_key
+    def self.file_raw
       f = keyfile
-      File.exist?(f) ? clean(File.read(f, encoding: 'UTF-8')) : ''
+      File.exist?(f) ? File.read(f, encoding: 'UTF-8').to_s : ''
     rescue StandardError
       ''
     end
 
-    def self.write_file(key)
+    def self.write_file(keys)
       f = keyfile
       FileUtils.mkdir_p(File.dirname(f))
-      File.write(f, clean(key))
+      File.write(f, keys.to_s)
     rescue StandardError
       nil
     end
 
+    # 글에서 키들을 떼어 낸다
+    def self.list_of(str)
+      str.to_s.split(/[;|\s]+/).map { |k| clean(k) }.reject(&:empty?).uniq
+    end
+
+    # 이 컴퓨터에 맞는 키들만 ';' 로 이은 글 (없으면 빈 글). 설정에 없으면 파일에서 되살린다
     def self.stored
-      k = Sketchup.read_default(DICT, 'key', '').to_s
-      return k if !k.empty? && (@ok == true || valid?(k))
-      fk = file_key
-      return k if fk.empty? || !valid?(fk)
-      Sketchup.write_default(DICT, 'key', fk)          # 설정에서 사라졌으면 파일의 키로 되살린다
-      fk
+      raw = Sketchup.read_default(DICT, 'key', '').to_s
+      return @st_val if @st_raw == raw && @st_val && !@st_val.empty?
+      ks = list_of(raw).select { |k| valid?(k) }
+      if ks.empty?
+        ks = list_of(file_raw).select { |k| valid?(k) }
+        unless ks.empty?
+          raw = ks.join(';')
+          Sketchup.write_default(DICT, 'key', raw)        # 설정에서 사라졌으면 파일의 키로 되살린다
+        end
+      end
+      @st_raw = raw
+      @st_val = ks.join(';')
     end
 
     def self.ok?
       if @ok.nil? || @ok == false
         k = stored
-        @ok = valid?(k)
-        write_file(k) if @ok && file_key != clean(k)     # 이미 등록해 둔 컴퓨터도 파일 한 벌을 만들어 둔다
+        @ok = !k.empty?
+        write_file(k) if @ok && list_of(file_raw).join(';') != k     # 이미 등록해 둔 컴퓨터도 파일 한 벌을 만들어 둔다
       end
       @ok
     end
 
-    # 이 키로 쓸 수 있는 루비 목록 (dabin_ 붙은 이름). 묶음 키면 nil = 전부
+    # 가진 키들로 쓸 수 있는 루비 목록 (dabin_ 붙은 이름). 묶음 키가 하나라도 있으면 nil = 전부
     def self.products
       return nil unless ok?
-      list, = split(stored)
-      list && list.map { |x| "dabin_#{x}" }
+      lists = list_of(stored).map { |k| split(k)[0] }
+      return nil if lists.any?(&:nil?)
+      lists.flatten.uniq.map { |x| "dabin_#{x}" }
     end
 
     # 이 루비를 쓸 수 있는가 (설치센터 자신은 등록만 되어 있으면 된다)
@@ -123,11 +137,18 @@ z4yx8ziMGi++7lmVD2WpP/b/6SX04eSmCenGC4vAXTmWm5D2T0sjH2i0gQ==
       list.nil? || id.to_s == 'dabin_center' || list.include?(id.to_s)
     end
 
+    # 키 넣기: 묶음 키면 그것 하나로 바꾸고, 낱개 키면 전에 넣은 낱개 키들에 더한다(전에 산 루비는 그대로 열려 있다).
+    # 묶음 키가 들어 있던 컴퓨터에 낱개 키를 넣으면 낱개 키로 바뀐다
     def self.save(key)
-      Sketchup.write_default(DICT, 'key', clean(key))
-      write_file(key) if valid?(key)
+      k = clean(key)
+      return unless valid?(k)
+      keep = split(k)[0].nil? ? [] : list_of(stored).reject { |q| split(q)[0].nil? }
+      joined = (keep + [k]).uniq.join(';')
+      Sketchup.write_default(DICT, 'key', joined)
+      write_file(joined)
       @ok = nil
       @prod_for = nil
+      @st_raw = nil
     end
 
     # 등록 창. 등록되면 blk 를 부른다
@@ -144,8 +165,8 @@ button{font-size:12px;padding:4px 10px;border:1px solid #1a73e8;background:#1a73
 textarea{width:100%;box-sizing:border-box;font-family:Consolas,monospace;font-size:13px;padding:8px;border:1px solid #bbb;border-radius:6px;height:70px;resize:none}
 .act{width:100%;margin-top:10px;padding:10px;font-size:14px;font-weight:bold}.msg{margin-top:8px;font-size:12px;min-height:16px}
 </style></head><body>
-<h3>#{change ? '키 바꾸기' : '설치센터 사용 등록'}</h3>
-<div class="lbl">#{change ? '루비를 더 사서 새 키를 받았으면 아래에 붙여 넣으세요. 새 키를 받을 때는 이 기기 코드를 판매자에게 보내세요.' : '아래 기기 코드를 복사해서 판매자에게 보내세요.'}</div>
+<h3>#{change ? '키 추가' : '설치센터 사용 등록'}</h3>
+<div class="lbl">#{change ? '루비를 더 샀으면 아래 기기 코드를 판매자에게 보내고, 받은 키를 붙여 넣으세요. 전에 넣은 키는 그대로 유지됩니다.' : '아래 기기 코드를 복사해서 판매자에게 보내세요.'}</div>
 <div class="step"><div class="code"><span id="mc">#{mc}</span><button class="ghost" onclick="copyMc()">복사</button></div></div>
 <div class="step"><div class="lbl">판매자에게 받은 키를 붙여 넣으세요.</div><textarea id="key" autocomplete="off" spellcheck="false"></textarea></div>
 <button class="act" onclick="go()">등록하기</button>
