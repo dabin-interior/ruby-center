@@ -878,8 +878,8 @@ setState(#{state(tool).to_json});
 
   # ================= 탭 (상부장 · 하부장 · 주방 키큰장): 가구 버튼을 누르면 설정창이 바로 뜬다 =================
   module Hub
-    remove_const(:TABS) if const_defined?(:TABS) && TABS.size < 4
-    TABS = [%w[upper 상부장], %w[lower 하부장], ['tall', '주방 키큰장'], %w[closet 붙박이장]].freeze unless const_defined?(:TABS)
+    remove_const(:TABS) if const_defined?(:TABS) && !(TABS.size == 5 && TABS.last[0] == 'door')
+    TABS = [%w[upper 상부장], %w[lower 하부장], ['tall', '주방 키큰장'], %w[closet 붙박이장], %w[door 도어]].freeze unless const_defined?(:TABS)
 
     class << self
       attr_accessor :box, :live
@@ -964,6 +964,7 @@ setState(#{state(tool).to_json});
       Lower::Panel.close
       Tall::Panel.close
       Closet::Panel.close if defined?(Closet::Panel)
+      Door::Panel.close if defined?(Door::Panel)
       Upper::Panel.close if defined?(Upper::Panel)
     end
 
@@ -971,7 +972,8 @@ setState(#{state(tool).to_json});
     # 지금 탭의 예시 설정창(박스를 고르기 전 창)이 이미 떠 있는가
     def self.ghost_up?
       return false unless @ghost == mode
-      pan = { 'lower' => Lower::Panel, 'tall' => Tall::Panel, 'closet' => (defined?(Closet::Panel) ? Closet::Panel : nil), 'upper' => (defined?(Upper::Panel) ? Upper::Panel : nil) }[mode]
+      pan = { 'lower' => Lower::Panel, 'tall' => Tall::Panel, 'closet' => (defined?(Closet::Panel) ? Closet::Panel : nil), 'upper' => (defined?(Upper::Panel) ? Upper::Panel : nil),
+              'door' => (defined?(Door::Panel) ? Door::Panel : nil) }[mode]
       d = pan && pan.instance_variable_get(:@dlg)
       d && d.visible? ? true : false
     rescue StandardError
@@ -988,6 +990,7 @@ setState(#{state(tool).to_json});
       when 'lower' then Lower::Panel.show(Lower::Ghost.new)
       when 'tall' then Tall::Panel.show(Tall::Ghost.new)
       when 'closet' then Closet::Panel.show(Closet::Ghost.new)
+      when 'door' then Door::Panel.show(Door::PickTool.new(Door.kind))      # 설정창만 먼저 띄운다 (창을 만지면 넣기 도구가 켜진다)
       else defined?(Upper::Panel) ? Upper::Panel.show(Upper::Ghost.new) : Panel.show(nil)
       end
     rescue StandardError => e
