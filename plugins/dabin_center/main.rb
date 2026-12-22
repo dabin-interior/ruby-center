@@ -299,7 +299,7 @@ button.pri{background:#1f64d6;border-color:#1f64d6;color:#fff;font-weight:bold}b
 .foot{position:absolute;bottom:0;left:0;right:0;height:52px;background:#fff;border-top:1px solid #dde2ea;display:flex;align-items:center;gap:8px;padding:0 12px}
 .note{flex:1;color:#4a5564;font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 </style></head><body>
-<div class="head">설치센터<span id="sub"></span><button onclick="sketchup.rekey()" title="루비를 더 사서 새 키를 받았을 때 여기서 바꿔 넣습니다">키 바꾸기</button></div>
+<div class="head">설치센터<span id="sub"></span><button onclick="sketchup.rekey()" title="루비를 더 샀을 때 받은 키를 여기서 추가합니다 (전에 넣은 키는 그대로 유지됩니다)">키 추가</button></div>
 <div class="list" id="list"></div>
 <div class="foot"><div class="note" id="note"></div><button onclick="sketchup.refresh()">새로고침</button><button class="pri" id="all" onclick="sketchup.all()">모두 설치·업데이트</button></div>
 <script>
