@@ -582,10 +582,28 @@ module DabinJungmun
       nil
     end
 
+    # 천장을 숨겨 놓았을 때(숨김 또는 꺼 둔 태그)의 천장 높이
+    def self.hidden_ceiling_mm(model, fit)
+      q = Geo.add(fit[:o], Geo.vs(fit[:u], fit[:w].to_f / 2.0), Geo.vs(fit[:n], 26.0.mm.to_f))
+      z = Detector.hidden_ceiling(model, q, fit[:o].z.to_f + 1000.0.mm.to_f)
+      z ? (z - fit[:o].z.to_f) * 25.4 : nil
+    rescue StandardError
+      nil
+    end
+
     # 문짝 윗선과 레일 위치: [문짝 위 끝(mm), :ceiling 또는 :wall]
     # 천장 부착이면 레일 윗면이 천장에 닿고 문짝은 그 바로 아래까지 올라간다
     def self.door_top(model, fit, opt)
       h = fit[:h].to_f * 25.4
+      # 높이를 꼭지점으로 찍어서 정했으면(천장 자동이 아니면) 레일 윗면을 그 찍은 높이에서 끝낸다
+      # 천장 매립: 레일 아랫면이 천장면과 같고(레일은 천장 속), 문짝은 천장 바로 아래까지 올라간다
+      if opt['slide_mount'].to_s == 'recess'
+        return [h - 4.0, :recess] if fit[:free]
+        ch = ceiling_mm(model, fit) || hidden_ceiling_mm(model, fit)
+        return [ch - 4.0, :recess] if ch && ch >= h - 1.0 && ch <= 4000.0
+        return [h + TOP, :wall]
+      end
+      return [h - TRK_H - 4.0, :ceiling] if fit[:free] && opt['slide_mount'].to_s != 'wall'
       if opt['slide_mount'].to_s != 'wall'
         ch = ceiling_mm(model, fit)
         return [ch - TRK_H - 4.0, :ceiling] if ch && ch >= h - 1.0 && ch <= 4000.0
@@ -609,6 +627,130 @@ module DabinJungmun
       { left: true, right: true }
     end
 
+    # 중문 그룹 안 좌표를 모델 좌표로 옮기는 변환 (Common.finish 와 같다)
+    def self.world(c)
+      u = c[:u]; yv = c[:yv]; o = c[:o]
+      Geom::Transformation.new([u.x.to_f, u.y.to_f, u.z.to_f, 0.0, yv.x.to_f, yv.y.to_f, yv.z.to_f, 0.0,
+                                0.0, 0.0, 1.0, 0.0, o.x.to_f, o.y.to_f, o.z.to_f, 1.0])
+    end
+
+    # 천장 매립: 레일 자리 바로 위의 천장(아랫면이 레일 아랫면 높이 r0 와 같은 면)이 들어 있는 객체를 찾는다
+    def self.ceiling_slot(model, c, xa, xb, r0)
+      wt = world(c)
+      probe = c[:pm].call((xa + xb) / 2.0, -TRK_D / 2.0, r0).transform(wt)
+      pt = Geom::Point3d.new(probe.x, probe.y, probe.z - 30.0.mm)
+      20.times do
+        hit = model.raytest([pt, Z_AXIS])
+        break unless hit
+        path = hit[1] || []
+        if path.any? { |e| Detector.door_part?(e) }
+          pt = Geom::Point3d.new(hit[0].x, hit[0].y, hit[0].z + 0.1.mm)
+          next
+        end
+        break unless path.last.is_a?(Sketchup::Face) && (hit[0].z - probe.z).abs < 3.0.mm
+        return { path: path[0...-1], probe: Geom::Point3d.new(probe.x, probe.y, hit[0].z) }
+      end
+      # 천장이 안 보여도(숨김 또는 꺼 둔 태그) 그 자리에 천장 면이 있으면 찾는다
+      Detector.forget_flats
+      Detector.hidden_flats(model).each do |f, tr, z|
+        next unless f.valid? && (z - probe.z.to_f).abs < 3.0.mm
+        q = Geom::Point3d.new(probe.x, probe.y, z)
+        next unless f.classify_point(tr.inverse * q) == Sketchup::Face::PointInside
+        return { face: f, tr: tr, probe: q, hidden: true }
+      end
+      nil
+    rescue StandardError
+      nil
+    end
+
+    # 천장 매립: 찾아 둔 천장 객체의 아랫면에 레일 크기만큼 홈을 판다. 결과를 글로 돌려준다
+    def self.carve(model, c, slot, xa, xb, r0)
+      return '그 높이에 천장이 없어 홈을 파지 못했습니다' unless slot
+      if slot[:face]
+        # 안 보이는 천장: 찾아 둔 면이 들어 있는 객체에 바로 판다
+        par = slot[:face].parent
+        return '천장이 잠겨 있어 홈을 파지 못했습니다' if par.respond_to?(:instances) && par.instances.any? { |e| e.locked? }
+        tr = slot[:tr]
+        ents = par.entities
+      else
+        path = slot[:path]
+        cont = path.last
+        return '천장이 잠겨 있어 홈을 파지 못했습니다' if path.any? { |e| e.respond_to?(:locked?) && e.locked? }
+        cont.make_unique if cont.is_a?(Sketchup::Group)
+        tr = Geom::Transformation.new
+        path.each { |e| tr *= e.transformation }
+        ents = cont.nil? ? model.entities : (cont.respond_to?(:definition) ? cont.definition.entities : cont.entities)
+      end
+      inv = tr.inverse
+      up = Z_AXIS.transform(inv); up.normalize!
+      probe = slot[:probe].transform(inv)
+      inside = [Sketchup::Face::PointInside, Sketchup::Face::PointOnEdge, Sketchup::Face::PointOnVertex]
+      flat = ents.grep(Sketchup::Face).select { |f| (f.normal % up).abs > 0.999 }
+      face = flat.find { |f| f.classify_point(probe) == Sketchup::Face::PointInside }
+      return '천장 면을 찾지 못해 홈을 파지 못했습니다' unless face
+      wt = world(c)
+      z = slot[:probe].z
+      pts = [[xa - 5.0, 0.0], [xb + 5.0, 0.0], [xb + 5.0, -TRK_D - 1.5], [xa - 5.0, -TRK_D - 1.5]].map do |x, f|
+        q = c[:pm].call(x, f, r0).transform(wt)
+        Geom::Point3d.new(q.x, q.y, z).transform(inv)
+      end
+      return '레일 자리가 천장 밖으로 나가서 홈을 파지 못했습니다' unless pts.all? { |q| inside.include?(face.classify_point(q)) }
+      # 천장 두께: 바로 위에 있는 윗면까지의 거리 (없으면 면 한 장짜리 천장)
+      depth = (TRK_H + 1.5).mm.to_f
+      above = flat.select { |f| ((f.vertices[0].position - probe) % up) > 0.5.mm && inside.include?(f.classify_point(probe.offset(up, (f.vertices[0].position - probe) % up))) }
+                  .map { |f| (f.vertices[0].position - probe) % up }.min
+      want = pts[0].distance(pts[1]) * pts[1].distance(pts[2])
+      ax = pts[1] - pts[0]; ay = pts[3] - pts[0]; lx = ax.length.to_f; ly = ay.length.to_f; ax.normalize!; ay.normalize!
+      # 레일 자리 안에 온전히 들어 있는, 천장 아랫면 높이의 면들
+      within = lambda do
+        ents.grep(Sketchup::Face).select do |f|
+          (f.normal % up).abs > 0.999 && ((f.vertices[0].position - probe) % up).abs < 0.1.mm &&
+            f.vertices.all? do |v|
+              d = v.position - pts[0]
+              a = d % ax; b = d % ay
+              a > -0.1.mm && a < lx + 0.1.mm && b > -0.1.mm && b < ly + 0.1.mm
+            end
+        end
+      end
+      # 레일 자리 테두리를 선으로 그어 천장 면을 나눈다 (선으로 그어야 겹친 면이 생기지 않고 제대로 나뉜다)
+      ents.add_edges(pts + [pts[0]])
+      pieces = within.call
+      if pieces.empty?
+        ents.add_face(pts)
+        pieces = within.call
+      end
+      return '천장에 홈 자리를 그리지 못했습니다' if pieces.empty?
+      through = above.nil? || above <= depth + 0.1.mm
+      done = 0.0
+      pieces.sort_by { |f| -f.area }.each do |pc|
+        next unless pc.valid?
+        break if done >= want * 0.98                  # 자리만큼 다 팠으면 나머지(겹친 면)는 아래에서 지운다
+        done += pc.area
+        if above.nil?
+          pc.erase!                                   # 면 한 장짜리 천장: 레일 자리를 뚫는다
+        else
+          pc.reverse! if (pc.normal % up) > 0        # 아랫면은 아래를 봐야 안쪽으로 파인다 (뒤집혀 있으면 상자만 생긴다)
+          pc.pushpull(-(through ? above : depth))
+        end
+      end
+      # 그래도 레일 자리에 면이 남아 있으면(겹친 면·전에 남은 면) 지운다
+      within.call.each { |f| f.erase! if f.valid? }
+      if through && above
+        # 얇은 천장을 뚫었을 때 위쪽에 남은 뚜껑 면도 지운다
+        ents.grep(Sketchup::Face).each do |f|
+          next unless f.valid? && (f.normal % up).abs > 0.999 && (((f.vertices[0].position - probe) % up) - above).abs < 0.1.mm
+          next unless f.vertices.all? { |v| d = v.position - pts[0]; a = d % ax; b = d % ay; a > -0.1.mm && a < lx + 0.1.mm && b > -0.1.mm && b < ly + 0.1.mm }
+          f.erase!
+        end
+      end
+      still = ents.grep(Sketchup::Face).any? { |f| (f.normal % up).abs > 0.999 && f.classify_point(probe) == Sketchup::Face::PointInside }
+      return '레일 자리가 다른 면에 덮여 있어 다 뚫지 못했습니다' if still
+      head = slot[:hidden] ? '숨겨 둔 천장' : '천장'
+      above.nil? || through ? "#{head}을 레일 자리만큼 뚫었습니다" : "#{head}에 홈을 팠습니다"
+    rescue StandardError => e
+      "천장 홈 파기 오류: #{e.message}"
+    end
+
     def self.build(model, fit, opt)
       c = Common.setup(model, fit, opt)
       w = c[:w]; h = c[:h]; t = c[:t]; bx = c[:bx]; sw = c[:sw]; st = c[:st]
@@ -624,6 +766,8 @@ module DabinJungmun
       tc = -(GW + PT / 2.0)          # 문짝 중심 (벽면 앞쪽이라 음수)
       zb = 10.0
       zt, mount = door_top(model, fit, opt)
+      # 천장 매립: 레일이 들어갈 자리의 천장을 먼저 찾아 둔다 (중문을 그리기 전에 찾아야 정확하다)
+      slot = mount == :recess ? ceiling_slot(model, c, xa, xb, zt + 4.0) : nil
 
       rail = ents.add_group
       rail.name = '레일'
@@ -691,8 +835,10 @@ module DabinJungmun
       end
 
       Common.finish(c, door, '슬라이딩 중문', 'slide')
+      carved = mount == :recess ? carve(model, c, slot, xa, xb, zt + 4.0) : nil
       model.commit_operation
-      DabinJungmun.log("슬라이딩 넣기 완료: 폭 #{w.round} 높이 #{h.round} 벽 #{t.round} #{count}짝 레일 #{mount} 문짝높이 #{(zt - zb).round}")
+      DabinJungmun.log("슬라이딩 넣기 완료: 폭 #{w.round} 높이 #{h.round} 벽 #{t.round} #{count}짝 레일 #{mount}#{carved ? " (천장 홈: #{carved})" : ''} 문짝높이 #{(zt - zb).round}")
+      Sketchup.status_text = "천장 매립: #{carved}" if carved
       true
     rescue StandardError => e
       Common.fail(model, '슬라이딩', e)
