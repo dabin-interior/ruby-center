@@ -5,6 +5,7 @@ require 'sketchup.rb'
 require 'digest'
 require 'base64'
 require 'openssl'
+require 'fileutils'
 
 module DabinCenter
   module Lic
@@ -64,12 +65,42 @@ z4yx8ziMGi++7lmVD2WpP/b/6SX04eSmCenGC4vAXTmWm5D2T0sjH2i0gQ==
       false
     end
 
+    # 키는 스케치업 설정에 넣어 두고, 같은 것을 파일로도 한 벌 더 둔다.
+    # (스케치업이 비정상 종료되거나 창을 여러 개 띄웠다 닫으면 설정이 저장되지 않아 키가 사라질 수 있다 → 파일에서 되살린다)
+    def self.keyfile
+      File.join((ENV['APPDATA'] || Dir.home).to_s.tr('\\', '/'), 'SketchUp', 'ruby_center_key.txt')
+    end
+
+    def self.file_key
+      f = keyfile
+      File.exist?(f) ? clean(File.read(f, encoding: 'UTF-8')) : ''
+    rescue StandardError
+      ''
+    end
+
+    def self.write_file(key)
+      f = keyfile
+      FileUtils.mkdir_p(File.dirname(f))
+      File.write(f, clean(key))
+    rescue StandardError
+      nil
+    end
+
     def self.stored
-      Sketchup.read_default(DICT, 'key', '').to_s
+      k = Sketchup.read_default(DICT, 'key', '').to_s
+      return k if !k.empty? && (@ok == true || valid?(k))
+      fk = file_key
+      return k if fk.empty? || !valid?(fk)
+      Sketchup.write_default(DICT, 'key', fk)          # 설정에서 사라졌으면 파일의 키로 되살린다
+      fk
     end
 
     def self.ok?
-      @ok = valid?(stored) if @ok.nil? || @ok == false
+      if @ok.nil? || @ok == false
+        k = stored
+        @ok = valid?(k)
+        write_file(k) if @ok && file_key != clean(k)     # 이미 등록해 둔 컴퓨터도 파일 한 벌을 만들어 둔다
+      end
       @ok
     end
 
@@ -94,12 +125,14 @@ z4yx8ziMGi++7lmVD2WpP/b/6SX04eSmCenGC4vAXTmWm5D2T0sjH2i0gQ==
 
     def self.save(key)
       Sketchup.write_default(DICT, 'key', clean(key))
+      write_file(key) if valid?(key)
       @ok = nil
       @prod_for = nil
     end
 
     # 등록 창. 등록되면 blk 를 부른다
-    def self.show_dialog(&blk)
+    # change = true: 이미 등록된 컴퓨터에서 새 키로 바꿔 넣을 때 (루비를 더 샀을 때)
+    def self.show_dialog(change = false, &blk)
       mc = machine_code
       dlg = UI::HtmlDialog.new(dialog_title: '설치센터 사용 등록', preferences_key: 'DabinCenterLic', width: 460, height: 380, resizable: false, style: UI::HtmlDialog::STYLE_DIALOG)
       html = <<-HTML
@@ -111,8 +144,8 @@ button{font-size:12px;padding:4px 10px;border:1px solid #1a73e8;background:#1a73
 textarea{width:100%;box-sizing:border-box;font-family:Consolas,monospace;font-size:13px;padding:8px;border:1px solid #bbb;border-radius:6px;height:70px;resize:none}
 .act{width:100%;margin-top:10px;padding:10px;font-size:14px;font-weight:bold}.msg{margin-top:8px;font-size:12px;min-height:16px}
 </style></head><body>
-<h3>설치센터 사용 등록</h3>
-<div class="lbl">아래 기기 코드를 복사해서 판매자에게 보내세요.</div>
+<h3>#{change ? '키 바꾸기' : '설치센터 사용 등록'}</h3>
+<div class="lbl">#{change ? '루비를 더 사서 새 키를 받았으면 아래에 붙여 넣으세요. 새 키를 받을 때는 이 기기 코드를 판매자에게 보내세요.' : '아래 기기 코드를 복사해서 판매자에게 보내세요.'}</div>
 <div class="step"><div class="code"><span id="mc">#{mc}</span><button class="ghost" onclick="copyMc()">복사</button></div></div>
 <div class="step"><div class="lbl">판매자에게 받은 키를 붙여 넣으세요.</div><textarea id="key" autocomplete="off" spellcheck="false"></textarea></div>
 <button class="act" onclick="go()">등록하기</button>
