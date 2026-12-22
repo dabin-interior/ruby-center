@@ -119,9 +119,15 @@ module DabinCenter
     pl = (@manifest ? @manifest['plugins'] : []).find { |q| q['id'] == id }
     return unless pl
     return UI.messagebox('이 컴퓨터는 루비를 만드는 컴퓨터라서 설치·업데이트를 하지 않습니다 (작업 중인 파일이 덮어써지지 않게).') if dev?
-    return unless Lic.allowed?(id)
+    unless Lic.allowed?(id)
+      done.call(false) if done
+      return
+    end
     @busy ||= {}
-    return if @busy[id]
+    if @busy[id]
+      done.call(false) if done
+      return
+    end
     st, need = state_of(pl)
     fresh = st == :none
     @busy[id] = true
@@ -168,9 +174,86 @@ module DabinCenter
   end
 
   def self.install_all
-    list = rows.select { |r| r[:state] != 'ok' }.map { |r| r[:id] }
-    nxt = lambda { id = list.shift; install(id) { nxt.call } if id }
+    run_list(rows.select { |r| r[:state] != 'ok' }.map { |r| r[:id] })
+  end
+
+  def self.shown(pl)
+    pl['id'] == 'dabin_center' ? '설치센터' : pl['name'].to_s
+  end
+
+  # 여러 루비를 차례로 설치·업데이트하고, 끝나면 무엇이 바뀌었는지 창으로 알려 준다
+  def self.run_list(ids)
+    return if dev? && UI.messagebox('이 컴퓨터는 루비를 만드는 컴퓨터라서 설치·업데이트를 하지 않습니다 (작업 중인 파일이 덮어써지지 않게).')
+    pls = ids.map { |id| (@manifest ? @manifest['plugins'] : []).find { |q| q['id'] == id } }.compact
+    pls = pls.select { |pl| Lic.allowed?(pl['id']) && state_of(pl)[0] != :ok }
+    return if pls.empty? || @running
+    @running = true
+    total = pls.size
+    ok = []; bad = []
+    nxt = lambda do
+      pl = pls.shift
+      if pl.nil?
+        @running = false
+        items = ok.map { |q, fresh| [shown(q), fresh ? '새로 설치했습니다' : (news_of(q).empty? ? '새 버전으로 바꿨습니다' : news_of(q))] }
+        items += bad.map { |q| [shown(q), '받지 못했습니다. 설치센터에서 다시 눌러 주세요'] }
+        fresh_only = bad.empty? && ok.all? { |_q, fresh| fresh }
+        pop(bad.empty? ? (fresh_only ? '설치했습니다' : '업데이트했습니다') : '일부를 받지 못했습니다', items,
+            ok.any? { |_q, fresh| !fresh } ? '스케치업을 다시 켜면 새 버전이 적용됩니다.' : '', :done)
+        next
+      end
+      fresh = state_of(pl)[0] == :none
+      pop_status("#{shown(pl)} 받는 중… (#{total - pls.size}/#{total})")
+      install(pl['id']) do |good|
+        good ? (ok << [pl, fresh]) : (bad << pl)
+        nxt.call
+      end
+    end
     nxt.call
+  end
+
+  # 알림 창. mode = :ask (업데이트할지 묻기: 업데이트 / 나중에) · :done (결과: 확인)
+  def self.pop(title, items, foot, mode, ids = [])
+    @pop.close if @pop && @pop.visible?
+    e = lambda { |t| ERB::Util.html_escape(t.to_s) }
+    list = items.map { |n, t| %(<div class="it"><b>#{e.call(n)}</b>#{t.to_s.empty? ? '' : %(<div class="t">#{e.call(t)}</div>)}</div>) }.join
+    btn = if mode == :ask
+            '<button onclick="sketchup.later()">나중에</button><button class="pri" id="go" onclick="this.disabled=true;sketchup.go()">업데이트</button>'
+          else
+            '<button class="pri" onclick="sketchup.later()">확인</button>'
+          end
+    html = <<-HTML
+<!DOCTYPE html><html><head><meta charset="UTF-8"><style>
+*{box-sizing:border-box}body{margin:0;font-family:'Malgun Gothic','Segoe UI',sans-serif;font-size:13px;color:#1f2733;background:#eef1f5;user-select:none}
+.head{padding:12px 14px;background:#fff;border-bottom:1px solid #dde2ea;font-size:15px;font-weight:bold}
+.list{position:absolute;top:46px;bottom:56px;left:0;right:0;overflow-y:auto;padding:10px 12px}
+.it{background:#fff;border:1px solid #dde2ea;border-radius:8px;padding:8px 10px;margin-bottom:6px}.it .t{color:#5b6676;font-size:12px;margin-top:3px;line-height:1.45}
+.foot{position:absolute;bottom:0;left:0;right:0;height:56px;padding:10px 12px;background:#fff;border-top:1px solid #dde2ea;display:flex;align-items:center;gap:8px}
+.note{flex:1;font-size:12px;color:#5b6676}
+button{font:inherit;padding:7px 16px;border:1px solid #c8cfda;background:#fff;border-radius:6px;cursor:pointer}
+button.pri{background:#1f64d6;border-color:#1f64d6;color:#fff;font-weight:bold}button:disabled{opacity:.45;cursor:default}
+</style></head><body>
+<div class="head">#{e.call(title)}</div><div class="list">#{list}</div>
+<div class="foot"><div class="note" id="note">#{e.call(foot)}</div>#{btn}</div>
+<script>function setNote(t){document.getElementById('note').textContent=t;}</script></body></html>
+    HTML
+    h = [[170 + items.size * 58, 230].max, 560].min
+    @pop = UI::HtmlDialog.new(dialog_title: '설치센터', preferences_key: 'DabinCenterPop', width: 440, height: h, resizable: true, style: UI::HtmlDialog::STYLE_DIALOG)
+    @pop.add_action_callback('later') { |_c| @pop.close }
+    @pop.add_action_callback('go') { |_c| DabinCenter.run_list(ids) }
+    @pop.set_size(440, h)
+    @pop.set_html(html)
+    @pop.center
+    @pop.show
+  rescue StandardError => err
+    log("알림 창 오류: #{err.class}: #{err.message}")
+  end
+
+  def self.pop_status(text)
+    @pop.execute_script("setNote(#{text.to_json})") if @pop && @pop.visible?
+    @note = text
+    push
+  rescue StandardError
+    nil
   end
 
   # 스케치업을 켤 때 조용히 새 버전이 있는지 보고, 있으면 화면 구석에 알림을 띄운다 (설치해 둔 루비만 센다)
@@ -189,15 +272,8 @@ module DabinCenter
         next if Sketchup.read_default(DICT, 'told', '').to_s == sig && @told       # 같은 배포에 대해 한 번 켤 때 한 번만
         @told = true
         Sketchup.write_default(DICT, 'told', sig)
-        if defined?(UI::Notification)
-          @ext ||= SketchupExtension.new('설치센터', 'dabin_center/main')
-          @noti = UI::Notification.new(@ext, "루비 새 버전이 있습니다: #{ups.first(4).join(', ')}#{ups.size > 4 ? " 외 #{ups.size - 4}개" : ''}#{what.empty? ? '' : "\n" + what.join("\n")}")
-          @noti.on_accept('설치센터 열기') { |_n, _t| DabinCenter.show }
-          @noti.on_dismiss('나중에') { |_n, _t| nil }
-          @noti.show
-        else
-          Sketchup.status_text = "설치센터: 루비 새 버전 #{ups.size}개가 있습니다."
-        end
+        # 새 버전이 있으면 무엇이 바뀌었는지 보여 주고, 업데이트할지 묻는다
+        pop('루비 새 버전이 있습니다', upl.map { |pl| [shown(pl), news_of(pl)] }, '지금 업데이트할까요?', :ask, upl.map { |pl| pl['id'] })
       rescue StandardError => e
         log("업데이트 확인 오류: #{e.class}: #{e.message}")
       end
@@ -223,7 +299,7 @@ button.pri{background:#1f64d6;border-color:#1f64d6;color:#fff;font-weight:bold}b
 .foot{position:absolute;bottom:0;left:0;right:0;height:52px;background:#fff;border-top:1px solid #dde2ea;display:flex;align-items:center;gap:8px;padding:0 12px}
 .note{flex:1;color:#4a5564;font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 </style></head><body>
-<div class="head">설치센터<span id="sub"></span></div>
+<div class="head">설치센터<span id="sub"></span><button onclick="sketchup.rekey()" title="루비를 더 사서 새 키를 받았을 때 여기서 바꿔 넣습니다">키 바꾸기</button></div>
 <div class="list" id="list"></div>
 <div class="foot"><div class="note" id="note"></div><button onclick="sketchup.refresh()">새로고침</button><button class="pri" id="all" onclick="sketchup.all()">모두 설치·업데이트</button></div>
 <script>
@@ -252,8 +328,9 @@ function setRows(rows,note,dev){var h='',todo=0,nw='';
     else
       @dlg = UI::HtmlDialog.new(dialog_title: '설치센터', preferences_key: 'DabinCenterMain', width: 520, height: 640, resizable: true, style: UI::HtmlDialog::STYLE_DIALOG)
       @dlg.add_action_callback('refresh') { |_c| DabinCenter.refresh }
-      @dlg.add_action_callback('install') { |_c, id| DabinCenter.install(id.to_s) }
+      @dlg.add_action_callback('install') { |_c, id| DabinCenter.run_list([id.to_s]) }
       @dlg.add_action_callback('all') { |_c| DabinCenter.install_all }
+      @dlg.add_action_callback('rekey') { |_c| Lic.show_dialog(true) { DabinCenter.refresh } }
       @dlg.set_html(html)
       @dlg.show
     end
