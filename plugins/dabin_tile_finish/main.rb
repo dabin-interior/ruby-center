@@ -31,18 +31,45 @@ module Dabin
         (g.get_attribute(PREF,'assembly',false) || g.name=='DABIN 타일 마감')
     end
     def mark_master(g)
-      g.name='DABIN 타일·젠다이 마감'
+      g.name='타일·젠다이 마감'
       g.set_attribute(PREF,'generated',true)
       g.set_attribute(PREF,'assembly',true)
+      # 타일을 만들면 바로 '타일' 태그가 붙는다 (꺼 둔 상태였으면 새로 만든 것이 보이게 다시 켠다)
+      begin
+        tag=tile_tag(g.model)
+        g.layer=tag unless g.layer==tag
+        tag.visible=true unless tag.visible?
+        # 예전에 만들어 둔 타일 묶음도 같은 태그로 모으고, 이름 앞의 옛 표시를 뗀다
+        finish_groups(g.model).each do |q|
+          q.layer=tag unless q.layer==tag
+          q.set_attribute(PREF,'assembly',true) if q.name=='DABIN 타일 마감'
+          q.name=q.name.sub(/\ADABIN\s+/,'') if q.name=~/\ADABIN\s+/
+        end
+      rescue StandardError
+        nil
+      end
       g
     end
+    # '타일' 태그. 없으면 만든다 (예전 이름 '타일 마감' 태그가 있으면 그 이름을 '타일'로 바꿔 쓴다)
+    def tile_tag(m)
+      l=m.layers[TAG]
+      return l if l
+      old=m.layers[OLD_TAG]
+      if old
+        old.name=TAG
+        return old
+      end
+      m.layers.add(TAG)
+    end
     # 타일·젠다이 마감 켜기/끄기: 만든 마감 그룹들에 '타일 마감' 태그를 붙이고 그 태그를 켜고 끈다
-    TAG='타일 마감' unless defined?(TAG)
+    remove_const(:TAG) if defined?(TAG) && TAG!='타일'
+    TAG='타일' unless defined?(TAG)
+    OLD_TAG='타일 마감' unless defined?(OLD_TAG)
     def finish_groups(m)
       m.entities.grep(Sketchup::Group).select { |g| g.valid? && g.get_attribute(PREF,'generated',false) }
     end
     def finish_visible?
-      l=Sketchup.active_model.layers[TAG]
+      l=Sketchup.active_model.layers[TAG] || Sketchup.active_model.layers[OLD_TAG]
       l.nil? || l.visible?
     end
     def toggle_visible
@@ -55,7 +82,7 @@ module Dabin
       started=false
       begin
         m.start_operation('타일 마감 켜기/끄기',true); started=true
-        tag=m.layers[TAG] || m.layers.add(TAG)
+        tag=tile_tag(m)
         # 하나라도 보이는 상태면 이번에는 끈다 (새로 만든 마감은 아직 태그가 없어 보이는 상태다)
         on=groups.any? { |g| g.layer!=tag || tag.visible? }
         groups.each { |g| g.layer=tag unless g.layer==tag }
@@ -158,7 +185,7 @@ module Dabin
         p[:auto_base]=detect_floor(p) if kind==:wall && @s[:base_mode]=='자동 감지' && !@datum_pick
         p
       rescue StandardError => e
-        puts "DABIN pick: #{e.message}"; nil
+        puts "타일 pick: #{e.message}"; nil
       end
       def onLButtonDown(flags,x,y,view)
         return if @busy
@@ -244,7 +271,7 @@ module Dabin
         end
         nil
       rescue StandardError => e
-        puts "DABIN floor detect: #{e.message}"; nil
+        puts "타일 floor detect: #{e.message}"; nil
       end
       def wall_datum(p,floors)
         selected=floor_base(p,floors)
@@ -291,7 +318,7 @@ module Dabin
           draw_face(view,p,neigh,color,line)
         end
       rescue StandardError => e
-        puts "DABIN preview: #{e.message}"
+        puts "타일 preview: #{e.message}"
       end
       def neighbors(p,list)
         return [] unless p[:kind]==:wall && @s[:miter]=='사용'
@@ -363,7 +390,7 @@ module Dabin
           UI.messagebox("높이 범위 밖의 #{skipped}개 면은 제외했습니다.") if skipped>0
         rescue StandardError => e
           @model.abort_operation if started
-          puts "DABIN Tile Finish: #{e.message}\n#{e.backtrace.join("\n") }"
+          puts "타일 마감: #{e.message}\n#{e.backtrace.join("\n") }"
           UI.messagebox("타일 생성 실패: #{e.message}")
         ensure
           @busy=false; status; view.invalidate
@@ -374,6 +401,7 @@ module Dabin
     require File.join(__dir__, 'partition')
     require File.join(__dir__, 'join')
     require File.join(__dir__, 'bath')
+    load File.join(__dir__, 'entry.rb')
     unless file_loaded?(__FILE__)
       cmd=UI::Command.new('타일 마감 생성') { TileFinish.start }
       cmd.tooltip='타일 마감 생성'; cmd.status_bar_text='면 클릭 / Shift 다중 선택 / Enter 생성'
@@ -407,10 +435,16 @@ module Dabin
         end
         on ? MF_CHECKED : MF_UNCHECKED
       end
-      @toolbar=UI::Toolbar.new('타일 마감'); @toolbar.add_item(cmd); @toolbar.add_item(opt); @toolbar.add_separator; [jen,jo,pt,js].each { |c| @toolbar.add_item(c) }; @toolbar.add_item(ba); @toolbar.add_item(bt); @toolbar.add_separator; @toolbar.add_item(vis); @toolbar.restore
+      @toolbar=UI::Toolbar.new('타일 마감'); @toolbar.add_item(cmd); @toolbar.add_item(opt); @toolbar.add_separator; [jen,jo,pt,js].each { |c| @toolbar.add_item(c) }; @toolbar.add_item(ba); @toolbar.add_item(bt); en=Entry.commands; en.each { |c| @toolbar.add_item(c) }; @toolbar.add_separator; @toolbar.add_item(vis); @toolbar.restore
       @toolbar.show if @toolbar.get_last_state==TB_NEVER_SHOWN
-      menu=UI.menu('Extensions').add_submenu('타일 마감'); menu.add_item(cmd); menu.add_item(opt); menu.add_item(vis); menu.add_separator; [jen,jo,pt,js].each { |c| menu.add_item(c) }; menu.add_item(ba); menu.add_item(bt); menu.add_item('기존 젠다이·파티션 접합부 통합') { Join.repair }; menu.add_item('기존 젠다이 마감 전환') { Jendai.start(:convert) }; menu.add_separator; menu.add_item('선택한 타일·젠다이 그룹 통합') { TileFinish.merge_finish_groups }
+      menu=UI.menu('Extensions').add_submenu('타일 마감'); menu.add_item(cmd); menu.add_item(opt); menu.add_item(vis); menu.add_separator; [jen,jo,pt,js].each { |c| menu.add_item(c) }; menu.add_item(ba); menu.add_item(bt); en.each { |x| menu.add_item(x) }; menu.add_item('기존 젠다이·파티션 접합부 통합') { Join.repair }; menu.add_item('기존 젠다이 마감 전환') { Jendai.start(:convert) }; menu.add_separator; menu.add_item('선택한 타일·젠다이 그룹 통합') { TileFinish.merge_finish_groups }
+      @entry_ui=true
       file_loaded(__FILE__)
+    end
+    # 스케치업을 다시 켜기 전까지 쓰는 임시 메뉴 (도구모음 버튼은 다시 켜면 생긴다)
+    unless @entry_ui
+      @entry_ui=true
+      Entry.commands.each { |c| UI.menu('Extensions').add_item(c) }
     end
   end
 end
