@@ -209,6 +209,9 @@ module DabinSlab
       return note(ax, ay, '날개벽: 끝면이 길게 이어짐 (꺾인 모서리)') unless d
       thick = d + 2.0
       return note(ax, ay, "날개벽: 두께 #{thick.round}") if thick < 45.0
+      # 벽면이 조금 들어갔다가 그대로 이어지는 턱(뒤가 벽으로 차 있다)은 날개벽이 아니다 → 막지 않고 턱을 따라간다
+      hb = cast.call(ax + tx * 10.0 - nx * (thick + 10.0), ay + ty * 10.0 - ny * (thick + 10.0), nx, ny)
+      return note(ax, ay, "날개벽 아님: #{thick.round} 들어간 턱") if hb && hb[0] < 15.0
       # 벽 끝에서 앞으로, 옆으로 조금씩 옮겨 가며 쏘아 본다 (벽 두께 안쪽 ~ 방 쪽 400)
       look = lambda do |off|
         h = cast.call(ax + tx * EPS + nx * off, ay + ty * EPS + ny * off, tx, ty)
