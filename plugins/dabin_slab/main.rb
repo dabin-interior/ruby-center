@@ -193,7 +193,7 @@ module DabinSlab
         zp = zbot + 20.0 * MM
       end
       rays = 0
-      limit = mode == :sink ? 4_500 : 15_000
+      limit = mode == :sink ? 5_000 : 15_000
       cast = lambda do |ox, oy, dx, dy|
         org = Geom::Point3d.new(ox * MM, oy * MM, zp)
         d = Geom::Vector3d.new(dx, dy, 0)
@@ -225,20 +225,20 @@ module DabinSlab
         why = nil
         cands = {}
         total = 0
+        lost = {}
         run = lambda do |pk|
           found = []
           opened = false
           [false, true].each do |mir|
             rays = 0
+            limit = lost[mir] ? 2_000 : 5_000      # 앞에서 끝까지 못 돈 방향은 다시 돌 때 일찍 그만둔다 (가볍게)
             c2 = mir ? lambda { |ox, oy, dx, dy| h = cast.call(-ox, oy, -dx, dy); h && [h[0], -h[1], h[2]] } : cast
             begin
-              # 밖으로 뚫린 곳(현관문·샤시 자리)은 방 안쪽 면 선에서 막는다 → 문틀·샤시 턱 자리는 내려가지 않는다
-              p2, w2 = Tracer.trace(c2, mir ? -bx : bx, by, true, pk, true)
+              p2, w2 = Tracer.trace(c2, mir ? -bx : bx, by, true, pk)
               opened = true if p2 && Tracer.last && Tracer.last[:opened]
-              # 한쪽으로 돌아서 잡혔으면, 다른 쪽도 비슷한 횟수 안에 잡혀야 한다 → 못 잡는 쪽에서 오래 헤매지 않는다 (가볍게)
-              limit = [limit, [rays * 3, 1_500].max].min if p2
             rescue TooBig
               p2 = nil; w2 = '방이 너무 넓거나 트여 있어 테두리를 잡지 못했습니다.'
+              lost[mir] = true
             end
             total += rays
             p2 = p2.map { |q| [-q[0], q[1]] }.reverse if p2 && mir
@@ -769,7 +769,7 @@ module DabinSlab
 
     def onSetCursor
       @@cursor ||= begin
-        ic = File.join(File.dirname(__FILE__), 'cursor_sink.png')
+        ic = File.join(File.dirname(__FILE__), 'cursor_sink2.png')
         File.exist?(ic) ? UI.create_cursor(ic, 2, 2) : nil
       end
       UI.set_cursor(@@cursor) if @@cursor
