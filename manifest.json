@@ -1,5 +1,5 @@
 {
-  "published": "2026-12-22 02:23",
+  "published": "2026-12-22 12:26",
   "plugins": [
     {
       "id": "dabin_appliance",
@@ -8,8 +8,8 @@
       "files": [
         [
           "dabin_appliance.rb",
-          "c39f1091984bf52a7829ce191b09da81a2c87470",
-          916
+          "1f92ff8f8590b36a53cb59743a601ce5ce02f090",
+          1007
         ],
         [
           "dabin_appliance/aircon.rb",
@@ -70,8 +70,8 @@
       "files": [
         [
           "dabin_arch.rb",
-          "2837403dfd31046e424c771dd3bdcbec17d8def9",
-          910
+          "39361ac04014f6cc0ae458e7a45d6f0e26485e15",
+          996
         ],
         [
           "dabin_arch/cursor.png",
@@ -102,8 +102,8 @@
       "files": [
         [
           "dabin_baseboard.rb",
-          "db3a1bf37788c9c7c0fe69f79222a8375e56b767",
-          923
+          "e63c858c904444f1a448d20f702088585060d7fe",
+          1014
         ],
         [
           "dabin_baseboard/icon.png",
@@ -229,16 +229,20 @@
         ],
         [
           "dabin_center/lic.rb",
-          "d998ab7d8470410f4c07387066d51e4aa5109cf2",
-          5496
+          "0aa075ccf724b3d07fe7e094a7b28e9fde204b1a",
+          6847
         ],
         [
           "dabin_center/main.rb",
-          "d31d2765d8bf89b8dfcd80bb7126d4aaa52b4b50",
-          13566
+          "c5a9492b22520953f1f0293ed1fe32d48a6c2001",
+          13729
         ]
       ],
       "log": [
+        [
+          "2026-12-22 12:26",
+          "낱개로 산 루비만 열리는 키를 쓸 수 있습니다"
+        ],
         [
           "2026-12-22 02:23",
           "업데이트할 때 무엇이 바뀌었는지 알림과 설치센터 화면에 보여 줍니다"
@@ -252,8 +256,8 @@
       "files": [
         [
           "dabin_cove.rb",
-          "a1d9591b53ac7735fbb58a299f6385eb2d6f8d88",
-          915
+          "f04717f544f7124ac7a31a17d49c4f5bc3afd3f8",
+          1001
         ],
         [
           "dabin_cove/cursor.png",
@@ -334,8 +338,8 @@
       "files": [
         [
           "dabin_curtain.rb",
-          "d7f4f1e9eb2ae5f1298dbca045e11717281dfa25",
-          937
+          "2d1e024f11652d456b7bba63417c2be632244f33",
+          1026
         ],
         [
           "dabin_curtain/icon_blind.png",
@@ -377,8 +381,8 @@
       "files": [
         [
           "dabin_doorfit.rb",
-          "73d56c1d340ff121ed7dbffd108f2ab474d07931",
-          908
+          "4d3ffb9b3865d4d59966593563287632e54451a2",
+          997
         ],
         [
           "dabin_doorfit/cursor_fit.png",
@@ -524,8 +528,8 @@
       "files": [
         [
           "dabin_furniture.rb",
-          "ee47d698b50d945d0b797994734e94f1d88a58fa",
-          903
+          "1dc543ee9e0022993c50ce0cb9fd33b94794280e",
+          994
         ],
         [
           "dabin_furniture/closet.rb",
@@ -536,6 +540,11 @@
           "dabin_furniture/cursor.png",
           "d9764d477b76755ba90d9a2ec1f14c253cb35877",
           6489
+        ],
+        [
+          "dabin_furniture/door.rb",
+          "a32548e0b5da91a7a38dd54bf90f0215eb85ed46",
+          31068
         ],
         [
           "dabin_furniture/icon.png",
@@ -554,8 +563,8 @@
         ],
         [
           "dabin_furniture/main.rb",
-          "25eee0076efc902b878f2f245cf33ea232e20d89",
-          55833
+          "85a5c417780bbfc88b3348d13a0ef4a71270ea3b",
+          56689
         ],
         [
           "dabin_furniture/parts.rb",
@@ -609,8 +618,8 @@
         ],
         [
           "dabin_furniture/tall.rb",
-          "2e233e60c890310c3660104f83addb44b82da1e6",
-          66897
+          "30085345340882149dad6154a8b7eac811a16c7b",
+          67216
         ],
         [
           "dabin_furniture/tex/alu_hairline.png",
@@ -627,6 +636,12 @@
           "4d51866da1ff9aa1b7d4b7fc241b7693c0fd9430",
           41131
         ]
+      ],
+      "log": [
+        [
+          "2026-12-22 12:26",
+          "창고장 도어(드레스룸 도어)와 페이크 도어 탭이 생겼습니다"
+        ]
       ]
     },
     {
@@ -636,13 +651,13 @@
       "files": [
         [
           "dabin_jungmun.rb",
-          "9c28b0899e3b8a8049802dd84a393badb7e2ad05",
-          881
+          "16075b5225b9f1e690026873a64b1ead5cdbf83d",
+          970
         ],
         [
           "dabin_jungmun/core.rb",
-          "d43c1337b6a136bc9314829d231ec8c0131aa09f",
-          7099
+          "f5e5ac0755174528c5abd20b67862f448c319219",
+          18265
         ],
         [
           "dabin_jungmun/cursor_insert.png",
@@ -656,8 +671,8 @@
         ],
         [
           "dabin_jungmun/gen.rb",
-          "e8ed5f92ba8e9ab464b432e7864bed9e81a80bf9",
-          32013
+          "254c432b061d9e6d810615b87de1aba76adce3c5",
+          40333
         ],
         [
           "dabin_jungmun/icon_insert.png",
@@ -686,8 +701,14 @@
         ],
         [
           "dabin_jungmun/ui.rb",
-          "fd0c83cc272105e3ab6cad6aedcae86c849562fa",
-          27438
+          "da153cc742c64c394bb7c1fe023c69e7ccf86375",
+          30791
+        ]
+      ],
+      "log": [
+        [
+          "2026-12-22 12:26",
+          "넣는 방법이 바뀌었습니다 - 샤시처럼 꼭지점과 맞은편 대각선 꼭지점을 찍으면 그 크기대로 들어갑니다 (탭: 좌우 바꾸기) · 슬라이딩 레일을 '천장 매립'으로 고를 수 있습니다"
         ]
       ]
     },
@@ -698,8 +719,8 @@
       "files": [
         [
           "dabin_library.rb",
-          "1a135a1cdb94e0ec23f0e4cbbdb492ca57b9f82c",
-          898
+          "7ef0b633f79f80cdba1e66c7081e69331d8ba7d5",
+          987
         ],
         [
           "dabin_library/cursor.png",
@@ -940,8 +961,8 @@
       "files": [
         [
           "dabin_light.rb",
-          "9850638e2eb25983da162710ce7f9e5abef7c909",
-          884
+          "07c6ee30b1ec6d3fd5171559524d200c935d0434",
+          971
         ],
         [
           "dabin_light/ac_filter.jpg",
@@ -1092,8 +1113,8 @@
       "files": [
         [
           "dabin_lintel.rb",
-          "9e5d881ad92b120389fccc222f0278cb724371f9",
-          955
+          "bacab4c396ecb1638ee06488c136c7941f8012c6",
+          1043
         ],
         [
           "dabin_lintel/cursor.png",
@@ -1124,8 +1145,8 @@
       "files": [
         [
           "dabin_partition.rb",
-          "f9cc87c195be9d1865e98ad4c52ce79e0ff20d8e",
-          946
+          "58640a88979de74beb99d3c11cd373f919173442",
+          1037
         ],
         [
           "dabin_partition/cursor.png",
@@ -1156,8 +1177,8 @@
       "files": [
         [
           "dabin_people.rb",
-          "550507a6c31c64c79bfa9f969866d11d19d14ea4",
-          910
+          "e5666ec665ea51cba1873beffd8ddc5746ae9a0d",
+          998
         ],
         [
           "dabin_people/body.rb",
@@ -1203,8 +1224,8 @@
       "files": [
         [
           "dabin_proposal.rb",
-          "ce993c0f55ca16f82b0e3c68def85989686a7c37",
-          974
+          "e7e2ac63dc9a56e29b91eade21bef13be009f07e",
+          1064
         ],
         [
           "dabin_proposal/icon.png",
@@ -1225,8 +1246,8 @@
       "files": [
         [
           "dabin_purge.rb",
-          "a66b4660a93170c25f50b1a125105df17d2363da",
-          516
+          "82fd33b333bbe98a0ed8814d55915d957461e499",
+          603
         ],
         [
           "dabin_purge/icon.png",
@@ -1247,8 +1268,8 @@
       "files": [
         [
           "dabin_sash.rb",
-          "111f0af2e2305e0749147fcd296e2f48f31bbd0a",
-          936
+          "18087c868a33e7aecc1e00cfd3898df1119e2d58",
+          1022
         ],
         [
           "dabin_sash/cursor.png",
@@ -1262,8 +1283,8 @@
         ],
         [
           "dabin_sash/main.rb",
-          "77f29a9840538ab8bb49e16c441914f67b7fc8ab",
-          31974
+          "204feecac6f716fd16a422e6a9138d3609f00e64",
+          32174
         ],
         [
           "dabin_sash/src/sash_all.skp",
@@ -1284,8 +1305,13 @@
       "files": [
         [
           "dabin_slab.rb",
-          "31a99f63dd87ad88e66eeec7747694228223b7af",
-          914
+          "c93d0ff35f29befb68c8a1e982e466be651aa143",
+          1000
+        ],
+        [
+          "dabin_slab/cursor_sink.png",
+          "36bfef8960716a9b51087d4ac444fbe90fcac885",
+          7199
         ],
         [
           "dabin_slab/icon_ceil.png",
@@ -1318,14 +1344,19 @@
           9632
         ],
         [
+          "dabin_slab/icon_sink.png",
+          "635e3cf68e833b5e11f1637f37146f4e7f535945",
+          10240
+        ],
+        [
           "dabin_slab/main.rb",
-          "a8ea19db8194c38b7105048225626bff6a756db1",
-          22287
+          "bc932e050dec463fa1bc6706c08b75664719f291",
+          36917
         ],
         [
           "dabin_slab/tracer.rb",
-          "842184ce9d973d945393e6b6860ca03efddb7cbd",
-          11968
+          "ffcb2bf4f6e46e71e9b9c9af07bddb57eaf7db8e",
+          13881
         ]
       ]
     },
@@ -1336,8 +1367,8 @@
       "files": [
         [
           "dabin_tile_finish.rb",
-          "8fbc3ab72a48ecf9ee6ea179739a8c0118153cae",
-          935
+          "48ce495c4b16b88973fcee07dcf30bb8b3adbec4",
+          1028
         ],
         [
           "dabin_tile_finish/bath.rb",
@@ -1385,6 +1416,11 @@
           7569
         ],
         [
+          "dabin_tile_finish/entry.rb",
+          "c5980882ffbfb459c3b2b39715fc05aeaa772a00",
+          26279
+        ],
+        [
           "dabin_tile_finish/eye24.png",
           "3b2bd02bf110a5cc4fe8b0e02b0d6548d60ab8fe",
           6539
@@ -1411,8 +1447,8 @@
         ],
         [
           "dabin_tile_finish/jendai.rb",
-          "e1acf02bdd09dfa091559dfbfbc126b854ee3752",
-          16305
+          "50ba06c21031fde109bcf93881e0f28243a223a8",
+          16314
         ],
         [
           "dabin_tile_finish/jendai24.png",
@@ -1431,8 +1467,8 @@
         ],
         [
           "dabin_tile_finish/join.rb",
-          "3dced11abbdfbf02d7fc28b31dfc04f14158d01d",
-          6517
+          "4598560bd76d4f25b2737e0c501960ad0df5a0d6",
+          6511
         ],
         [
           "dabin_tile_finish/join_geometry.rb",
@@ -1461,13 +1497,13 @@
         ],
         [
           "dabin_tile_finish/main.rb",
-          "32bc9ee88d7fc531152139366bd7b4272aa24940",
-          22003
+          "34490d37f759f3962728f15173a620ca37f83726",
+          23495
         ],
         [
           "dabin_tile_finish/partition.rb",
-          "2ddd605aef959470e2ab2dab798cb73ae450120b",
-          6282
+          "638b672f0590522df1114eb57f5ebcf47c656b17",
+          6276
         ],
         [
           "dabin_tile_finish/partition24.png",
@@ -1495,6 +1531,36 @@
           1765
         ],
         [
+          "dabin_tile_finish/skirt24.png",
+          "a7ed2a5c64ce153e4246b00f348efab43d2bd355",
+          6578
+        ],
+        [
+          "dabin_tile_finish/skirt48.png",
+          "987f7a6078c73ad0e44a927fd29ce7e1d2d2ed07",
+          7034
+        ],
+        [
+          "dabin_tile_finish/skirt_cursor.png",
+          "bc434f737a92aec8041c4bd7043b2e90cce70024",
+          6802
+        ],
+        [
+          "dabin_tile_finish/step24.png",
+          "b60fd963adbb3fbaf3669a74bdf8829e61f3c2e3",
+          6601
+        ],
+        [
+          "dabin_tile_finish/step48.png",
+          "d0f2c3ba2ddfa4e7b0c22c3115a948098892b79a",
+          7058
+        ],
+        [
+          "dabin_tile_finish/step_cursor.png",
+          "914ac49f1f93e2914eb31682dfa040da71d006d9",
+          6741
+        ],
+        [
           "dabin_tile_finish/tile24.png",
           "20490db5e48c0a21c2724759c652c0be252cf58c",
           1160
@@ -1513,8 +1579,8 @@
       "files": [
         [
           "dabin_well.rb",
-          "1cc794178070ee04e6f9e839c79df40b3566f601",
-          898
+          "e683c3e1c8f0d9851683d148bb84172c883b0928",
+          984
         ],
         [
           "dabin_well/icon.png",
