@@ -749,17 +749,6 @@ document.addEventListener('keydown',function(e){if(e.key=='Escape')sketchup.canc
     UI.messagebox("설정창을 열지 못했습니다.\n#{e.message}")
   end
 
-  # 작업이 적용됐을 때 컴퓨터가 한 번만 소리 내어 알려 준다 (윈도우에 들어 있는 음성). 같은 안내는 다시 말하지 않는다
-  def self.say_once(id, text)
-    return if Sketchup.read_default('DabinAppliance', 'said', '') == id
-    Sketchup.write_default('DabinAppliance', 'said', id)
-    require 'win32ole'
-    @voice = WIN32OLE.new('SAPI.SpVoice')
-    @voice.Speak(text, 1)          # 1 = 말하는 동안 스케치업이 멈추지 않게
-  rescue LoadError, StandardError => e
-    log("말로 알리기 오류: #{e.class}: #{e.message}")
-  end
-
   unless file_loaded?(__FILE__)
     file_loaded(__FILE__)
     menu = UI.menu('Extensions').add_submenu('가전')
@@ -778,4 +767,3 @@ document.addEventListener('keydown',function(e){if(e.key=='Escape')sketchup.canc
   end
 end
 
-DabinAppliance.say_once('upper-corner-1', '자비스님, 상부장을 기역자나 디귿자로 만들면 코너가 자동으로 맞춰지게 했습니다. 벽마다 박스를 하나씩 만들면 되고, 통 순서도 설정창에서 좌우로 바꿀 수 있습니다.')
