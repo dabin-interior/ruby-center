@@ -85,6 +85,70 @@ module DabinSlab
   # ---------------------------------------------------------------
   # 방 찾기
   # ---------------------------------------------------------------
+  # 바닥에 그어 둔 선들: [[ax, ay, bx, by] (mm)]. 맨 바깥에 따로 그은 선과, 바닥 객체 윗면에 그어 면을 나눈 선을 모은다
+  def self.guide_lines(model, base, zbot)
+    down = Geom::Vector3d.new(0, 0, -1)
+    zs = []
+    zs << zbot.to_f if zbot
+    under = model.raytest([Geom::Point3d.new(base.x, base.y, base.z + 10.0 * MM), down])      # 바닥 객체도 그대로 잡는다
+    zs << under[0].z.to_f if under
+    return [] if zs.empty?
+    segs = []
+    add = lambda do |e, tr|
+      a = e.start.position.transform(tr); b = e.end.position.transform(tr)
+      next if (a.z - b.z).abs > 1.0 * MM || a.distance(b) < 50.0 * MM
+      next unless zs.any? { |z| (a.z - z).abs < 30.0 * MM }
+      segs << [a.x.to_f / MM, a.y.to_f / MM, b.x.to_f / MM, b.y.to_f / MM]
+    end
+    ident = Geom::Transformation.new
+    model.entities.grep(Sketchup::Edge).each { |e| add.call(e, ident) if e.faces.empty? && e.visible? && e.layer.visible? }
+    # 바닥 객체 안: 윗면 위에 그은 선 (양옆이 모두 수평면이거나, 면이 없는 선)
+    if under && under[1].size > 1
+      path = under[1][0...-1]
+      tr = Geom::Transformation.new
+      path.each { |e| tr *= e.transformation if e.respond_to?(:transformation) }
+      cont = path.last
+      ents = cont.respond_to?(:definition) ? cont.definition.entities : cont.entities
+      up = Z_AXIS.transform(tr.inverse)
+      if ents.length < 20_000
+        ents.grep(Sketchup::Edge).each do |e|
+          fs = e.faces
+          add.call(e, tr) if fs.empty? || (fs.size == 2 && fs.all? { |f| f.normal.parallel?(up) })
+        end
+      end
+    end
+    segs.first(500)
+  rescue StandardError
+    []
+  end
+
+  # 쏜 선이 그어 둔 선에 먼저 맞으면 그 선을 벽으로 돌려준다 (h = 진짜 벽에 맞은 결과 또는 nil)
+  def self.line_hit(lines, h, ox, oy, dx, dy)
+    lines.each do |ax, ay, ex2, ey2|
+      ex = ex2 - ax; ey = ey2 - ay
+      len = Math.hypot(ex, ey)
+      next if len < 1.0e-6
+      vnx = -ey / len; vny = ex / len
+      den = dx * vnx + dy * vny
+      next if den.abs < 1.0e-6
+      dist = ((ax - ox) * vnx + (ay - oy) * vny) / den
+      next if dist <= 0.01 || (h && h[0] <= dist)
+      u = ((ox + dx * dist - ax) * ex + (oy + dy * dist - ay) * ey) / len
+      next if u < -2.0 || u > len + 2.0
+      h = den < 0 ? [dist, vnx, vny] : [dist, -vnx, -vny]
+    end
+    h
+  end
+
+  # 바닥 내리기: 옆에 붙은 막힌 작은 공간을 한 공간으로 볼지 (Tab 으로 바꾼다)
+  def self.sink_merge?
+    Sketchup.read_default(DICT, 'sink_merge', true) ? true : false
+  end
+
+  def self.sink_merge=(v)
+    Sketchup.write_default(DICT, 'sink_merge', v ? true : false)
+  end
+
   module Room
     class TooBig < StandardError; end
     # 마우스 아래의 방. { pts: [[x,y]..] (mm), ztop:, zbot:, at: [x,y] (mm) } 또는 { why: 이유 }
@@ -127,7 +191,7 @@ module DabinSlab
         org = Geom::Point3d.new(ox * MM, oy * MM, zp)
         d = Geom::Vector3d.new(dx, dy, 0)
         rays += 1
-        raise TooBig if rays > (mode == :sink ? 5_000 : 15_000)      # 문이 뚫려 있으면 집 전체를 한 바퀴 돌기 때문에 넉넉히 잡는다 (바닥 내리기는 한 방만 보면 되니 적게)
+        raise TooBig if rays > (mode == :sink ? 12_000 : 15_000)      # 문이 뚫려 있으면 집 전체를 한 바퀴 돌기 때문에 넉넉히 잡는다 (바닥 내리기는 한 방만 보면 되니 적게)
         h = DabinSlab.ray(model, org, d)
         next nil unless h
         nn = DabinSlab.normal_of(h)
@@ -140,28 +204,44 @@ module DabinSlab
         [org.distance(h[0]).to_f / MM, nx, ny]
       end
       if mode == :sink
+        # 바닥에 그어 둔 선은 벽으로 본다 → 선으로 막아 둔 모양 그대로 그 안쪽만 잡힌다 (현관·욕실을 원하는 모양으로 자를 수 있다)
+        lines = DabinSlab.guide_lines(model, base, zbot)
+        unless lines.empty?
+          wall_cast = cast
+          cast = lambda do |ox, oy, dx, dy|
+            h = wall_cast.call(ox, oy, dx, dy)
+            DabinSlab.line_hit(lines, h, ox, oy, dx, dy)
+          end
+        end
         # 바닥 내리기: 날개벽으로 반쯤 막힌 공간(현관·베란다 같은 곳)도 그 안쪽만 잡는다.
         # 벽을 따라 도는 방향에 따라 트인 곳을 지나쳐 버릴 수 있어서, 좌우를 뒤집어 한 번 더 돌아 보고 더 작은 쪽을 고른다
-        found = []
         why = nil
-        [false, true].each do |mir|
-          rays = 0
-          c2 = mir ? lambda { |ox, oy, dx, dy| h = cast.call(-ox, oy, -dx, dy); h && [h[0], -h[1], h[2]] } : cast
-          begin
-            p2, w2 = Tracer.trace(c2, mir ? -bx : bx, by, true)
-          rescue TooBig
-            p2 = nil; w2 = '방이 너무 넓거나 트여 있어 테두리를 잡지 못했습니다.'
+        cands = {}
+        [true, false].each do |pk|       # pk = 옆에 붙은 막힌 작은 공간(신발장 자리 같은 곳)을 한 공간으로 합칠지
+          found = []
+          [false, true].each do |mir|
+            rays = 0
+            c2 = mir ? lambda { |ox, oy, dx, dy| h = cast.call(-ox, oy, -dx, dy); h && [h[0], -h[1], h[2]] } : cast
+            begin
+              p2, w2 = Tracer.trace(c2, mir ? -bx : bx, by, true, pk)
+            rescue TooBig
+              p2 = nil; w2 = '방이 너무 넓거나 트여 있어 테두리를 잡지 못했습니다.'
+            end
+            p2 = p2.map { |q| [-q[0], q[1]] }.reverse if p2 && mir
+            found << p2 if p2
+            why ||= w2
           end
-          p2 = p2.map { |q| [-q[0], q[1]] }.reverse if p2 && mir
-          found << p2 if p2
-          why ||= w2
+          cands[pk] = found.min_by { |q| Tracer.area(q).abs }
         end
-        pts = found.min_by { |q| Tracer.area(q).abs }
+        merge = DabinSlab.sink_merge?
+        pts = cands[merge] || cands[!merge]
+        other = cands[!merge]
+        alt = !pts.nil? && !other.nil? && (Tracer.area(pts).abs - Tracer.area(other).abs).abs > 10_000.0
       else
         pts, why = Tracer.trace(cast, bx, by)
       end
       return { why: why } unless pts
-      { pts: pts, ztop: ztop, zbot: zbot, at: [bx, by], zq: zq, mode: mode, rays: rays }
+      { pts: pts, ztop: ztop, zbot: zbot, at: [bx, by], zq: zq, mode: mode, rays: rays, alt: (mode == :sink && alt) }
     rescue TooBig
       { why: '테두리가 너무 복잡해서 끝까지 돌지 못했습니다.' }
     rescue StandardError => e
@@ -683,7 +763,7 @@ module DabinSlab
     end
 
     def label
-      "바닥 #{Sink::SINK.round} 내리기 · #{(Tracer.area(@room[:pts]).abs / 1.0e6).round(2)}㎡"
+      "바닥 #{Sink::SINK.round} 내리기 · #{(Tracer.area(@room[:pts]).abs / 1.0e6).round(2)}㎡#{@room[:alt] ? (DabinSlab.sink_merge? ? ' · 옆 공간 포함 (Tab: 빼기)' : ' · 옆 공간 뺌 (Tab: 포함)') : ''}"
     end
 
     def look(view, x, y)
@@ -694,7 +774,20 @@ module DabinSlab
       @room
     end
 
+    # Tab = 옆에 붙은 막힌 작은 공간(신발장 자리 같은 곳)을 포함할지 뺄지 바꾼다
+    def onKeyDown(key, _repeat, _flags, view)
+      return false unless key == 9
+      DabinSlab.sink_merge = !DabinSlab.sink_merge?
+      @known = []
+      look(view, *@xy) if @xy
+      view.invalidate
+      true
+    rescue StandardError
+      false
+    end
+
     def onMouseMove(flags, x, y, view)
+      @xy = [x, y]
       @mx = x; @my = y
       UI.stop_timer(@timer) if @timer
       @timer = nil
