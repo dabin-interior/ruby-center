@@ -33,6 +33,61 @@ module DabinSlab
     mode == :ceil ? '천장' : '바닥'
   end
 
+  # 바닥 내리기 깊이 (mm)
+  def self.sink_depth
+    v = Sketchup.read_default(DICT, 'sink_depth', 60.0).to_f
+    v < 5.0 ? 5.0 : (v > 500.0 ? 500.0 : v)
+  end
+
+  def self.sink_depth=(v)
+    Sketchup.write_default(DICT, 'sink_depth', v.to_f) if v.to_f >= 5.0 && v.to_f <= 500.0
+  end
+
+  # 화면 아래 가운데에 뜨는 값 막대: [이름  −  값  +]. 숫자를 치고 Enter 를 눌러도 값이 바뀐다
+  module Bar
+    W = 330; H = 42; BTN = 44
+
+    def self.box(view)
+      x0 = (view.vpwidth - W) / 2.0
+      y0 = view.vpheight - H - 46.0
+      [x0, y0]
+    end
+
+    # 누른 자리가 − 면 :minus, + 면 :plus, 막대의 다른 곳이면 :bar, 밖이면 nil
+    def self.hit(view, x, y)
+      x0, y0 = box(view)
+      return nil if x < x0 || x > x0 + W || y < y0 || y > y0 + H
+      return :plus if x > x0 + W - BTN
+      return :minus if x > x0 + W - BTN * 2 - 78 && x < x0 + W - BTN - 78
+      :bar
+    end
+
+    def self.quad(x, y, w, h)
+      [Geom::Point3d.new(x, y, 0), Geom::Point3d.new(x + w, y, 0), Geom::Point3d.new(x + w, y + h, 0), Geom::Point3d.new(x, y + h, 0)]
+    end
+
+    def self.draw(view, title, value)
+      x0, y0 = box(view)
+      view.line_stipple = ''
+      view.drawing_color = Sketchup::Color.new(58, 60, 70, 235)
+      view.draw2d(GL_QUADS, quad(x0, y0, W, H))
+      bx_m = x0 + W - BTN * 2 - 78; bx_p = x0 + W - BTN
+      view.drawing_color = Sketchup::Color.new(30, 130, 200, 255)
+      view.draw2d(GL_QUADS, quad(bx_m + 4, y0 + 5, BTN - 8, H - 10))
+      view.draw2d(GL_QUADS, quad(bx_p + 4, y0 + 5, BTN - 8, H - 10))
+      view.drawing_color = Sketchup::Color.new(255, 255, 255, 255)
+      view.draw2d(GL_QUADS, quad(bx_m + BTN, y0 + 6, 78, H - 12))
+      white = Sketchup::Color.new(255, 255, 255)
+      opt = { size: 12, bold: true, color: white }
+      view.draw_text(Geom::Point3d.new(x0 + 14, y0 + 11, 0), title, opt)
+      view.draw_text(Geom::Point3d.new(bx_m + BTN / 2.0, y0 + 7, 0), '−', { size: 15, bold: true, color: white, align: TextAlignCenter })
+      view.draw_text(Geom::Point3d.new(bx_p + BTN / 2.0, y0 + 7, 0), '+', { size: 15, bold: true, color: white, align: TextAlignCenter })
+      view.draw_text(Geom::Point3d.new(bx_m + BTN + 39, y0 + 10, 0), value.to_s, { size: 13, bold: true, color: Sketchup::Color.new(20, 20, 30), align: TextAlignCenter })
+    rescue StandardError
+      nil
+    end
+  end
+
   # 쏘아 보기: 도면 그림(이미지)과 이 루비로 만든 천장·바닥은 건너뛴다. [맞은 점, 경로, 면] 또는 nil
   def self.ray(model, org, dir)
     o = org
@@ -385,6 +440,7 @@ module DabinSlab
       @timer = nil
       @paused = false
       show_help
+      Sketchup.active_model.active_view.invalidate      # 화면 아래 막대가 바로 보이게
     end
 
     # 휠을 눌러 화면을 돌리거나 옮기는 동안: 계산을 멈춘다
@@ -449,6 +505,7 @@ module DabinSlab
       UI.stop_timer(@timer) if @timer
       @timer = nil
       return if @paused || (flags & (MK_MBUTTON | MK_RBUTTON | MK_LBUTTON)) != 0   # 화면을 돌리는 중
+      return if Bar.hit(view, x, y)      # 두께 막대 위에서는 방을 찾지 않는다
       @timer = UI.start_timer(0.3, false) do
         @timer = nil
         next if @paused
@@ -491,6 +548,7 @@ module DabinSlab
     end
 
     def draw(view)
+      Bar.draw(view, "#{DabinSlab.word(@mode)} 두께", DabinSlab.thick(@mode).round)
       return unless @room
       if @room[:why] || !ready?
         why = @room[:why] || '벽 아랫면 높이를 찾지 못해 바닥을 만들 수 없습니다.'
@@ -539,6 +597,15 @@ module DabinSlab
       UI.stop_timer(@timer) if @timer
       @timer = nil
       since = @resumed_at ? (Time.now.to_f - @resumed_at) : 99.0
+      bar = Bar.hit(view, x, y)
+      if bar          # 화면 아래 두께 막대: − / + 는 10 씩
+        if bar != :bar
+          DabinSlab.set_thick(@mode, DabinSlab.thick(@mode) + (bar == :plus ? 10.0 : -10.0))
+          show_help
+        end
+        view.invalidate
+        return
+      end
       if @paused || since < 0.5 || (flags & (MK_MBUTTON | MK_RBUTTON)) != 0
         DabinSlab.log("클릭 무시(화면 돌리는 중·직후): 멈춤 #{@paused} 돌린 뒤 #{since.round(2)}초 flags #{flags}")
         return
@@ -582,11 +649,14 @@ module DabinSlab
 
   # ---------------------------------------------------------------
   # 바닥 내리기 (타일 자리): 현관·욕실·베란다처럼 타일이 깔리는 방은 실제로 바닥이 한 단 낮다.
-  # 방 안에 마우스를 올리면 방 테두리를 인식하고, 클릭하면 이미 만든 바닥에서 그 방 자리만 SINK 만큼 파낸다.
+  # 방 안에 마우스를 올리면 방 테두리를 인식하고, 클릭하면 이미 만든 바닥에서 그 방 자리만 depth 만큼 파낸다.
   # 방 테두리는 천장 높이(문 위 인방이 있어 방이 닫히는 높이)에서 찾는다.
   # ---------------------------------------------------------------
   module Sink
-    SINK = 60.0       # 내리는 깊이 (mm) - 모두 같게
+    # 내리는 깊이 (mm): 화면 아래 막대나 숫자 입력으로 바꾼다 (기본 60)
+    def self.depth
+      DabinSlab.sink_depth
+    end
 
     # 그 자리의 '바닥' 윗면: [높이, 바닥 그룹, 그 그룹까지의 변환] 또는 nil. 바닥 위에 놓인 다른 것들은 지나친다
     def self.floor_top(model, x, y, zfrom)
@@ -621,8 +691,8 @@ module DabinSlab
       zs = (0..7).map { |i| g.bounds.corner(i).transform(tr * g.transformation.inverse).z.to_f }
       if z1 < zs.max - 1.0 * MM
         room[:sink_why] = '이 방 바닥은 이미 내려가 있습니다.'
-      elsif z1 - SINK * MM < zs.min + 5.0 * MM
-        room[:sink_why] = "바닥 두께가 얇아서 #{SINK.round} 을 내릴 수 없습니다."
+      elsif z1 - depth * MM < zs.min + 5.0 * MM
+        room[:sink_why] = "바닥 두께가 얇아서 #{depth.round} 을 내릴 수 없습니다."
       else
         room[:fz] = z1
       end
@@ -657,7 +727,7 @@ module DabinSlab
       gone
     end
 
-    # 그 방 자리의 바닥을 SINK 만큼 파낸다. 돌려주는 것: 내려간 뒤의 높이
+    # 그 방 자리의 바닥을 depth 만큼 파낸다. 돌려주는 것: 내려간 뒤의 높이
     def self.apply(model, room)
       top = floor_top(model, room[:at][0], room[:at][1], room[:ztop])
       raise '이 방에는 바닥이 없습니다.' unless top
@@ -731,7 +801,7 @@ module DabinSlab
         raise '바닥 윗면에서 이 방 자리를 떼어 내지 못했습니다.'
       end
       tops.each { |f| f.reverse! if f.valid? && (f.normal % up) < 0 }
-      tops.each { |f| f.pushpull(-SINK * MM) if f.valid? }
+      tops.each { |f| f.pushpull(-depth * MM) if f.valid? }
       # 필요 없는 선 지우기: 같은 평면의 두 면 사이에 남은 선
       junk = ents.grep(Sketchup::Edge).select do |e|
         fs = e.faces
@@ -740,7 +810,7 @@ module DabinSlab
       ents.erase_entities(junk) unless junk.empty?
       Sink.tidy(ents)
       # 내려갔는지는 만든 모양을 직접 보고 확인한다 (바꾼 직후에는 쏘아 보기가 예전 모양을 볼 때가 있다)
-      zt = z1 - SINK * MM
+      zt = z1 - depth * MM
       low = ents.grep(Sketchup::Face).select do |f|
         next false unless f.valid? && (f.normal % up).abs > 0.99
         next false unless f.vertices.all? { |v| (v.position.transform(tr).z.to_f - zt).abs < 0.5 * MM }
@@ -765,6 +835,7 @@ module DabinSlab
       @timer = nil
       @paused = false
       show_help
+      Sketchup.active_model.active_view.invalidate      # 화면 아래 막대가 바로 보이게
     end
 
     def onSetCursor
@@ -795,7 +866,31 @@ module DabinSlab
     end
 
     def show_help
-      Sketchup.status_text = "바닥 내리기 (타일 자리 · #{Sink::SINK.round} 내림): 현관·욕실·베란다처럼 타일이 깔리는 방 안에 마우스를 올리고 클릭하세요. Esc = 다시 찾기"
+      Sketchup.status_text = "바닥 내리기 (타일 자리 · #{Sink.depth.round} 내림): 현관·욕실·베란다처럼 타일이 깔리는 방 안에 마우스를 올리고 클릭하세요. 숫자 입력 = 내리는 깊이, Esc = 다시 찾기"
+      Sketchup.vcb_label = '내리는 깊이'
+      Sketchup.vcb_value = Sink.depth.round.to_s
+    end
+
+    def enableVCB?
+      true
+    end
+
+    # 내리는 깊이를 바꾼다 (기억해 둔 방은 깊이에 따라 달라지는 판단이 있어 다시 찾는다)
+    def set_depth(v, view)
+      if v >= 5.0 && v <= 500.0
+        DabinSlab.sink_depth = v
+        @known = []
+        @room = nil
+        @fail_at = nil
+        show_help
+      else
+        UI.beep
+      end
+      view.invalidate
+    end
+
+    def onUserText(text, view)
+      set_depth(text.to_s.gsub(/[^0-9.]/, '').to_f, view)
     end
 
     def onCancel(_reason, view)
@@ -810,7 +905,7 @@ module DabinSlab
     end
 
     def label
-      "바닥 #{Sink::SINK.round} 내리기 · #{(Tracer.area(@room[:pts]).abs / 1.0e6).round(2)}㎡#{@room[:alt] ? (DabinSlab.sink_merge? ? ' · 옆 공간 포함 (Tab: 빼기)' : ' · 옆 공간 뺌 (Tab: 포함)') : ''}"
+      "바닥 #{Sink.depth.round} 내리기 · #{(Tracer.area(@room[:pts]).abs / 1.0e6).round(2)}㎡#{@room[:alt] ? (DabinSlab.sink_merge? ? ' · 옆 공간 포함 (Tab: 빼기)' : ' · 옆 공간 뺌 (Tab: 포함)') : ''}"
     end
 
     def look(view, x, y)
@@ -840,6 +935,7 @@ module DabinSlab
       UI.stop_timer(@timer) if @timer
       @timer = nil
       return if @paused || (flags & (MK_MBUTTON | MK_RBUTTON | MK_LBUTTON)) != 0
+      return if Bar.hit(view, x, y)      # 깊이 막대 위에서는 방을 찾지 않는다
       @timer = UI.start_timer(0.3, false) do
         @timer = nil
         next if @paused
@@ -863,13 +959,14 @@ module DabinSlab
 
     # 미리보기: 내려갈 자리를 주황 투명으로 (윗면 = 지금 바닥, 아랫면 = 내려간 바닥)
     def draw(view)
+      Bar.draw(view, '바닥 내리는 깊이', Sink.depth.round)
       return unless @room
       if why
         view.draw_text(Geom::Point3d.new((@mx || 0) + 16, (@my || 0) + 16, 0), why)
         return
       end
       return unless @room[:pts] && @room[:fz]
-      z1 = @room[:fz]; z0 = z1 - Sink::SINK * MM
+      z1 = @room[:fz]; z0 = z1 - Sink.depth * MM
       hi = @room[:pts].map { |q| Geom::Point3d.new(q[0] * MM, q[1] * MM, z1) }
       lo = @room[:pts].map { |q| Geom::Point3d.new(q[0] * MM, q[1] * MM, z0) }
       begin
@@ -896,6 +993,11 @@ module DabinSlab
       UI.stop_timer(@timer) if @timer
       @timer = nil
       since = @resumed_at ? (Time.now.to_f - @resumed_at) : 99.0
+      bar = Bar.hit(view, x, y)
+      if bar          # 화면 아래 깊이 막대: − / + 는 10 씩
+        set_depth(Sink.depth + (bar == :plus ? 10.0 : -10.0), view) if bar != :bar
+        return
+      end
       return if @paused || since < 0.5 || (flags & (MK_MBUTTON | MK_RBUTTON)) != 0
       shown = @room
       look(view, x, y)
@@ -936,7 +1038,7 @@ module DabinSlab
       cmd.large_icon = icon
     end
     cmd.tooltip = '바닥 내리기 (타일 자리)'
-    cmd.status_bar_text = "현관·욕실·베란다처럼 타일이 깔리는 방 안에 마우스를 올리면 방을 인식하고, 클릭하면 그 방 바닥만 #{Sink::SINK.round} 내립니다."
+    cmd.status_bar_text = "현관·욕실·베란다처럼 타일이 깔리는 방 안에 마우스를 올리면 방을 인식하고, 클릭하면 그 방 바닥만 내립니다. 깊이는 화면 아래 막대에서 바꿉니다."
     cmd
   end
 
