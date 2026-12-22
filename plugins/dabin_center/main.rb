@@ -88,6 +88,7 @@ module DabinCenter
     (@manifest ? @manifest['plugins'] : []).map do |pl|
       st, need = state_of(pl)
       next if pl['id'] == 'dabin_center' && st == :ok          # 설치센터 자신은 새 버전이 있을 때만 목록에 보인다
+      next unless dev? || Lic.allowed?(pl['id'])              # 낱개 키면 산 루비만 보인다
       { id: pl['id'], name: pl['id'] == 'dabin_center' ? '설치센터 (이 프로그램의 새 버전)' : pl['name'], icon: icon_of(pl['id']), state: st.to_s, need: need.size, size: (pl['files'].sum { |f| f[2].to_i } / 1024.0 / 1024.0).round(1), busy: (@busy || {})[pl['id']] ? true : false, log: news_of(pl) }
     end.compact
   end
@@ -118,6 +119,7 @@ module DabinCenter
     pl = (@manifest ? @manifest['plugins'] : []).find { |q| q['id'] == id }
     return unless pl
     return UI.messagebox('이 컴퓨터는 루비를 만드는 컴퓨터라서 설치·업데이트를 하지 않습니다 (작업 중인 파일이 덮어써지지 않게).') if dev?
+    return unless Lic.allowed?(id)
     @busy ||= {}
     return if @busy[id]
     st, need = state_of(pl)
@@ -179,7 +181,7 @@ module DabinCenter
         man = body ? JSON.parse(body.force_encoding('UTF-8')) : nil
         next unless man
         @manifest = man
-        upl = man['plugins'].select { |pl| state_of(pl)[0] == :update }
+        upl = man['plugins'].select { |pl| Lic.allowed?(pl['id']) && state_of(pl)[0] == :update }
         ups = upl.map { |pl| pl['id'] == 'dabin_center' ? '설치센터' : pl['name'] }
         what = upl.map { |pl| news_of(pl).empty? ? nil : "· #{pl['id'] == 'dabin_center' ? '설치센터' : pl['name']}: #{news_of(pl)}" }.compact.first(3)
         next if ups.empty?
