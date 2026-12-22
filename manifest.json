@@ -1,5 +1,5 @@
 {
-  "published": "2026-12-22 17:23",
+  "published": "2026-12-22 17:38",
   "plugins": [
     {
       "id": "dabin_appliance",
@@ -1123,8 +1123,8 @@
         ],
         [
           "dabin_light/main.rb",
-          "2e324206de81015d0245c02f7bccf1ab5c045128",
-          204839
+          "20b176a88d4705aab9e1487bfc0808ab4c0e32ed",
+          205489
         ],
         [
           "dabin_light/multi_m10.json",
@@ -1412,13 +1412,19 @@
         ],
         [
           "dabin_slab/main.rb",
-          "bc932e050dec463fa1bc6706c08b75664719f291",
-          36917
+          "edd31c8395b107e73246f3cdeb55c071b650dab6",
+          41045
         ],
         [
           "dabin_slab/tracer.rb",
-          "ffcb2bf4f6e46e71e9b9c9af07bddb57eaf7db8e",
-          13881
+          "c0a8c02e2b7e50f9050f7f18ac5368b62b545166",
+          17913
+        ]
+      ],
+      "log": [
+        [
+          "2026-12-22 17:38",
+          "바닥 내리기가 공간을 더 정확히 잡습니다 - 벽 끝끼리 어긋나 있어도 이어서 막고, 옆에 붙은 막힌 작은 공간은 한 공간으로 봅니다 (Tab: 포함/빼기) · 바닥에 선을 그어 두면 그 선을 벽으로 봅니다"
         ]
       ]
     },
