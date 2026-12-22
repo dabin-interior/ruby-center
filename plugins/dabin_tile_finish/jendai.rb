@@ -58,7 +58,7 @@ module Dabin
       def add_cap(group,faces)
         cap=group.entities.add_group; cap.name='인조대리석 상판 | 20T'; cap.set_attribute(PREF,'stone_cap',true)
         populate(cap,faces)
-        mats=Sketchup.active_model.materials; mat=mats['DABIN 인조대리석'] || mats.add('DABIN 인조대리석')
+        mats=Sketchup.active_model.materials; mat=mats['인조대리석'] || mats['DABIN 인조대리석'] || mats.add('인조대리석')
         mat.color=Sketchup::Color.new(235,232,225) unless mat.texture
         cap.material=mat
         cap
@@ -133,7 +133,7 @@ module Dabin
           tr=Geom::Transformation.axes(Geom::Point3d.new(o),Geom::Vector3d.new(u),Geom::Vector3d.new(p[:normal]),Z_AXIS)
           {dims:dims,faces:faces,tr:tr,cap:cap,margins:margins,body_world:Jendai.points(faces,tr),cap_world:Jendai.points(cap,tr),world:Jendai.points(faces+cap,tr),span:span,reserve:reserve,master:TileFinish.finish_master?(p[:root]) ? p[:root] : nil}
         rescue StandardError=>e
-          puts "DABIN Jendai preview: #{e.message}"; nil
+          puts "젠다이 preview: #{e.message}"; nil
         end
         def onMouseMove(flags,x,y,view)
           @last=[x,y]; p=pick_any(x,y,view); @preview=@datum_pick ? nil : build(p)
@@ -181,7 +181,7 @@ module Dabin
           end
           lines=world.flat_map { |poly| poly.each_index.flat_map { |i| [poly[i],poly[(i+1)%poly.size]] } }
           view.drawing_color=Sketchup::Color.new(15,125,155); view.line_width=2; view.draw(GL_LINES,lines)
-        rescue StandardError=>e; puts "DABIN Jendai draw: #{e.message}"
+        rescue StandardError=>e; puts "젠다이 draw: #{e.message}"
         end
         def getExtents
           bb=Geom::BoundingBox.new; bb.add(@model.bounds); @preview[:world].flatten.each { |p| bb.add(p) } if @preview; bb
@@ -204,7 +204,7 @@ module Dabin
             else
               master=TileFinish.mark_master(@model.entities.add_group)
             end
-            group=master.entities.add_group; group.name='DABIN ㄱ자 젠다이'; group.transformation=master.transformation.inverse * v[:tr]
+            group=master.entities.add_group; group.name='ㄱ자 젠다이'; group.transformation=master.transformation.inverse * v[:tr]
             Jendai.populate(group,v[:faces]); Jendai.add_cap(group,v[:cap]) unless v[:cap].empty?; group.set_attribute(PREF,'cap_margins',v[:margins]); Jendai.save(group,v[:dims]); Join.merge(master,group); @model.commit_operation; started=false
             @model.selection.clear; @model.selection.add(master); @preview=nil; view.invalidate
           rescue StandardError=>e
