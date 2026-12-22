@@ -1,5 +1,5 @@
 {
-  "published": "2026-12-22 13:09",
+  "published": "2026-12-22 13:31",
   "plugins": [
     {
       "id": "dabin_appliance",
@@ -38,8 +38,8 @@
         ],
         [
           "dabin_appliance/main.rb",
-          "4aefb952a7980a2d8eb39204d05e703be31d6597",
-          53387
+          "168bb5c49f28e78b00c4e31938779c709b1854a4",
+          52530
         ],
         [
           "dabin_appliance/parts.rb",
@@ -60,6 +60,12 @@
           "dabin_appliance/tv_screen.jpg",
           "e904af824d34e8937c9fb2cead2a9b82631748ba",
           109391
+        ]
+      ],
+      "log": [
+        [
+          "2026-12-22 13:31",
+          "설치하면 음성이 나오던 것을 없앴습니다"
         ]
       ]
     },
@@ -166,6 +172,11 @@
           "dabin_center/icons/dabin_furniture.png",
           "495e9165213d69332e763784d562e3e85d827833",
           16720
+        ],
+        [
+          "dabin_center/icons/dabin_hinge.png",
+          "d4bc6cac93ce37d347cb4e3b7d345de3a91bd773",
+          10632
         ],
         [
           "dabin_center/icons/dabin_jungmun.png",
@@ -653,6 +664,39 @@
         [
           "2026-12-22 12:26",
           "창고장 도어(드레스룸 도어)와 페이크 도어 탭이 생겼습니다"
+        ]
+      ]
+    },
+    {
+      "id": "dabin_hinge",
+      "name": "경첩자리",
+      "desc": "벽 끝 면을 클릭하면 맞은편 벽에서 경첩자리(기본 30)가 튀어나옵니다. 방향키로 치수, 탭으로 나오는 쪽을 바꿉니다.",
+      "files": [
+        [
+          "dabin_hinge.rb",
+          "5e8701c6f24bbf4341c42ecd4634b706e09d6526",
+          1005
+        ],
+        [
+          "dabin_hinge/cursor.png",
+          "010f0549c9e2a0c3f31c4dfc88dba0037bd1ba1d",
+          6340
+        ],
+        [
+          "dabin_hinge/icon.png",
+          "d8cdd64eeb56d7faae1f9a6403755a960e49a0d0",
+          6551
+        ],
+        [
+          "dabin_hinge/main.rb",
+          "546805edfe6f0731634e9505555cc82616a2a97b",
+          12588
+        ]
+      ],
+      "log": [
+        [
+          "2026-12-22 13:31",
+          "새 루비 '경첩자리' - 벽 끝 면을 클릭하면 맞은편 벽에서 경첩자리(기본 30)가 튀어나옵니다 (방향키: 치수, Tab: 나오는 쪽)"
         ]
       ]
     },
