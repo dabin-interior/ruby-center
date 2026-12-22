@@ -3,6 +3,7 @@
 # 방 테두리를 알아서 인식해 미리 보여 주고, 클릭하면 그 모양대로 천장(기본 300)·바닥(기본 200)을 만든다.
 #   천장: 윗면이 벽 윗면 높이, 거기서 두께만큼 아래로
 #   바닥: 아랫면이 벽 아랫면 높이, 거기서 두께만큼 위로
+#   바닥 내리기: 타일이 깔리는 방(현관·욕실·베란다)의 바닥만 60 파낸다
 # 테두리는 벽 윗부분(벽 윗면에서 40 아래) 높이에서 벽을 따라 한 바퀴 돌며 찾는다. 문·창 위 인방이 있는 높이라 방이 닫혀 있다.
 require 'sketchup.rb'
 load File.join(File.dirname(__FILE__), 'tracer.rb')
@@ -115,7 +116,7 @@ module DabinSlab
       ztop, zbot = wall_heights(model, base, zq, mode == :floor)
       return { why: '둘레에서 벽을 찾지 못했습니다.' } unless ztop
       # 천장은 벽 맨 위쪽 테두리, 바닥은 벽 맨 아래쪽 테두리를 따라간다
-      if mode == :ceil
+      if mode == :ceil || mode == :sink
         zp = ztop - 40.0 * MM
       else
         return { why: '벽 아랫면 높이를 찾지 못해 바닥을 만들 수 없습니다.' } unless zbot
@@ -126,7 +127,7 @@ module DabinSlab
         org = Geom::Point3d.new(ox * MM, oy * MM, zp)
         d = Geom::Vector3d.new(dx, dy, 0)
         rays += 1
-        raise TooBig if rays > 15_000      # 문이 뚫려 있으면 집 전체를 한 바퀴 돌기 때문에 넉넉히 잡는다
+        raise TooBig if rays > (mode == :sink ? 5_000 : 15_000)      # 문이 뚫려 있으면 집 전체를 한 바퀴 돌기 때문에 넉넉히 잡는다 (바닥 내리기는 한 방만 보면 되니 적게)
         h = DabinSlab.ray(model, org, d)
         next nil unless h
         nn = DabinSlab.normal_of(h)
@@ -138,7 +139,27 @@ module DabinSlab
         end
         [org.distance(h[0]).to_f / MM, nx, ny]
       end
-      pts, why = Tracer.trace(cast, bx, by)
+      if mode == :sink
+        # 바닥 내리기: 날개벽으로 반쯤 막힌 공간(현관·베란다 같은 곳)도 그 안쪽만 잡는다.
+        # 벽을 따라 도는 방향에 따라 트인 곳을 지나쳐 버릴 수 있어서, 좌우를 뒤집어 한 번 더 돌아 보고 더 작은 쪽을 고른다
+        found = []
+        why = nil
+        [false, true].each do |mir|
+          rays = 0
+          c2 = mir ? lambda { |ox, oy, dx, dy| h = cast.call(-ox, oy, -dx, dy); h && [h[0], -h[1], h[2]] } : cast
+          begin
+            p2, w2 = Tracer.trace(c2, mir ? -bx : bx, by, true)
+          rescue TooBig
+            p2 = nil; w2 = '방이 너무 넓거나 트여 있어 테두리를 잡지 못했습니다.'
+          end
+          p2 = p2.map { |q| [-q[0], q[1]] }.reverse if p2 && mir
+          found << p2 if p2
+          why ||= w2
+        end
+        pts = found.min_by { |q| Tracer.area(q).abs }
+      else
+        pts, why = Tracer.trace(cast, bx, by)
+      end
       return { why: why } unless pts
       { pts: pts, ztop: ztop, zbot: zbot, at: [bx, by], zq: zq, mode: mode, rays: rays }
     rescue TooBig
@@ -460,6 +481,320 @@ module DabinSlab
     end
   end
 
+  # ---------------------------------------------------------------
+  # 바닥 내리기 (타일 자리): 현관·욕실·베란다처럼 타일이 깔리는 방은 실제로 바닥이 한 단 낮다.
+  # 방 안에 마우스를 올리면 방 테두리를 인식하고, 클릭하면 이미 만든 바닥에서 그 방 자리만 SINK 만큼 파낸다.
+  # 방 테두리는 천장 높이(문 위 인방이 있어 방이 닫히는 높이)에서 찾는다.
+  # ---------------------------------------------------------------
+  module Sink
+    SINK = 60.0       # 내리는 깊이 (mm) - 모두 같게
+
+    # 그 자리의 '바닥' 윗면: [높이, 바닥 그룹, 그 그룹까지의 변환] 또는 nil. 바닥 위에 놓인 다른 것들은 지나친다
+    def self.floor_top(model, x, y, zfrom)
+      o = Geom::Point3d.new(x * MM, y * MM, zfrom)
+      dir = Geom::Vector3d.new(0, 0, -1)
+      60.times do
+        r = model.raytest([o, dir])
+        return nil unless r
+        path = r[1] || []
+        idx = path.index { |e| e.respond_to?(:get_attribute) && e.get_attribute(DICT, 'slab') == 'floor' && !e.get_attribute(DICT, 'bundle') }
+        if idx
+          tr = Geom::Transformation.new
+          path[0..idx].each { |e| tr *= e.transformation if e.respond_to?(:transformation) }
+          return [r[0].z.to_f, path[idx], tr]
+        end
+        o = r[0].offset(dir, 0.5 * MM)
+      end
+      nil
+    rescue StandardError
+      nil
+    end
+
+    # 방 정보에 바닥 높이를 붙인다. 내릴 수 없으면 이유를 :sink_why 에
+    def self.check(model, room)
+      return room if room[:why] || room.key?(:fz) || room[:sink_why]
+      top = floor_top(model, room[:at][0], room[:at][1], room[:ztop])
+      unless top
+        room[:sink_why] = '이 방에는 아직 바닥이 없습니다. 바닥을 먼저 만들어 주세요.'
+        return room
+      end
+      z1, g, tr = top
+      zs = (0..7).map { |i| g.bounds.corner(i).transform(tr * g.transformation.inverse).z.to_f }
+      if z1 < zs.max - 1.0 * MM
+        room[:sink_why] = '이 방 바닥은 이미 내려가 있습니다.'
+      elsif z1 - SINK * MM < zs.min + 5.0 * MM
+        room[:sink_why] = "바닥 두께가 얇아서 #{SINK.round} 을 내릴 수 없습니다."
+      else
+        room[:fz] = z1
+      end
+      room
+    end
+
+    # 면 안의 한 점 (모델 기준, mm)
+    def self.inner_point(face, tr)
+      mesh = face.mesh
+      tri = mesh.polygon_points_at(1)
+      c = Geom::Point3d.new(tri.sum { |q| q.x.to_f } / tri.size, tri.sum { |q| q.y.to_f } / tri.size, tri.sum { |q| q.z.to_f } / tri.size).transform(tr)
+      [c.x.to_f / MM, c.y.to_f / MM]
+    end
+
+    # 덩어리 밖으로 삐져나온 낱면(한쪽 가장자리가 다른 면과 붙지 않은 면)과 낱선을 지운다. 지운 면 수를 돌려준다
+    def self.tidy(ents)
+      gone = 0
+      6.times do
+        fins = ents.grep(Sketchup::Face).select { |f| f.valid? && f.edges.any? { |e| e.faces.size == 1 } }
+        break if fins.empty?
+        gone += fins.size
+        ents.erase_entities(fins)
+      end
+      alone = ents.grep(Sketchup::Edge).select { |e| e.valid? && e.faces.empty? }
+      ents.erase_entities(alone) unless alone.empty?
+      junk = ents.grep(Sketchup::Edge).select do |e|
+        fs = e.faces
+        e.valid? && fs.size == 2 && fs[0].normal.samedirection?(fs[1].normal) && fs[0].material == fs[1].material
+      end
+      ents.erase_entities(junk) unless junk.empty?
+      gone
+    end
+
+    # 그 방 자리의 바닥을 SINK 만큼 파낸다. 돌려주는 것: 내려간 뒤의 높이
+    def self.apply(model, room)
+      top = floor_top(model, room[:at][0], room[:at][1], room[:ztop])
+      raise '이 방에는 바닥이 없습니다.' unless top
+      z1, g, tr = top
+      g.make_unique if g.respond_to?(:make_unique)
+      inv = tr.inverse
+      ents = g.entities
+      pts = room[:pts].map { |q| Geom::Point3d.new(q[0] * MM, q[1] * MM, z1).transform(inv) }
+      # 바닥 윗면에 방 테두리를 그려 넣어 그 방 자리만 따로 떼어 낸다
+      up = Geom::Vector3d.new(0, 0, 1).transform(inv)
+      # 방 모양의 기둥(바닥을 아래위로 30 씩 더 꿰뚫는)을 잠깐 세워 바닥과 만나는 선을 긋는다.
+      # → 바닥 윗면이 방 자리와 그 밖으로 정확히 나뉜다. 바닥 테두리가 벽에서 조금 안쪽에 있어도(걸레받이 등) 괜찮다.
+      # 기둥이 바닥 두께 전체를 지나가야 바닥 옆면에 가로선이 생기지 않는다 (가로선이 생기면 내린 뒤 옆면 조각이 남는다)
+      zlow = (0..7).map { |i| g.bounds.corner(i).transform(tr * g.transformation.inverse).z.to_f }.min - 30.0 * MM
+      low_pts = room[:pts].map { |q| Geom::Point3d.new(q[0] * MM, q[1] * MM, zlow).transform(inv) }
+      low_pts = low_pts.each_with_index.reject { |q, k| q.distance(low_pts[k - 1]) < 0.05 * MM }.map(&:first)
+      raise '방 테두리가 너무 작습니다.' if low_pts.size < 3
+      tmp = ents.add_group
+      bf = tmp.entities.add_face(low_pts)
+      raise '방 테두리로 면을 만들지 못했습니다.' unless bf
+      bf.reverse! if (bf.normal % up) < 0
+      bf.pushpull(z1 - zlow + 30.0 * MM)
+      idt = Geom::Transformation.new
+      ents.intersect_with(false, idt, ents, idt, false, [tmp])
+      tmp.erase! if tmp.valid?
+      at_top = ents.grep(Sketchup::Face).select do |f|
+        f.valid? && (f.normal % up).abs > 0.99 && f.vertices.all? { |v| (v.position.transform(tr).z.to_f - z1).abs < 0.5 * MM }
+      end
+      # 면 전체가 방 안에 있는 것만 고른다 (면을 이루는 세모꼴의 가운데가 모두 방 안)
+      part = lambda do |f|
+        mesh = f.mesh
+        ins = (1..mesh.count_polygons).map do |k|
+          tri = mesh.polygon_points_at(k)
+          c = Geom::Point3d.new(tri.sum { |q| q.x.to_f } / tri.size, tri.sum { |q| q.y.to_f } / tri.size, tri.sum { |q| q.z.to_f } / tri.size).transform(tr)
+          Tracer.inside?(room[:pts], c.x.to_f / MM, c.y.to_f / MM)
+        end
+        ins.all? ? :in : (ins.any? ? :mixed : :out)
+      end
+      kinds = at_top.map { |f| [f, part.call(f)] }
+      tops = kinds.select { |_f, k| k == :in }.map(&:first)
+      mixed = kinds.count { |_f, k| k == :mixed }
+      if tops.empty?
+        DabinSlab.log("바닥 내리기: 윗면이 나뉘지 않음 (윗면 #{at_top.size}개 · 걸친 면 #{mixed}개 · 방 꼭짓점 #{room[:pts].size})")
+        raise '바닥 윗면에서 이 방 자리를 떼어 내지 못했습니다.'
+      end
+      tops.each { |f| f.reverse! if f.valid? && (f.normal % up) < 0 }
+      tops.each { |f| f.pushpull(-SINK * MM) if f.valid? }
+      # 필요 없는 선 지우기: 같은 평면의 두 면 사이에 남은 선
+      junk = ents.grep(Sketchup::Edge).select do |e|
+        fs = e.faces
+        fs.size == 2 && fs[0].normal.samedirection?(fs[1].normal) && fs[0].material == fs[1].material
+      end
+      ents.erase_entities(junk) unless junk.empty?
+      Sink.tidy(ents)
+      # 내려갔는지는 만든 모양을 직접 보고 확인한다 (바꾼 직후에는 쏘아 보기가 예전 모양을 볼 때가 있다)
+      zt = z1 - SINK * MM
+      low = ents.grep(Sketchup::Face).select do |f|
+        next false unless f.valid? && (f.normal % up).abs > 0.99
+        next false unless f.vertices.all? { |v| (v.position.transform(tr).z.to_f - zt).abs < 0.5 * MM }
+        cx, cy = inner_point(f, tr)
+        Tracer.inside?(room[:pts], cx, cy)
+      end
+      if low.empty?
+        left = ents.grep(Sketchup::Face).count { |f| f.valid? && (f.normal % up).abs > 0.99 && f.vertices.all? { |v| (v.position.transform(tr).z.to_f - z1).abs < 0.5 * MM } }
+        DabinSlab.log("바닥 내리기 확인 실패: 고른 윗면 #{tops.size}개 · 내려간 면 0개 · 윗면 높이에 남은 면 #{left}개 · 바닥 윗면 #{(z1 * 25.4).round(1)} · 방 꼭짓점 #{room[:pts].size}")
+        raise '바닥이 내려가지 않았습니다.'
+      end
+      zt
+    end
+  end
+
+  class SinkTool
+    @@cursor = nil unless defined?(@@cursor)
+
+    def activate
+      @room = nil
+      @known = []
+      @timer = nil
+      @paused = false
+      show_help
+    end
+
+    def onSetCursor
+      @@cursor ||= begin
+        ic = File.join(File.dirname(__FILE__), 'cursor_sink.png')
+        File.exist?(ic) ? UI.create_cursor(ic, 2, 2) : nil
+      end
+      UI.set_cursor(@@cursor) if @@cursor
+    end
+
+    def suspend(_view)
+      @paused = true
+      UI.stop_timer(@timer) if @timer
+      @timer = nil
+    end
+
+    def deactivate(view)
+      UI.stop_timer(@timer) if @timer
+      @timer = nil
+      view.invalidate
+    end
+
+    def resume(view)
+      @paused = false
+      @resumed_at = Time.now.to_f
+      show_help
+      view.invalidate
+    end
+
+    def show_help
+      Sketchup.status_text = "바닥 내리기 (타일 자리 · #{Sink::SINK.round} 내림): 현관·욕실·베란다처럼 타일이 깔리는 방 안에 마우스를 올리고 클릭하세요. Esc = 다시 찾기"
+    end
+
+    def onCancel(_reason, view)
+      @room = nil
+      @known = []
+      view.invalidate
+    end
+
+    def why
+      return nil unless @room
+      @room[:why] || @room[:sink_why]
+    end
+
+    def label
+      "바닥 #{Sink::SINK.round} 내리기 · #{(Tracer.area(@room[:pts]).abs / 1.0e6).round(2)}㎡"
+    end
+
+    def look(view, x, y)
+      @room = Room.find(view, x, y, :sink, @known)
+      @known << @room if @room[:pts] && !@known.include?(@room)
+      @known.shift while @known.size > 40
+      Sink.check(view.model, @room)
+      @room
+    end
+
+    def onMouseMove(flags, x, y, view)
+      @mx = x; @my = y
+      UI.stop_timer(@timer) if @timer
+      @timer = nil
+      return if @paused || (flags & (MK_MBUTTON | MK_RBUTTON | MK_LBUTTON)) != 0
+      @timer = UI.start_timer(0.3, false) do
+        @timer = nil
+        next if @paused
+        look(view, @mx, @my)
+        view.tooltip = why || label
+        view.invalidate
+      end
+    end
+
+    def getExtents
+      bb = Geom::BoundingBox.new
+      if @room && @room[:pts] && @room[:fz]
+        @room[:pts].each { |q| bb.add(Geom::Point3d.new(q[0] * MM, q[1] * MM, @room[:fz])) }
+      end
+      bb
+    end
+
+    # 미리보기: 내려갈 자리를 주황 투명으로 (윗면 = 지금 바닥, 아랫면 = 내려간 바닥)
+    def draw(view)
+      return unless @room
+      if why
+        view.draw_text(Geom::Point3d.new((@mx || 0) + 16, (@my || 0) + 16, 0), why)
+        return
+      end
+      return unless @room[:pts] && @room[:fz]
+      z1 = @room[:fz]; z0 = z1 - Sink::SINK * MM
+      hi = @room[:pts].map { |q| Geom::Point3d.new(q[0] * MM, q[1] * MM, z1) }
+      lo = @room[:pts].map { |q| Geom::Point3d.new(q[0] * MM, q[1] * MM, z0) }
+      begin
+        @room[:sink_tris] ||= Geom.tesselate([hi])
+        view.drawing_color = Sketchup::Color.new(240, 130, 30, 90)
+        view.draw(GL_TRIANGLES, @room[:sink_tris])
+      rescue StandardError
+        nil
+      end
+      view.line_stipple = ''
+      view.drawing_color = Sketchup::Color.new(220, 100, 10)
+      view.line_width = 3
+      view.draw(GL_LINE_LOOP, hi)
+      view.line_width = 1
+      view.draw(GL_LINE_LOOP, lo)
+      view.draw_text(Geom::Point3d.new((@mx || 0) + 16, (@my || 0) + 16, 0), label)
+    end
+
+    def onLButtonDoubleClick(_flags, _x, _y, _view)
+      nil
+    end
+
+    def onLButtonDown(flags, x, y, view)
+      UI.stop_timer(@timer) if @timer
+      @timer = nil
+      since = @resumed_at ? (Time.now.to_f - @resumed_at) : 99.0
+      return if @paused || since < 0.5 || (flags & (MK_MBUTTON | MK_RBUTTON)) != 0
+      shown = @room
+      look(view, x, y)
+      unless shown && shown[:pts] && shown.equal?(@room)
+        Sketchup.status_text = '미리보기를 확인하고 한 번 더 클릭하세요. (미리보기로 보인 방만 내립니다)'
+        view.invalidate
+        return
+      end
+      if why || !@room[:fz]
+        UI.beep
+        Sketchup.status_text = why || '이 방은 내릴 수 없습니다.'
+        view.invalidate
+        return
+      end
+      model = view.model
+      room = @room
+      model.start_operation('바닥 내리기', true)
+      begin
+        z = Sink.apply(model, room)
+        model.commit_operation
+        DabinSlab.log("바닥 내리기: #{label} | 방 안 기준점 #{room[:at].map(&:round).inspect} | 꼭짓점 #{room[:pts].size} | 내려간 높이 #{(z * 25.4).round(1)}")
+        room.delete(:fz)
+        room[:sink_why] = '이 방 바닥은 이미 내려가 있습니다.'
+      rescue StandardError => e
+        model.abort_operation
+        DabinSlab.log("바닥 내리기 오류: #{e.class}: #{e.message} | #{(e.backtrace || []).first(4).join(' | ')}")
+        UI.messagebox("바닥을 내리지 못했습니다.\n#{e.message}")
+      end
+      view.invalidate
+    end
+  end
+
+  def self.sink_command
+    cmd = UI::Command.new('바닥 내리기 (타일 자리)') { Sketchup.active_model.select_tool(DabinSlab::SinkTool.new) }
+    icon = File.join(File.dirname(__FILE__), 'icon_sink.png')
+    if File.exist?(icon)
+      cmd.small_icon = icon
+      cmd.large_icon = icon
+    end
+    cmd.tooltip = '바닥 내리기 (타일 자리)'
+    cmd.status_bar_text = "현관·욕실·베란다처럼 타일이 깔리는 방 안에 마우스를 올리면 방을 인식하고, 클릭하면 그 방 바닥만 #{Sink::SINK.round} 내립니다."
+    cmd
+  end
+
   # 태그 켜기/끄기 (천장 / 바닥)
   def self.toggle_tag(mode)
     model = Sketchup.active_model
@@ -510,6 +845,10 @@ module DabinSlab
       menu.add_item(cmd)
       tb.add_item(cmd)
     end
+    sink = DabinSlab.sink_command          # 바닥 내리기 (타일 자리): 바닥 만들기 바로 옆
+    menu.add_item(sink)
+    tb.add_item(sink)
+    $dabin_slab_sink_menu = true
     [[:ceil, '천장 켜기/끄기', 'icon_ceil_eye.png'], [:floor, '바닥 켜기/끄기', 'icon_floor_eye.png']].each do |mode, title, icon_name|
       cmd = UI::Command.new(title) { DabinSlab.toggle_tag(mode) }
       icon = File.join(File.dirname(__FILE__), icon_name)
