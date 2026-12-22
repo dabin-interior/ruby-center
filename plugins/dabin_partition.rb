@@ -6,7 +6,7 @@ begin
 rescue Exception
   nil
 end
-return unless defined?(DabinCenter::Lic) && DabinCenter::Lic.ok?
+return unless defined?(DabinCenter::Lic) && (DabinCenter::Lic.respond_to?(:allowed?) ? DabinCenter::Lic.allowed?('dabin_partition') : DabinCenter::Lic.ok?)
 # -----------------------------------------------------------
 # 다빈 유리파티션 (DabinPartition) - 로더
 require 'sketchup.rb'
