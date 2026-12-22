@@ -17,24 +17,12 @@ module DabinSlab
 
     # 방 안의 한 점에서 시작해 벽을 따라 한 바퀴 돌며 꼭짓점을 모은다. [점들, nil] 또는 [nil, 이유]
     # tight = true 면, 방 안으로 튀어나온 날개벽(가벽) 끝과 맞은편 벽 사이의 트인 곳도 막아서 그 안쪽 공간만 방으로 본다 (바닥 내리기용)
-    def self.trace(real, x0, y0, tight = false)
+    # pockets = true 면, 날개벽 사이로 이어진 곳이 '다른 데로 통하지 않는 작은 막힌 공간'(현관 옆 신발장 자리 같은 곳)일 때 막지 않고 한 공간으로 본다
+    def self.trace(real, x0, y0, tight = false, pockets = false)
       # 밖으로 뚫린 개구부(현관처럼 벽을 비워 둔 곳)는 벽 바깥면 선에 '가상의 벽'을 세워 막는다 → 테두리가 벽 두께만큼 바깥면까지 나간다
       virt = []
-      cast = lambda do |ox, oy, dx, dy|
-        h = real.call(ox, oy, dx, dy)
-        virt.each do |ax, ay, bx, by, vnx, vny|
-          den = dx * vnx + dy * vny
-          next if den.abs < 1.0e-6
-          dist = ((ax - ox) * vnx + (ay - oy) * vny) / den
-          next if dist <= 0.01 || (h && h[0] <= dist)
-          ex = bx - ax; ey = by - ay
-          len = Math.hypot(ex, ey)
-          u = ((ox + dx * dist - ax) * ex + (oy + dy * dist - ay) * ey) / len
-          next if u < -2.0 || u > len + 2.0
-          h = den < 0 ? [dist, vnx, vny] : [dist, -vnx, -vny]
-        end
-        h
-      end
+      closed = {}
+      cast = lambda { |ox, oy, dx, dy| hit_virt(virt, real.call(ox, oy, dx, dy), ox, oy, dx, dy) }
       first = nil
       [[1, 0], [-1, 0], [0, 1], [0, -1]].each do |dx, dy|
         h = cast.call(x0, y0, dx, dy)
@@ -60,10 +48,17 @@ module DabinSlab
           gap = open_gap(cast, px, py, nx, ny, tx, ty, s_end)
           virt << gap if gap
           if tight && !gap
-            wing = wing_gap(cast, px, py, nx, ny, tx, ty, s_end)
-            if wing
-              virt << wing
-              next          # 날개벽 끝에서 맞은편 벽까지 가상의 벽이 섰으므로 같은 자리에서 다시 본다
+            key = [(px + tx * s_end).round, (py + ty * s_end).round]
+            unless closed[key]
+              wing = wing_gap(cast, px, py, nx, ny, tx, ty, s_end)
+              if wing && pockets && pocket?(cast, wing[:segs], nx, ny)
+                note(key[0], key[1], '날개벽: 그 너머가 막힌 작은 공간이라 막지 않음')
+                closed[key] = :open
+              elsif wing
+                closed[key] = :shut
+                virt.concat(wing[:segs])
+                next if wing[:again]     # 지금 따라가던 벽면 선 위에 가상의 벽이 섰으므로 같은 자리에서 다시 본다
+              end
             end
           end
           unless gap
@@ -169,6 +164,8 @@ module DabinSlab
 
     # 날개벽(얇은 벽이 방 안으로 튀어나와 끝나는 곳)의 끝이면, 그 끝에서 맞은편 벽까지를 지금 따라가던 벽면 선에서 막을 가상의 벽을 돌려준다.
     # 벽이 꺾이는 모서리(끝면이 800 넘게 이어지는 곳)는 날개벽이 아니므로 막지 않는다 → ㄱ자 방이 둘로 쪼개지지 않는다
+    # 돌려주는 값: { segs: [가상의 벽들], again: 같은 자리에서 다시 볼지 } 또는 nil
+    # 맞은편이 긴 벽이면 따라가던 벽면 선 그대로 곧게 막고, 맞은편이 다른 벽의 끝(문 자리 맞은편 벽 끝)이면 그 벽 끝의 가까운 모서리에 닿게 막는다
     def self.wing_gap(cast, px, py, nx, ny, tx, ty, s_end)
       ax = px - nx * EPS + tx * s_end
       ay = py - ny * EPS + ty * s_end
@@ -176,17 +173,93 @@ module DabinSlab
       qy = ay + ty * EPS - ny * 40.0
       h0 = cast.call(qx, qy, -tx, -ty)
       return note(ax, ay, '날개벽: 끝면 없음') unless h0 && h0[0] < EPS + TOL
-      h = cast.call(qx, qy, tx, ty)
-      return note(ax, ay, '날개벽: 맞은편 없음') unless h
-      wide = h[0] + EPS
-      return note(ax, ay, "날개벽: 폭 #{wide.round}") if wide < 300.0 || wide > GAP_MAX || h[1] * tx + h[2] * ty > -0.9
       d = wall_end(cast, ax + tx * EPS - nx * 2.0, ay + ty * EPS - ny * 2.0, tx, ty, -nx, -ny, 800.0)
       return note(ax, ay, '날개벽: 끝면이 길게 이어짐 (꺾인 모서리)') unless d
-      return note(ax, ay, "날개벽: 두께 #{(d + 2.0).round}") if d + 2.0 < 45.0
-      note(ax, ay, "날개벽 막음: 폭 #{wide.round} 두께 #{(d + 2.0).round}")
-      [ax, ay, ax + tx * wide, ay + ty * wide, nx, ny]
+      thick = d + 2.0
+      return note(ax, ay, "날개벽: 두께 #{thick.round}") if thick < 45.0
+      # 벽 끝에서 앞으로, 옆으로 조금씩 옮겨 가며 쏘아 본다 (벽 두께 안쪽 ~ 방 쪽 400)
+      look = lambda do |off|
+        h = cast.call(ax + tx * EPS + nx * off, ay + ty * EPS + ny * off, tx, ty)
+        h && h[1] * tx + h[2] * ty < -0.9 && h[0] + EPS >= 300.0 && h[0] + EPS <= GAP_MAX ? h[0] + EPS : nil
+      end
+      offs = []
+      o = -(((thick - 6.0) / 25.0).floor * 25.0)
+      while o <= 400.0
+        offs << o
+        o += 25.0
+      end
+      offs << -5.0 unless offs.include?(-5.0)      # 벽면 바로 안쪽 (벽 두께가 얇아도 한 번은 본다)
+      offs.sort!
+      prof = offs.map { |off| [off, look.call(off)] }
+      near = prof.map { |_o, dist| dist }.compact.min
+      return note(ax, ay, '날개벽: 맞은편 없음') unless near
+      good = prof.map { |_o, dist| !dist.nil? && dist <= near + 5.0 }
+      seed = (0...prof.size).select { |i| good[i] }.min_by { |i| prof[i][0].abs }
+      i0 = seed; i0 -= 1 while i0 > 0 && good[i0 - 1]
+      i1 = seed; i1 += 1 while i1 < prof.size - 1 && good[i1 + 1]
+      lo = prof[i0][0]; hi = prof[i1][0]
+      edge = lambda do |inside, outside|       # 맞은편 면이 끝나는 자리를 정확히 찾는다
+        10.times do
+          mid = (inside + outside) / 2.0
+          dist = look.call(mid)
+          dist && dist <= near + 5.0 ? (inside = mid) : (outside = mid)
+        end
+        inside
+      end
+      if lo <= 0.0 && hi >= -5.0
+        note(ax, ay, "날개벽 막음: 폭 #{near.round} 두께 #{thick.round}")
+        return { segs: [[ax, ay, ax + tx * near, ay + ty * near, nx, ny]], again: true }
+      end
+      if hi < 0.0
+        # 맞은편 벽 끝이 이 벽 두께 안쪽으로 비켜 있다: 그 모서리 선에서 곧게 막는다 (이 벽 끝면을 조금 돌아 들어가서 만난다)
+        e = edge.call(hi, [hi + 25.0, -0.5].min)
+        note(ax, ay, "날개벽 막음(비켜 있음 #{e.round}): 폭 #{near.round}")
+        bx = ax + nx * e; by = ay + ny * e
+        return { segs: [[bx - tx * 1.0, by - ty * 1.0, bx + tx * near, by + ty * near, nx, ny]], again: false }
+      end
+      # 맞은편 벽 끝이 방 쪽으로 비켜 있다: 벽면 선으로 그 끝 높이까지 막고, 거기서 그 모서리까지 이어 막는다
+      e = edge.call(lo, lo - 25.0)
+      note(ax, ay, "날개벽 막음(방 쪽으로 비켜 있음 #{e.round}): 폭 #{near.round}")
+      cx = ax + tx * near; cy = ay + ty * near
+      { segs: [[ax, ay, cx, cy, nx, ny], [cx - nx * 1.0, cy - ny * 1.0, cx + nx * (e + 1.0), cy + ny * (e + 1.0), -tx, -ty]], again: true }
     rescue StandardError
       nil
+    end
+
+    # 쏜 선이 가상의 벽에 먼저 맞으면 그것을 돌려준다
+    def self.hit_virt(virt, h, ox, oy, dx, dy)
+      virt.each do |ax, ay, bx, by, vnx, vny|
+        den = dx * vnx + dy * vny
+        next if den.abs < 1.0e-6
+        dist = ((ax - ox) * vnx + (ay - oy) * vny) / den
+        next if dist <= 0.01 || (h && h[0] <= dist)
+        ex = bx - ax; ey = by - ay
+        len = Math.hypot(ex, ey)
+        u = ((ox + dx * dist - ax) * ex + (oy + dy * dist - ay) * ey) / len
+        next if u < -2.0 || u > len + 2.0
+        h = den < 0 ? [dist, vnx, vny] : [dist, -vnx, -vny]
+      end
+      h
+    end
+
+    POCKET_MAX = 6.0e6     # 이보다 작은(6㎡) 막힌 공간만 한 공간으로 합친다
+    class Budget < StandardError; end
+
+    # 막으려는 자리 너머가, 다른 데로 통하지 않는 작은 막힌 공간인가 (그 자리를 막아 놓고 너머에서 한 바퀴 돌아 본다)
+    def self.pocket?(cast, segs, nx, ny)
+      ax, ay, bx, by = segs[0]
+      qx = (ax + bx) / 2.0 - nx * 150.0
+      qy = (ay + by) / 2.0 - ny * 150.0
+      n = 0
+      c2 = lambda do |ox, oy, dx, dy|
+        n += 1
+        raise Budget if n > 2500
+        hit_virt(segs, cast.call(ox, oy, dx, dy), ox, oy, dx, dy)
+      end
+      pts, = trace(c2, qx, qy, false)
+      !pts.nil? && area(pts).abs <= POCKET_MAX
+    rescue StandardError
+      false
     end
 
     # 마주 보는 두 벽 사이로 밖으로 나가는 통로 입구(현관처럼 양옆 벽이 끝나는 곳)면, 벽이 끝나는 선에서 입구를 막을 가상의 벽을 돌려준다
