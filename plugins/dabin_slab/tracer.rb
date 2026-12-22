@@ -18,7 +18,14 @@ module DabinSlab
     # 방 안의 한 점에서 시작해 벽을 따라 한 바퀴 돌며 꼭짓점을 모은다. [점들, nil] 또는 [nil, 이유]
     # tight = true 면, 방 안으로 튀어나온 날개벽(가벽) 끝과 맞은편 벽 사이의 트인 곳도 막아서 그 안쪽 공간만 방으로 본다 (바닥 내리기용)
     # pockets = true 면, 날개벽 사이로 이어진 곳이 '다른 데로 통하지 않는 작은 막힌 공간'(현관 옆 신발장 자리 같은 곳)일 때 막지 않고 한 공간으로 본다
-    def self.trace(real, x0, y0, tight = false, pockets = false)
+    # inner = true 면, 밖으로 뚫린 개구부(현관문·샤시 자리)를 벽 바깥면이 아니라 방 안쪽 면 선에서 막는다 (문틀·샤시 턱 자리는 빠진다)
+    # 다 돌고 나면 Tracer.last 에 { virt: 막은 선들, opened: 막지 않고 합친 곳이 있었나, ext: 밖으로 뚫린 곳을 막았나 } 가 남는다
+    def self.last
+      @last
+    end
+
+    def self.trace(real, x0, y0, tight = false, pockets = false, inner = false)
+      st = { opened: false, ext: false }
       # 밖으로 뚫린 개구부(현관처럼 벽을 비워 둔 곳)는 벽 바깥면 선에 '가상의 벽'을 세워 막는다 → 테두리가 벽 두께만큼 바깥면까지 나간다
       virt = []
       closed = {}
@@ -45,8 +52,28 @@ module DabinSlab
         end
         s_end = wall_end(cast, px, py, nx, ny, tx, ty, d_f - EPS - 0.5)
         if s_end
-          gap = open_gap(cast, px, py, nx, ny, tx, ty, s_end)
-          virt << gap if gap
+          gap = nil
+          if inner
+            # 안쪽 면에서 막기: 따라가던 벽면 선 그대로 맞은편 벽까지 곧게 막을 수 있으면 그렇게 한다
+            key = [(px + tx * s_end).round, (py + ty * s_end).round]
+            if !closed[key] && open_gap(cast, px, py, nx, ny, tx, ty, s_end)
+              wing = wing_gap(cast, px, py, nx, ny, tx, ty, s_end)
+              if wing
+                closed[key] = :shut
+                st[:ext] = true
+                virt.concat(wing[:segs])
+                next if wing[:again]
+                gap = :done
+              end
+            end
+          end
+          unless gap
+            gap = open_gap(cast, px, py, nx, ny, tx, ty, s_end)
+            if gap
+              virt << gap
+              st[:ext] = true
+            end
+          end
           if tight && !gap
             key = [(px + tx * s_end).round, (py + ty * s_end).round]
             unless closed[key]
@@ -54,6 +81,7 @@ module DabinSlab
               if wing && pockets && pocket?(cast, wing[:segs], nx, ny)
                 note(key[0], key[1], '날개벽: 그 너머가 막힌 작은 공간이라 막지 않음')
                 closed[key] = :open
+                st[:opened] = true
               elsif wing
                 closed[key] = :shut
                 virt.concat(wing[:segs])
@@ -62,9 +90,10 @@ module DabinSlab
             end
           end
           unless gap
-            mouth = mouth_gap(cast, px, py, nx, ny, tx, ty, s_end)
+            mouth = mouth_gap(cast, px, py, nx, ny, tx, ty, s_end, inner)
             if mouth
               virt << mouth
+              st[:ext] = true
               next          # 이제 벽 끝에 가상의 벽이 서 있으므로 같은 자리에서 다시 본다 (오목 모서리로 이어진다)
             end
           end
@@ -112,7 +141,10 @@ module DabinSlab
           nx, ny = n2x, n2y
         end
         if pts.size >= 3 && Math.hypot(cx - pts[0][0], cy - pts[0][1]) < 3.0
-          return finish(pts, x0, y0)
+          res = finish(pts, x0, y0)
+          st[:virt] = virt
+          @last = st
+          return res
         end
         pts << [cx, cy]
       end
@@ -263,7 +295,7 @@ module DabinSlab
     end
 
     # 마주 보는 두 벽 사이로 밖으로 나가는 통로 입구(현관처럼 양옆 벽이 끝나는 곳)면, 벽이 끝나는 선에서 입구를 막을 가상의 벽을 돌려준다
-    def self.mouth_gap(cast, px, py, nx, ny, tx, ty, s_end)
+    def self.mouth_gap(cast, px, py, nx, ny, tx, ty, s_end, inner = false)
       ax = px - nx * EPS + tx * s_end
       ay = py - ny * EPS + ty * s_end
       h = cast.call(ax - tx * 20.0 + nx * EPS, ay - ty * 20.0 + ny * EPS, nx, ny)
@@ -281,6 +313,20 @@ module DabinSlab
         return note(ax, ay, "입구: 폭 #{wide.round} 너머가 막혀 있음") if k == 0.5 && free.zero?
       end
       return note(ax, ay, "입구: 폭 #{wide.round} 트인 방향 #{free}/9") if free < OPEN_MIN
+      if inner
+        # 맞은편 벽 끝(문틀 자리)이 방 쪽으로 어디서 끝나는지 재서, 그 안쪽 면 선에서 막는다
+        jx = ax - tx * 20.0 + nx * (wide - EPS); jy = ay - ty * 20.0 + ny * (wide - EPS)
+        d = wall_end(cast, jx, jy, -nx, -ny, -tx, -ty, 800.0)
+        back = d ? d + 20.0 : nil
+        if back && back < s_end - EPS * 3 && back >= 45.0
+          bx = ax - tx * back; by = ay - ty * back
+          hb = cast.call(bx + nx * EPS + tx * 1.0, by + ny * EPS + ty * 1.0, nx, ny)     # 그 선 위로 이쪽 벽에서 맞은편까지 비어 있어야 한다
+          if hb.nil? || hb[0] + EPS >= wide - 5.0
+            note(ax, ay, "입구 막음(안쪽 면, #{back.round} 들어옴): 폭 #{wide.round}")
+            return [bx, by, bx + nx * wide, by + ny * wide, -tx, -ty]
+          end
+        end
+      end
       note(ax, ay, "입구 막음: 폭 #{wide.round}")
       [ax, ay, ax + nx * wide, ay + ny * wide, -tx, -ty]
     rescue StandardError
