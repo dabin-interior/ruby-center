@@ -117,7 +117,7 @@ module Dabin
         end
 
         def help
-          Sketchup.status_text = "디딤판 (폭 #{Entry.width.round}): 턱이 꺾이는 코너에 대면 ㄱ자, 턱 선 위에 대면 일자. 클릭 = 만들기 | ↑↓ = 폭 ±10 | 숫자 입력 = 폭 | Esc = 취소"
+          Sketchup.status_text = "디딤판 (폭 #{Entry.width.round}): 현관 바닥 코너에 대면 ㄱ자, 가장자리 선에 대면 그 선 길이만큼 일자. 클릭 = 만들기 | ↑↓ = 폭 ±10 | 숫자 입력 = 폭 | Esc = 취소"
           Sketchup.vcb_label = '폭'
           Sketchup.vcb_value = Entry.width.round.to_s
         end
@@ -177,7 +177,7 @@ module Dabin
         # 그 그룹 안의 '턱 면' 후보: 세워진 면이고 높이가 5~400 인 것 (한 번만 찾아 둔다)
         def raw_risers(key, path)
           @cache ||= {}
-          return @cache[key] if @cache[key]
+          return @cache[key] if @cache[key] && (@cache[key].empty? || @cache[key][0].key?(:z0))
           tr = Geom::Transformation.new
           path.each { |e| tr *= e.transformation }
           ents = path.empty? ? @model.entities : (path.last.respond_to?(:definition) ? path.last.definition.entities : path.last.entities)
@@ -197,7 +197,7 @@ module Dabin
               pa = pts[ss.index(ss.min)]; pb = pts[ss.index(ss.max)]
               a = Geom::Point3d.new(pa.x, pa.y, zhi); b = Geom::Point3d.new(pb.x, pb.y, zhi)
               next if a.distance(b) < 30.0 * MM
-              out << { a: a, b: b, n: n, zlo: zlo, zhi: zhi }
+              out << { a: a, b: b, n: n, zlo: zlo, zhi: zhi, z0: zlo, z1: zhi }
             end
           end
           @cache[key] = out
@@ -227,7 +227,11 @@ module Dabin
             good
           end
           # 단차가 너무 크면(180 넘으면) 턱이 아니라 바닥판의 바깥 옆면이다
-          side = nil if side && r[:zhi] - low > 180.0 * MM
+          r[:why] = '양쪽 바닥 높이가 턱 모양이 아님' unless side
+          if side && r[:zhi] - low > 180.0 * MM
+            r[:why] = "단차가 큼 #{((r[:zhi] - low) / MM).round}"
+            side = nil
+          end
           if side
             # 낮은 쪽이 방이어야 한다: 턱 면에서 낮은 쪽으로 350 안에 어느 높이에서나 막혀 있으면 벽 속(벽 밑 틈)이다
             room = spots.any? do |m|
@@ -237,6 +241,7 @@ module Dabin
                 h.nil? || from.distance(h[0]) >= 320.0 * MM
               end
             end
+            r[:why] = '낮은 쪽이 방이 아님(350 안에 막힘)' unless room
             side = nil unless room
           end
           if side
@@ -299,33 +304,90 @@ module Dabin
           plan_at(@ip.position)
         end
 
+        # 타일 바닥의 가장자리 조각인가: 한쪽은 그 바닥(안쪽), 반대쪽은 벽 밑이거나 더 높은 바닥(방바닥)이다.
+        # 맞으면 { a, b, n(안쪽 방향), slab(바닥판 높이), floor(타일까지 깔린 실제 바닥 높이) }
+        def edge_of(r)
+          return r[:edge] unless r[:edge].nil?
+          len = r[:a].distance(r[:b])
+          dir = r[:b] - r[:a]
+          spots = (len < 200.0 * MM ? [0.5] : [0.3, 0.7]).map { |k| r[:a].offset(dir, len * k) }
+          res = false
+          [r[:z0], r[:z1]].each do |lv|
+            [r[:n], r[:n].reverse].each do |d|
+              zs = []
+              ok = spots.all? do |m|
+                top = Geom::Point3d.new(m.x, m.y, lv + 120.0 * MM)
+                hi = @model.raytest([top.offset(d, 25.0 * MM), DOWN])
+                ho = @model.raytest([top.offset(d.reverse, 25.0 * MM), DOWN])
+                zi = hi ? hi[0].z.to_f : nil
+                zo = ho ? ho[0].z.to_f : nil
+                zs << zi if zi
+                zi && zi > lv - 3.0 * MM && zi < lv + 40.0 * MM && (zo.nil? || zo < lv - 3.0 * MM || zo > zi + 4.0 * MM)
+              end
+              next unless ok
+              res = { a: Geom::Point3d.new(r[:a].x, r[:a].y, lv), b: Geom::Point3d.new(r[:b].x, r[:b].y, lv), n: d, slab: lv, floor: zs.max }
+              break
+            end
+            break if res
+          end
+          r[:edge] = res
+        end
+
+        # 같은 줄로 이어진 가장자리 조각들을 하나로 잇는다 (턱 부분과 벽 부분이 섞여 있어도 한 줄로 쭉)
+        def edge_line(e, all)
+          a = e[:a]; b = e[:b]; fl = e[:floor]
+          changed = true
+          while changed
+            changed = false
+            all.each do |r|
+              o = edge_of(r)
+              next unless o && (o[:slab] - e[:slab]).abs < 1.0 * MM && (o[:n] % e[:n]) > 0.999 && ((o[:a] - e[:a]) % e[:n]).abs < 1.0 * MM
+              [[o[:a], o[:b]], [o[:b], o[:a]]].each do |q1, q2|
+                if q1.distance(b) < 15.0 * MM && q2.distance(a) > a.distance(b) + 1.0 * MM
+                  b = q2; changed = true; fl = [fl, o[:floor]].max
+                elsif q1.distance(a) < 15.0 * MM && q2.distance(b) > a.distance(b) + 1.0 * MM
+                  a = q2; changed = true; fl = [fl, o[:floor]].max
+                end
+              end
+            end
+          end
+          { a: a, b: b, n: e[:n], slab: e[:slab], floor: fl }
+        end
+
+        # 디딤판 윗면 높이 = 이 바닥에서 올라가는 턱의 윗높이(방바닥). 못 찾으면 nil
+        def top_of(slab, all)
+          zs = all.select { |r| (r[:z0] - slab).abs < 1.0 * MM && r[:z1] - slab > 5.0 * MM && r[:z1] - slab < 180.0 * MM }.map { |r| (r[:z1] / MM).round(1) }
+          zs.empty? ? nil : zs.max * MM          # 타일 옆면(바닥~타일 윗면)도 섞여 있으므로 가장 높은 것 = 방바닥
+        end
+
+        # 마우스 자리의 디딤판 모양: 타일 바닥 가장자리 선을 따라 일자, 두 선이 만나는 코너에서는 ㄱ자
         def plan_at(p)
           @model ||= Sketchup.active_model
           w = Entry.width * MM
           all = floors_near(p).flat_map { |key, path| raw_risers(key, path) }
-          near = all.select do |r|
-            p.z.to_f > r[:zlo] - 15.0 * MM && p.z.to_f < r[:zhi] + 15.0 * MM && seg_dist(p, r[:a], r[:b]) < 45.0 * MM
-          end
-          near = near.select { |r| real?(r) }.map { |r| joined(r, all) }
-          near = near.uniq { |r| [r[:a], r[:b]].map { |q| [(q.x / MM).round, (q.y / MM).round] }.sort }
-          return nil if near.empty?
-          # 코너: 직각으로 만나는 두 턱의 끝이 마우스 근처에서 만난다
-          near.combination(2).each do |r1, r2|
-            next unless (r1[:n] % r2[:n]).abs < 0.3 && (r1[:zhi] - r2[:zhi]).abs < 1.0 * MM
-            # 두 턱 선이 만나는 점 (끝이 몇 mm 어긋나 있어도 코너로 본다)
-            e1 = Entry.cross2(r1[:a], r1[:b] - r1[:a], r2[:a], r2[:b] - r2[:a])
-            next unless e1
-            next unless [r1, r2].all? { |r| [r[:a], r[:b]].any? { |q| q.distance(e1) < 15.0 * MM } }
-            next unless Math.hypot(p.x - e1.x, p.y - e1.y) < 80.0 * MM
-            a = [r1[:a], r1[:b]].max_by { |q| q.distance(e1) }
-            b = [r2[:a], r2[:b]].max_by { |q| q.distance(e1) }
+          near = all.select { |r| p.z.to_f > r[:z0] - 30.0 * MM && p.z.to_f < r[:z1] + 250.0 * MM && seg_dist(p, r[:a], r[:b]) < 60.0 * MM }
+          lines = near.map { |r| edge_of(r) }.select { |e| e }.map { |e| edge_line(e, all) }
+          lines = lines.uniq { |r| [r[:a], r[:b]].map { |q| [(q.x / MM).round, (q.y / MM).round] }.sort }
+          return nil if lines.empty?
+          lines.combination(2).each do |r1, r2|
+            next unless (r1[:n] % r2[:n]).abs < 0.3 && (r1[:slab] - r2[:slab]).abs < 1.0 * MM
+            c = Entry.cross2(r1[:a], r1[:b] - r1[:a], r2[:a], r2[:b] - r2[:a])
+            next unless c
+            next unless [r1, r2].all? { |r| [r[:a], r[:b]].any? { |q| q.distance(c) < 15.0 * MM } }
+            next unless Math.hypot(p.x - c.x, p.y - c.y) < 100.0 * MM
+            top = top_of(r1[:slab], all)
+            next unless top
+            a = [r1[:a], r1[:b]].max_by { |q| q.distance(c) }
+            b = [r2[:a], r2[:b]].max_by { |q| q.distance(c) }
             a2 = a.offset(r1[:n], w); b2 = b.offset(r2[:n], w)
-            v2 = Entry.cross2(a2, e1 - a, b2, e1 - b)
+            v2 = Entry.cross2(a2, c - a, b2, c - b)
             next unless v2
-            return { pts: [a, e1, b, b2, v2, a2], zlo: [r1[:zlo], r2[:zlo]].max, zhi: r1[:zhi], shape: 'ㄱ자', len: a.distance(e1) + e1.distance(b) }
+            return { pts: [a, c, b, b2, v2, a2], zlo: [r1[:floor], r2[:floor]].max, zhi: top, shape: 'ㄱ자', len: a.distance(c) + c.distance(b) }
           end
-          r = near.min_by { |q| seg_dist(p, q[:a], q[:b]) }
-          { pts: [r[:a], r[:b], r[:b].offset(r[:n], w), r[:a].offset(r[:n], w)], zlo: r[:zlo], zhi: r[:zhi], shape: '일자', len: r[:a].distance(r[:b]) }
+          r = lines.min_by { |q| seg_dist(p, q[:a], q[:b]) }
+          top = top_of(r[:slab], all)
+          return nil unless top && top - r[:floor] > 3.0 * MM
+          { pts: [r[:a], r[:b], r[:b].offset(r[:n], w), r[:a].offset(r[:n], w)], zlo: r[:floor], zhi: top, shape: '일자', len: r[:a].distance(r[:b]) }
         rescue StandardError => e
           Entry.log("디딤판 찾기 오류: #{e.class}: #{e.message}")
           nil
@@ -338,7 +400,7 @@ module Dabin
         def onMouseMove(_flags, x, y, view)
           @last = [x, y]
           @plan = find(view, x, y)
-          view.tooltip = @plan ? label : '현관 턱이 꺾이는 코너나 턱 선에 마우스를 올려 주세요'
+          view.tooltip = @plan ? label : '현관 타일 바닥의 코너나 가장자리 선에 마우스를 올려 주세요'
           view.invalidate
         end
 
@@ -461,6 +523,9 @@ module Dabin
           n.reverse! if (n % ray[1]) > 0                     # 보는 사람 쪽(방 쪽)을 향하게
           t = Z_AXIS * n
           p0 = hit[0]
+          # 디딤판 위쪽 벽에는 붙이지 않는다 (걸레받이 윗선 = 디딤판 윗면이라 붙일 높이가 없다)
+          under = @model.raytest([p0.offset(n, 30.0 * MM), Geom::Vector3d.new(0, 0, -1)])
+          return nil if under && under[1].any? { |e| e.respond_to?(:name) && e.name.to_s.start_with?('현관 디딤판') }
           zf = floor_z(p0.offset(n, 30.0 * MM))
           return nil unless zf && p0.z.to_f - zf < 2000.0 * MM && p0.z.to_f - zf > -1.0 * MM
           zc = zf + 50.0 * MM                                 # 이 높이에서 벽과 바닥이 이어지는지 본다
@@ -507,10 +572,13 @@ module Dabin
           @step.instance_variable_set(:@model, @model)
           base = Geom::Point3d.new(pt.x, pt.y, zf)
           all = @step.floors_near(base).flat_map { |key, path| @step.raw_risers(key, path) }
-          all = all.select { |r| r[:zhi] > zf + 5.0 * MM && r[:zhi] < zf + 400.0 * MM && @step.seg_dist(base, r[:a], r[:b]) < 6000.0 * MM }
-          all = all.select { |r| @step.real?(r) && (r[:zlo] - zf).abs < 3.0 * MM }
-          r = all.min_by { |q| @step.seg_dist(base, q[:a], q[:b]) }
-          r ? r[:zhi] : nil
+          # 이 바닥(타일 밑 바닥판 포함: 타일 윗면에서 40 아래까지)에서 올라가는 턱 면의 윗높이 = 방바닥 = 디딤판 윗면.
+          # 디딤판을 이미 놓아서 턱이 가려져 있어도 찾는다
+          zs = all.select do |r|
+            r[:z0] < zf + 1.0 * MM && r[:z0] > zf - 40.0 * MM && r[:z1] > zf + 5.0 * MM && r[:z1] - r[:z0] < 180.0 * MM &&
+              @step.seg_dist(base, r[:a], r[:b]) < 8000.0 * MM
+          end.map { |r| r[:z1] }
+          zs.max
         rescue StandardError => e
           Entry.log("디딤판 높이 찾기 오류: #{e.class}: #{e.message}")
           nil
@@ -587,7 +655,7 @@ module Dabin
       def commands
         st = UI::Command.new('현관 디딤판') { Entry.start(:step) }
         st.tooltip = '현관 디딤판'
-        st.status_bar_text = '턱이 꺾이는 코너에 대면 ㄱ자, 턱 선 위에 대면 일자 디딤판이 생깁니다 | ↑↓: 폭'
+        st.status_bar_text = '현관 바닥 코너에 대면 ㄱ자, 가장자리 선에 대면 그 선 길이만큼 일자 디딤판이 생깁니다 | ↑↓: 폭'
         sk = UI::Command.new('타일 걸레받이') { Entry.start(:skirt) }
         sk.tooltip = '타일 걸레받이'
         sk.status_bar_text = '현관 벽 아래쪽에 마우스를 올리고 클릭하면 바닥 위에 타일 걸레받이가 생깁니다'
