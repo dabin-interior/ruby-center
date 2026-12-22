@@ -180,7 +180,13 @@ module DabinSlab
       ztop, zbot = wall_heights(model, base, zq, mode == :floor)
       return { why: '둘레에서 벽을 찾지 못했습니다.' } unless ztop
       # 천장은 벽 맨 위쪽 테두리, 바닥은 벽 맨 아래쪽 테두리를 따라간다
-      if mode == :ceil || mode == :sink
+      if mode == :sink
+        # 바닥 내리기는 바닥 바로 위(30)에서 벽을 본다 → 창 밑의 낮은 벽(샤시 턱)도 벽으로 잡혀서 그 안쪽까지만 내려간다
+        fl = model.raytest([Geom::Point3d.new(base.x, base.y, base.z + 5.0 * MM), Geom::Vector3d.new(0, 0, -1)])
+        zf = fl ? fl[0].z.to_f : nil
+        zf = zbot.to_f if zbot && (zf.nil? || zf < zbot.to_f - 1.0 * MM)
+        zp = zf ? zf + 30.0 * MM : ztop - 40.0 * MM
+      elsif mode == :ceil
         zp = ztop - 40.0 * MM
       else
         return { why: '벽 아랫면 높이를 찾지 못해 바닥을 만들 수 없습니다.' } unless zbot
