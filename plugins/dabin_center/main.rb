@@ -212,12 +212,12 @@ module DabinCenter
   end
 
   # 알림 창. mode = :ask (업데이트할지 묻기: 업데이트 / 나중에) · :done (결과: 확인)
-  def self.pop(title, items, foot, mode, ids = [])
+  def self.pop(title, items, foot, mode, ids = [], go = '업데이트')
     @pop.close if @pop && @pop.visible?
     e = lambda { |t| ERB::Util.html_escape(t.to_s) }
     list = items.map { |n, t| %(<div class="it"><b>#{e.call(n)}</b>#{t.to_s.empty? ? '' : %(<div class="t">#{e.call(t)}</div>)}</div>) }.join
     btn = if mode == :ask
-            '<button onclick="sketchup.later()">나중에</button><button class="pri" id="go" onclick="this.disabled=true;sketchup.go()">업데이트</button>'
+            %(<button onclick="sketchup.later()">나중에</button><button class="pri" id="go" onclick="this.disabled=true;sketchup.go()">#{e.call(go)}</button>)
           else
             '<button class="pri" onclick="sketchup.later()">확인</button>'
           end
@@ -265,15 +265,23 @@ button.pri{background:#1f64d6;border-color:#1f64d6;color:#fff;font-weight:bold}b
         next unless man
         @manifest = man
         upl = man['plugins'].select { |pl| Lic.allowed?(pl['id']) && state_of(pl)[0] == :update }
-        ups = upl.map { |pl| pl['id'] == 'dabin_center' ? '설치센터' : pl['name'] }
-        what = upl.map { |pl| news_of(pl).empty? ? nil : "· #{pl['id'] == 'dabin_center' ? '설치센터' : pl['name']}: #{news_of(pl)}" }.compact.first(3)
-        next if ups.empty?
-        sig = man['published'].to_s
-        next if Sketchup.read_default(DICT, 'told', '').to_s == sig && @told       # 같은 배포에 대해 한 번 켤 때 한 번만
-        @told = true
-        Sketchup.write_default(DICT, 'told', sig)
-        # 새 버전이 있으면 무엇이 바뀌었는지 보여 주고, 업데이트할지 묻는다
-        pop('루비 새 버전이 있습니다', upl.map { |pl| [shown(pl), news_of(pl)] }, '지금 업데이트할까요?', :ask, upl.map { |pl| pl['id'] })
+        # 새로 나온 루비: 지난번까지 목록에 없던 것 (처음 한 번은 지금 목록을 '이미 본 것'으로 적어만 둔다)
+        ids = man['plugins'].map { |pl| pl['id'].to_s }
+        known = Sketchup.read_default(DICT, 'known', '').to_s.split(',')
+        fresh = known.empty? ? [] : man['plugins'].select { |pl| !known.include?(pl['id'].to_s) && Lic.allowed?(pl['id']) && state_of(pl)[0] == :none }
+        Sketchup.write_default(DICT, 'known', (known | ids).join(','))
+        next if upl.empty? && fresh.empty?
+        if fresh.empty?
+          sig = man['published'].to_s
+          next if Sketchup.read_default(DICT, 'told', '').to_s == sig && @told       # 같은 배포에 대해 한 번 켤 때 한 번만
+          @told = true
+          Sketchup.write_default(DICT, 'told', sig)
+        end
+        # 새 루비가 나왔거나 새 버전이 있으면 무엇인지 보여 주고, 설치·업데이트할지 묻는다
+        items = fresh.map { |pl| ["새 루비 · #{shown(pl)}", pl['desc'].to_s] } + upl.map { |pl| [shown(pl), news_of(pl)] }
+        title = fresh.empty? ? '루비 새 버전이 있습니다' : (upl.empty? ? '새 루비가 나왔습니다' : '새 루비가 나왔고, 새 버전도 있습니다')
+        pop(title, items, fresh.empty? ? '지금 업데이트할까요?' : (upl.empty? ? '지금 설치할까요?' : '지금 설치·업데이트할까요?'), :ask,
+            (fresh + upl).map { |pl| pl['id'] }, fresh.empty? ? '업데이트' : (upl.empty? ? '설치' : '설치·업데이트'))
       rescue StandardError => e
         log("업데이트 확인 오류: #{e.class}: #{e.message}")
       end
