@@ -278,6 +278,13 @@ module DabinFurniture
       @box = nil
       @hover = nil
       @gone = false
+      # 도어 탭(창고장 도어 · 페이크 도어)은 박스를 고르지 않는다: 샤시·중문처럼 꼭짓점 두 번 클릭 도구로 바로 넘긴다
+      if Hub.mode == 'door' && defined?(Door::PickTool)
+        @gone = true
+        @pre = nil
+        UI.start_timer(0, false) { Sketchup.active_model.select_tool(Door::PickTool.new(Door.kind)) }
+        return
+      end
       Hub.enter(self)
       help
       pre = @pre
@@ -292,6 +299,11 @@ module DabinFurniture
     # 고른 박스를 지금 탭(상부장·하부장·키큰장)의 가구로 넘긴다
     def route(box, view, later = false)
       mode = Hub.mode
+      if mode == 'door' && defined?(Door::Tool)       # 도어 탭 (창고장 도어 · 페이크 도어)
+        go = lambda { Sketchup.active_model.select_tool(Door::Tool.new(box, Door.kind)) }
+        later ? UI.start_timer(0, false) { go.call } : go.call
+        return
+      end
       if mode == 'lower' || mode == 'tall' || mode == 'closet' || (mode == 'upper' && defined?(Upper::Tool))
         go = lambda { Sketchup.active_model.select_tool(mode == 'lower' ? Lower::Tool.new(box) : (mode == 'closet' ? Closet::Tool.new(box) : (mode == 'upper' ? Upper::Tool.new(box) : Tall::Tool.new(box)))) }
         later ? UI.start_timer(0, false) { go.call } : go.call
@@ -1102,6 +1114,7 @@ load();
   load File.join(File.dirname(__FILE__), 'tall.rb')    # 주방 키큰장(기능장) + 탭 (앞 마감 맞춤 · 레일 앞 마감판 · 코너 콘센트 다시 · ㅁ자 테두리(찬넬 위부터) · 속몰딩 · 밝은 기본색 · 서랍 찬넬 · 레일 선반 · 콘센트 · 푸시문 틈 3 · EP 냉장고장 선 · 홈바장(우드 칸 + 안쪽 플랩장) · 옆 키큰장 인식 · 유리장(통 유리문 · F자 일체형 손잡이 · 프레임 색 원래대로 · 홈바 쿠스코 ZC-C90 3구 브라운 · 문·EP 앞 모서리 R1.5 · 틈 4 · 통 윗면 냉장고장처럼 · 페인트통 한 번 · 문 두 짝마다 칸막이) · 문 짝수 자동/← →)
   load File.join(File.dirname(__FILE__), 'closet.rb')  # 붙박이장 탭 (통마다 안쪽 구성 · 이케아 빌스브로 / 일체형 손잡이 · 위 몰딩 3종 · 좌대 20 보임 · 문 숨기기 · 빌스브로 120 화이트(모서리 둥글게) · 일체형 손잡이 한 번 더(오른쪽 문에만) · 검정 옷봉 + 브래킷) · 목찬넬을 냉장고 손잡이 홈 선에 맞춤 · 손잡이 3가지: 빌스브로 120 · 젤라 7717 · 손잡이 2가지(빌스브로 120 · 젤라 7717 · 오른쪽 문에만) · 반통 · 노출 서랍(한 단 295 · 손잡이 가로 · 미리보기)
   load File.join(File.dirname(__FILE__), 'upper.rb')   # 상부장 탭 (붙박이장과 같은 통 방식 · 선반 · 후드(하츠 IB60S-HZ(D)) · 몰딩 · EP · 후드 통 밑판 막기 · 후드 좌우 위치 · ㄱ자·ㄷ자 코너 자동(통끼리 바로 붙고 문 면에 휠라 · 옆 장을 못 바꾸면 알림 · 인식 범위 넓힘 + 기록 · 휠라 맨 위까지) · 통 순서 바꾸기)
+  load File.join(File.dirname(__FILE__), 'door.rb')    # 창고장 도어(드레스룸 도어 겸용) · 페이크 도어 탭 (통 없이 문틀 + 문짝 / 안 열리는 고정 문짝)
 
   unless file_loaded?(__FILE__)
     file_loaded(__FILE__)
