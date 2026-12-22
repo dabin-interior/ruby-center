@@ -6,7 +6,7 @@ begin
 rescue Exception
   nil
 end
-return unless defined?(DabinCenter::Lic) && DabinCenter::Lic.ok?
+return unless defined?(DabinCenter::Lic) && (DabinCenter::Lic.respond_to?(:allowed?) ? DabinCenter::Lic.allowed?('dabin_jungmun') : DabinCenter::Lic.ok?)
 # -----------------------------------------------------------
 # 다빈 중문 (DabinJungmun) - 로더
 require 'sketchup.rb'
