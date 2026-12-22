@@ -90,7 +90,7 @@ module Dabin
           else
             all=a+b; rebuild(group,all,c); trim_cap(group,all); other.erase!
           end
-          group.name='DABIN 젠다이·조적파티션 일체형' if contains_jendai?(group)
+          group.name='젠다이·조적파티션 일체형' if contains_jendai?(group)
         end
         group
       end
