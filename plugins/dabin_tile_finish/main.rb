@@ -121,23 +121,89 @@ module Dabin
       end
       m.select_tool(FinishTool.new)
     end
+    # 화면 아래 가운데에 뜨는 값 막대: [이름  −  값  +]. 숫자를 치고 Enter 를 눌러도 값이 바뀐다
+    module Bar
+      W=330; H=42; BTN=44
+      def self.box(view)
+        [(view.vpwidth-W)/2.0, view.vpheight-H-46.0]
+      end
+      def self.hit(view,x,y)
+        x0,y0=box(view)
+        return nil if x<x0 || x>x0+W || y<y0 || y>y0+H
+        return :plus if x>x0+W-BTN
+        return :minus if x>x0+W-BTN*2-78 && x<x0+W-BTN-78
+        :bar
+      end
+      def self.quad(x,y,w,h)
+        [Geom::Point3d.new(x,y,0),Geom::Point3d.new(x+w,y,0),Geom::Point3d.new(x+w,y+h,0),Geom::Point3d.new(x,y+h,0)]
+      end
+      def self.draw(view,title,value)
+        x0,y0=box(view)
+        view.line_stipple=''
+        view.drawing_color=Sketchup::Color.new(58,60,70,235)
+        view.draw2d(GL_QUADS,quad(x0,y0,W,H))
+        bm=x0+W-BTN*2-78; bp=x0+W-BTN
+        view.drawing_color=Sketchup::Color.new(30,130,200,255)
+        view.draw2d(GL_QUADS,quad(bm+4,y0+5,BTN-8,H-10))
+        view.draw2d(GL_QUADS,quad(bp+4,y0+5,BTN-8,H-10))
+        view.drawing_color=Sketchup::Color.new(255,255,255,255)
+        view.draw2d(GL_QUADS,quad(bm+BTN,y0+6,78,H-12))
+        white=Sketchup::Color.new(255,255,255)
+        view.draw_text(Geom::Point3d.new(x0+14,y0+11,0),title,{size:12,bold:true,color:white})
+        view.draw_text(Geom::Point3d.new(bm+BTN/2.0,y0+7,0),'−',{size:15,bold:true,color:white,align:TextAlignCenter})
+        view.draw_text(Geom::Point3d.new(bp+BTN/2.0,y0+7,0),'+',{size:15,bold:true,color:white,align:TextAlignCenter})
+        view.draw_text(Geom::Point3d.new(bm+BTN+39,y0+10,0),value.to_s,{size:13,bold:true,color:Sketchup::Color.new(20,20,30),align:TextAlignCenter})
+      rescue StandardError
+        nil
+      end
+    end
     class FinishTool
       def initialize
         @picked={}; @hover=nil; @shift=false; @busy=false; @datum=nil; @datum_pick=false
       end
       def activate
         @model=Sketchup.active_model; @s=TileFinish.settings; status
+        @model.active_view.invalidate      # 화면 아래 막대가 바로 보이게
+      end
+      def enableVCB?; true; end
+      # 벽 마감 높이 (바닥 기준에서 위로, 0 = 벽 전체)
+      def set_height(v,view)
+        if v>=0 && v<=100000
+          Sketchup.write_default(PREF,'height',v.to_f); @s=TileFinish.settings
+        else
+          UI.beep
+        end
+        status; view.invalidate
+      end
+      def onUserText(text,view)
+        t=text.to_s.gsub(/[^0-9.]/,'')
+        return UI.beep if t.empty?
+        set_height(t.to_f,view)
+      end
+      def height_label
+        @s[:height].to_f>0 ? @s[:height].to_f.round.to_s : '전체'
       end
       def deactivate(view); view.invalidate; end
       def resume(view); status; view.invalidate; end
       def status
-        Sketchup.set_status_text("타일 | 클릭: #{@s[:click]} / Shift: 추가·제외 / Enter 또는 우클릭: 생성 / B: 바닥 기준 지정 / R: 방향 반전 / Esc: 취소 | 선택 #{@picked.size}면#{@datum ? " | 기준 Z #{(@datum*25.4).round(1)}mm" : ""}#{@datum_pick ? " | 기준 바닥을 클릭하세요" : ""}",SB_PROMPT)
+        Sketchup.set_status_text("타일 | 클릭: #{@s[:click]} / Shift+바닥: 둘레 벽까지 한 번에 / Shift+벽: 추가·제외 / Enter 또는 우클릭: 생성 / B: 바닥 기준 지정 / R: 방향 반전 / Esc: 취소 | 선택 #{@picked.size}면#{@datum ? " | 기준 Z #{(@datum*25.4).round(1)}mm" : ""}#{@datum_pick ? " | 기준 바닥을 클릭하세요" : ""}",SB_PROMPT)
+        Sketchup.vcb_label='벽 마감 높이'; Sketchup.vcb_value=height_label
       end
       def onCancel(reason,view)
         @picked.clear; @hover=nil; @shift=false; @datum=nil; @datum_pick=false; status; view.invalidate
       end
       def onMouseMove(flags,x,y,view)
+        if Bar.hit(view,x,y)      # 높이 막대 위에서는 면을 잡지 않는다
+          @hover=nil; view.tooltip='벽 마감 높이: − / + 는 100 씩, 숫자를 치고 Enter 로도 바뀝니다 (0 = 벽 전체)'; view.invalidate; return
+        end
         @hover=pick(x,y,view)
+        @shift=(flags & CONSTRAIN_MODIFIER_MASK)!=0
+        if @hover && @hover[:kind]==:floor && @shift && !@datum_pick
+          ws=walls_around(@hover)
+          view.tooltip="바닥 + 둘레 벽 #{ws.size}면 (벽 높이 #{height_label}) | 클릭: 한 번에 만들기"
+          view.invalidate
+          return
+        end
         if @hover
           kind=@hover[:kind]==:floor ? '바닥' : '벽'
           thickness=@hover[:kind]==:floor ? @s[:floor] : @s[:wall]
@@ -182,6 +248,8 @@ module Dabin
         hit=Geom.intersect_line_plane(view.pickray(x,y),[Geom::Point3d.new(polys[0][0]),Geom::Vector3d.new(n)])
         return nil unless hit
         p={root:path.first,id:path.map(&:entityID),face:face,polys:polys,kind:kind,normal:n,bounds:G.bounds(polys),hit:hit.to_a.map(&:to_f)}
+        # 면의 진짜 테두리 (바깥 테두리가 맨 앞, 그 뒤는 구멍)
+        p[:loops]=([face.outer_loop]+(face.loops-[face.outer_loop])).map { |l| l.vertices.map { |v| v.position.transform(tr).to_a.map(&:to_f) } }
         p[:auto_base]=detect_floor(p) if kind==:wall && @s[:base_mode]=='자동 감지' && !@datum_pick
         p
       rescue StandardError => e
@@ -189,6 +257,11 @@ module Dabin
       end
       def onLButtonDown(flags,x,y,view)
         return if @busy
+        bar=Bar.hit(view,x,y)
+        if bar
+          set_height([@s[:height].to_f+(bar==:plus ? 100.0 : -100.0),0.0].max,view) if bar!=:bar
+          return
+        end
         p=pick(x,y,view); return unless p
         if @datum_pick
           if p[:kind]!=:floor
@@ -198,7 +271,12 @@ module Dabin
           status; view.invalidate; return
         end
         shift=@shift || (flags & CONSTRAIN_MODIFIER_MASK)!=0
-        if shift
+        if shift && p[:kind]==:floor
+          # Shift + 바닥 클릭: 바닥과 그 둘레 벽을 한 번에 만든다
+          @picked.clear; @picked[p[:id]]=p
+          walls_around(p).each { |w| @picked[w[:id]]=w }
+          finish(view)
+        elsif shift
           @picked.key?(p[:id]) ? @picked.delete(p[:id]) : @picked[p[:id]]=p
         elsif @picked.empty? && @s[:click]=='즉시 생성'
           @picked[p[:id]]=p; finish(view)
@@ -209,7 +287,7 @@ module Dabin
       end
       def onKeyDown(key,repeat,flags,view)
         case key
-        when 16; @shift=true; false
+        when 16; @shift=true; view.invalidate; false
         when 13; finish(view); true
         when 66,98; toggle_datum(view); true
         when 82,114; reverse_walls(view); true
@@ -217,7 +295,7 @@ module Dabin
         end
       end
       def onKeyUp(key,repeat,flags,view)
-        if key==16; @shift=false; end
+        if key==16; @shift=false; view.invalidate; end
         if key==13 && !@picked.empty?; finish(view); return true; end
         false
       end
@@ -291,25 +369,216 @@ module Dabin
         end
         base
       end
+      # 바닥 면 둘레의 벽들: 바닥 테두리의 변마다 바로 바깥에 벽이 서 있으면, 그 변 길이만큼의 벽 면을 만든다.
+      # (문 자리·턱처럼 벽이 없는 변은 뺀다. 벽 면 전체가 아니라 이 바닥에 닿는 만큼만이라 옆방으로 넘어가지 않는다)
+      def walls_around(fp)
+        return [] unless fp && fp[:kind]==:floor && fp[:loops].is_a?(Array) && fp[:loops][0]
+        @around ||= {}
+        key=[fp[:id],@s[:height],@s[:floor],@s[:floor_join]]
+        return @around[key] if @around.key?(key)
+        @around.clear
+        lp=straighten(fp[:loops][0])
+        lp=lp.reverse if loop_area(lp,[0.0,0.0,1.0])<0
+        zf=lp[0][2]
+        low=zf+(@s[:floor_join]=='사용' ? @s[:floor].to_f.mm : 0.0)
+        out=[]
+        lp.each_index do |i|
+          a=lp[i]; b=lp[(i+1)%lp.size]
+          d=G.sub(b,a); len=Math.hypot(d[0],d[1])
+          next if len<30.0.mm
+          u=[d[0]/len,d[1]/len,0.0]
+          inw=[-u[1],u[0],0.0]            # 바닥 안쪽
+          # 변을 따라가며 벽이 서 있는 구간만 고른다 (문 자리는 빼고 그 양옆 벽은 살린다)
+          tops=[]
+          has=lambda do |sd|
+            org=Geom::Point3d.new(a[0]+u[0]*sd+inw[0]*10.0.mm,a[1]+u[1]*sd+inw[1]*10.0.mm,low+300.0.mm)
+            hit=@model.raytest([org,Geom::Vector3d.new(-inw[0],-inw[1],0)],true)
+            next false unless hit && hit[1].last.is_a?(Sketchup::Face) && org.distance(hit[0])<40.0.mm
+            next false if hit[1].any? { |e| e.respond_to?(:get_attribute) && e.get_attribute(PREF,'generated',false) }
+            tr=Geom::Transformation.new
+            hit[1][0...-1].each { |e| tr=tr*e.transformation if e.respond_to?(:transformation) }
+            f=hit[1].last
+            next false if f.normal.transform(tr).z.abs>0.1
+            tops << f.vertices.map { |v| v.position.transform(tr).z.to_f }.max
+            true
+          end
+          edge_in=5.0.mm
+          marks=[edge_in]
+          sd=50.0.mm
+          while sd<len-edge_in
+            marks << sd; sd+=50.0.mm
+          end
+          marks << len-edge_in if len-edge_in>marks.last+1.0.mm
+          flags=marks.map { |q| has.call(q) }
+          runs=[]; start=nil
+          marks.each_index do |k|
+            if flags[k] && start.nil?
+              start=k
+            elsif !flags[k] && start
+              runs << [start,k-1]; start=nil
+            end
+          end
+          runs << [start,marks.size-1] if start
+          bis=lambda do |yes,no|       # 벽이 있는 자리(yes)와 없는 자리(no) 사이의 경계
+            9.times { mid=(yes+no)/2.0; has.call(mid) ? (yes=mid) : (no=mid) }
+            yes
+          end
+          runs.each_with_index do |(k0,k1),ri|
+            s0=k0.zero? ? 0.0 : bis.call(marks[k0],marks[k0-1])
+            s1=k1==marks.size-1 ? len : bis.call(marks[k1],marks[k1+1])
+            next if s1-s0<30.0.mm
+            top=tops.min
+            next if top.nil? || top<low+10.0.mm
+            pa=k0.zero? ? [a[0],a[1],zf] : [a[0]+u[0]*s0,a[1]+u[1]*s0,zf]
+            pb=k1==marks.size-1 ? [b[0],b[1],zf] : [a[0]+u[0]*s1,a[1]+u[1]*s1,zf]
+            rect=[pa,pb,[pb[0],pb[1],top],[pa[0],pa[1],top]]
+            mid=G.mul(G.add(pa,pb),0.5)
+            out << {root:nil,id:[:around,fp[:id],i,ri],face:fp[:face],polys:[rect],loops:[rect],kind: :wall,normal:inw,bounds:G.bounds([rect]),hit:[mid[0],mid[1],low],fixed_low:low}
+          end
+        end
+        @around[key]=out
+      rescue StandardError => e
+        puts "타일 둘레 벽: #{e.message}"; []
+      end
+      # 일직선 위에 놓인 꼭짓점을 뺀 테두리
+      def straighten(lp)
+        lp=G.clean(lp.dup)
+        changed=true
+        while changed && lp.size>3
+          changed=false
+          lp.each_index do |i|
+            a=lp[i-1]; b=lp[i]; c=lp[(i+1)%lp.size]
+            ab=G.sub(b,a); bc=G.sub(c,b); la=G.norm(G.sub(c,a))
+            next unless la>1.0e-6 && G.norm(G.cross(ab,bc))/la<1.0e-5 && G.dot(ab,bc)>0
+            lp.delete_at(i); changed=true; break
+          end
+        end
+        lp
+      end
+      def loop_area(lp,n)
+        u=[0.0,0.0,0.0]
+        (1...lp.size-1).each { |i| u=G.add(u,G.cross(G.sub(lp[i],lp[0]),G.sub(lp[i+1],lp[0]))) }
+        G.dot(u,n)/2.0
+      end
+      # 면의 테두리(바깥 + 구멍)를 높이로 자르고 세모로 나눈다. 틈 없이 나뉘었는지 확인되지 않으면 nil
+      def outline_tris(loops,n,low,high)
+        return nil unless loops.is_a?(Array) && !loops.empty?
+        cut=loops.map { |lp| straighten(G.clip(G.clip(lp,low,true),high,false)) }
+        outer=cut[0]; holes=cut[1..-1].select { |h| h.size>=3 }
+        return nil if outer.size<3
+        outer=outer.reverse if loop_area(outer,n)<0
+        want=loop_area(outer,n)-holes.sum { |h| loop_area(h,n).abs }
+        return nil unless want>1.0e-6
+        all=[outer]+holes
+        flat=Geom.tesselate(outer.map { |q| Geom::Point3d.new(q) },*holes.map { |h| h.map { |q| Geom::Point3d.new(q) } })
+        verts=all.flatten(1)
+        raw=[]
+        flat.each_slice(3) do |t|
+          next unless t.size==3
+          raw << t.map { |q| a=q.to_a.map(&:to_f); verts.min_by { |v| G.norm(G.sub(v,a)) } }
+        end
+        tris=G.repair(raw).filter_map do |tri|
+          tn=G.normal(tri); next unless tn
+          G.dot(tn,n)<0 ? tri.reverse : tri
+        end
+        return nil if tris.empty?
+        got=tris.sum { |t| loop_area(t,n) }
+        return nil unless (got-want).abs<=[want*1.0e-6,1.0e-6].max
+        return nil unless G.boundary(tris).size==all.sum(&:size)
+        tris
+      rescue StandardError => e
+        puts "타일 테두리: #{e.message}"; nil
+      end
+      # 잘라 낸 세모 조각들을 한 번 바깥 테두리로 합쳤다가 다시 나눈다.
+      # (면을 세모로 나눈 대각선이 위·아래 자르는 선과 만나는 자리에 군더더기 꼭짓점이 생기는데,
+      #  그것이 코너 맞춤으로 밀리는 모서리 바로 옆에 있으면 타일이 접혀서 찌그러진다 → 일직선 위의 꼭짓점을 없앤다)
+      def simplify(polys,n)
+        return polys if polys.empty?
+        segs=G.boundary(polys)
+        return polys if segs.size<3
+        nxt={}
+        segs.each { |a,b| k=G.key(a); return polys if nxt.key?(k); nxt[k]=[a,b] }
+        loops=[]
+        until nxt.empty?
+          k0=nxt.keys.first; k=k0; lp=[]
+          loop do
+            seg=nxt.delete(k); return polys unless seg
+            lp << seg[0]; k=G.key(seg[1])
+            break if k==k0
+          end
+          loops << lp
+        end
+        loops=loops.map do |lp|
+          changed=true
+          while changed && lp.size>3
+            changed=false
+            lp.each_index do |i|
+              a=lp[i-1]; b=lp[i]; c=lp[(i+1)%lp.size]
+              ab=G.sub(b,a); bc=G.sub(c,b); ac=G.sub(c,a)
+              la=G.norm(ac)
+              next unless la>1.0e-6 && G.norm(G.cross(ab,bc))/la<1.0e-5 && G.dot(ab,bc)>0
+              lp.delete_at(i); changed=true; break
+            end
+          end
+          lp
+        end
+        return polys if loops.any? { |lp| lp.size<3 }
+        signed=lambda { |lp| u=[0.0,0.0,0.0]; (1...lp.size-1).each { |i| u=G.add(u,G.cross(G.sub(lp[i],lp[0]),G.sub(lp[i+1],lp[0]))) }; G.dot(u,n) }
+        outer=loops.select { |lp| signed.call(lp)>0 }; holes=loops-outer
+        return polys if outer.empty? || (outer.size>1 && !holes.empty?)
+        tris=[]
+        outer.each do |lp|
+          flat=Geom.tesselate(lp.map { |q| Geom::Point3d.new(q) },*(outer.size==1 ? holes.map { |h| h.map { |q| Geom::Point3d.new(q) } } : []))
+          flat.each_slice(3) do |t|
+            next unless t.size==3
+            tri=t.map { |q| q.to_a.map(&:to_f) }
+            # 원래 꼭짓점 좌표로 맞춘다 (끝자리 오차로 이웃 조각과 어긋나지 않게)
+            tri=tri.map { |q| (outer+holes).flatten(1).min_by { |v| G.norm(G.sub(v,q)) } }
+            tn=G.normal(tri); next unless tn
+            tris << (G.dot(tn,n)<0 ? tri.reverse : tri)
+          end
+        end
+        return polys if tris.empty?
+        # 넓이가 같아야 한다 (다르면 예전 방식 그대로)
+        area=lambda { |ps| ps.sum { |q| u=[0.0,0.0,0.0]; (1...q.size-1).each { |i| u=G.add(u,G.cross(G.sub(q[i],q[0]),G.sub(q[i+1],q[0]))) }; G.norm(u)/2.0 } }
+        a0=area.call(polys); a1=area.call(tris)
+        return polys unless (a0-a1).abs<=[a0*1.0e-6,1.0e-6].max
+        # 다시 나눈 조각들의 바깥 테두리가 정리한 테두리와 변 수가 같아야 한다 (틈이 있으면 예전 방식 그대로)
+        G.boundary(tris).size==loops.sum(&:size) ? tris : polys
+      rescue StandardError => e
+        puts "타일 테두리 정리: #{e.message}"; polys
+      end
       def prepare(items)
         floors=items.select { |p| p[:kind]==:floor }
         items.filter_map do |p|
           low=high=nil
           if p[:kind]==:wall
-            low=wall_datum(p,floors)
+            low=p[:fixed_low] || wall_datum(p,floors)
             next unless low
             high=low+@s[:height].to_f.mm if @s[:height].to_f>0
           end
-          polys=G.polygons(p[:polys],p[:normal],low,high)
+          # 먼저 면의 테두리로 직접 만든다 (스케치업이 면을 나눈 세모에는 일직선으로 납작한 것이 섞여 있어
+          # 그대로 쓰면 닫힌 덩어리가 안 되는 면이 있다). 안 되면 예전처럼 세모 조각으로 만든다
+          polys=outline_tris(p[:loops],p[:normal],low,high)
+          unless polys
+            polys=G.polygons(G.repair(p[:polys]),p[:normal],low,high)
+            polys=simplify(polys,p[:normal]) if p[:kind]==:wall
+          end
           next if polys.empty?
           p.merge(clipped:polys,edges:G.vertical_edges(polys),thickness:(p[:kind]==:floor ? @s[:floor] : @s[:wall]).to_f.mm)
         end
       end
       def draw(view)
+        Bar.draw(view,'벽 마감 높이',height_label)
         list=prepare(@picked.values)
         if @hover && !@datum_pick && !@picked.key?(@hover[:id])
           hp=prepare(@picked.values+[@hover]).find { |p| p[:id]==@hover[:id] }
           draw_face(view,hp,[],Sketchup::Color.new(45,200,130,65),Sketchup::Color.new(20,175,100)) if hp
+          # Shift 를 누르고 있으면 둘레 벽도 미리 보여 준다
+          if @shift && @hover[:kind]==:floor
+            ws=prepare(walls_around(@hover))
+            ws.each { |w| draw_face(view,w,@s[:miter]=='사용' ? ws.reject { |q| q[:id]==w[:id] } : [],Sketchup::Color.new(245,157,50,70),Sketchup::Color.new(245,140,25)) }
+          end
         end
         list.each do |p|
           neigh=neighbors(p,list)
@@ -339,13 +608,15 @@ module Dabin
         end
         bb
       end
-      def add_solid(parent,p,neigh,index)
+      def add_solid(parent,p,neigh,index,ptr=nil)
         group=parent.entities.add_group
         group.name="#{p[:kind]==:floor ? '바닥' : '벽'} #{index} | #{(p[:thickness].to_f*25.4).round(2)}mm"
         group.set_attribute(PREF,'generated',true)
         # All mesh vertices are translated around a local origin to improve precision.
         origin=p[:clipped][0][0]
         group.transformation=Geom::Transformation.translation(Geom::Vector3d.new(origin))
+        # 들어갈 그룹이 옮겨져 있어도 제자리에 생기게 한다
+        group.transformation=ptr.inverse*group.transformation if ptr && !ptr.identity?
         polys=G.shell(p[:clipped],p[:normal],p[:thickness],neigh)
         mesh=Geom::PolygonMesh.new
         polys.each do |poly|
@@ -364,6 +635,77 @@ module Dabin
         raise "#{group.name}: 닫힌 입체를 만들 수 없는 면입니다. 작은 모서리 또는 겹친 면을 확인해 주세요." if group.entities.grep(Sketchup::Face).empty?
         group
       end
+      # 이 면들 바로 옆에 이미 만든 타일 묶음이 있으면 거기에 이어 넣는다 (한 욕실 = 한 묶음). 없으면 새로 만든다
+      def master_for(list)
+        mg=100.0.mm
+        ms=TileFinish.finish_groups(@model).select { |q| TileFinish.finish_master?(q) && !q.locked? }
+        near=ms.select do |q|
+          b=q.bounds
+          list.any? do |p|
+            h=p[:hit]
+            h[0]>b.min.x-mg && h[0]<b.max.x+mg && h[1]>b.min.y-mg && h[1]<b.max.y+mg && h[2]>b.min.z-mg && h[2]<b.max.z+mg
+          end
+        end
+        # 벽 면 자체가 그 묶음에 닿아 있어도 같은 방으로 본다 (맞붙은 벽을 하나씩 누를 때)
+        if near.empty?
+          near=ms.select do |q|
+            b=q.bounds
+            list.any? do |p|
+              lo,hi=G.bounds(p[:clipped])
+              lo[0]<b.max.x+mg && hi[0]>b.min.x-mg && lo[1]<b.max.y+mg && hi[1]>b.min.y-mg && lo[2]<b.max.z+mg && hi[2]>b.min.z-mg
+            end
+          end
+        end
+        g=near.min_by { |q| q.bounds.diagonal }
+        # 이 도구로 방금 만든 묶음이 가까이(3m 안) 있으면 거기에 이어 넣는다 (마주 보는 벽을 차례로 누를 때)
+        if g.nil? && @last_master && @last_master.valid? && ms.include?(@last_master)
+          b=@last_master.bounds; far=3000.0.mm
+          g=@last_master if list.any? { |p| h=p[:hit]; h[0]>b.min.x-far && h[0]<b.max.x+far && h[1]>b.min.y-far && h[1]<b.max.y+far }
+        end
+        if g
+          g.make_unique
+          return(@last_master=TileFinish.mark_master(g))
+        end
+        @last_master=TileFinish.mark_master(@model.entities.add_group)
+      end
+      # '벽 타일' 그룹에 넣은 벽 면들 (모델 좌표, 인치)
+      def wall_parts(bucket)
+        raw=bucket.get_attribute(PREF,'walls',nil)
+        return [] unless raw.is_a?(String) && !raw.empty?
+        require 'json'
+        JSON.parse(raw).map { |h| {clipped:h['c'],normal:h['n'],thickness:h['t'].to_f} }.select { |h| h[:clipped].is_a?(Array) && !h[:clipped].empty? && h[:normal].is_a?(Array) }
+      rescue StandardError
+        []
+      end
+      def save_wall_parts(bucket,all)
+        require 'json'
+        bucket.set_attribute(PREF,'walls',JSON.generate(all.map { |q| {'c'=>q[:clipped].map { |poly| poly.map { |v| v.map(&:to_f) } },'n'=>q[:normal].map(&:to_f),'t'=>q[:thickness].to_f} }))
+      rescue StandardError
+        nil
+      end
+      # 같은 벽 면을 다시 누른 것인가 (방향이 같고 범위가 겹친다 → 새것으로 바꾼다)
+      def same_wall?(a,b)
+        return false unless G.dot(a[:normal],b[:normal])>0.999
+        la,ha=G.bounds(a[:clipped]); lb,hb=G.bounds(b[:clipped])
+        d=G.dot(G.sub(la,lb),b[:normal]).abs
+        return false if d>0.5.mm
+        (0..2).all? { |i| b[:normal][i].abs>0.9 || [ha[i],hb[i]].min-[la[i],lb[i]].max>1.0.mm }
+      end
+      # 한 그룹 안에 넣은 벽 타일들을 한 덩어리로 다듬는다: 코너에서 맞닿아 속에 묻힌 면과, 같은 평면에 남은 선을 지운다
+      def weld_walls(bucket)
+        ents=bucket.entities
+        3.times do
+          inner=ents.grep(Sketchup::Face).select { |f| f.valid? && f.edges.all? { |e| e.faces.length>=3 } }
+          break if inner.empty?
+          ents.erase_entities(inner)
+        end
+        flat=ents.grep(Sketchup::Edge).select { |e| e.valid? && e.faces.length==2 && e.faces[0].normal.dot(e.faces[1].normal)>0.999999 }
+        ents.erase_entities(flat) unless flat.empty?
+        lone=ents.grep(Sketchup::Edge).select { |e| e.valid? && e.faces.empty? }
+        ents.erase_entities(lone) unless lone.empty?
+      rescue StandardError => e
+        puts "타일 벽 합치기: #{e.message}"
+      end
       def finish(view)
         return if @busy || @picked.empty?
         @busy=true; started=false
@@ -371,17 +713,47 @@ module Dabin
           raise '그룹 편집을 종료한 뒤 다시 실행해 주세요.' if @model.active_path
           raise '원본 면이 변경되었습니다. 다시 선택해 주세요.' unless @picked.values.all? { |p| p[:face].valid? }
           floors=@picked.values.select { |p| p[:kind]==:floor }
-          if @picked.values.any? { |p| p[:kind]==:wall && wall_datum(p,floors).nil? }
+          if @picked.values.any? { |p| p[:kind]==:wall && p[:fixed_low].nil? && wall_datum(p,floors).nil? }
             raise '바닥 높이를 감지하지 못했습니다. B 키로 기준 바닥을 지정한 뒤 Enter를 누르세요.'
           end
           list=prepare(@picked.values)
           raise '지정한 높이에서 생성 가능한 면이 없습니다.' if list.empty?
           @model.start_operation('타일 마감 생성',true); started=true
-          master=TileFinish.mark_master(@model.entities.add_group)
+          master=master_for(list)
           [:floor,:wall].each do |kind|
             parts=list.select { |p| p[:kind]==kind }; next if parts.empty?
-            bucket=master.entities.add_group; bucket.name=kind==:floor ? '바닥 타일' : '벽 타일'; bucket.set_attribute(PREF,'generated',true)
-            parts.each_with_index { |p,i| add_solid(bucket,p,neighbors(p,list),i+1) }
+            title=kind==:floor ? '바닥 타일' : '벽 타일'
+            bucket=master.entities.grep(Sketchup::Group).find { |q| q.valid? && q.name==title && q.get_attribute(PREF,'generated',false) }
+            if bucket
+              bucket.make_unique
+            else
+              bucket=master.entities.add_group; bucket.name=title; bucket.set_attribute(PREF,'generated',true)
+            end
+            ptr=master.transformation*bucket.transformation
+            if kind==:wall
+              # 벽 타일은 면마다 따로 그룹을 두지 않고 '벽 타일' 한 그룹 안에 한 덩어리로 넣는다.
+              # 전에 이 그룹에 넣은 벽 면들도 기억해 두었다가 함께 다시 만든다 → 하나씩 따로 눌러도 코너가 서로 맞춰진다
+              all=wall_parts(bucket)
+              parts.each do |p|
+                q={clipped:p[:clipped],normal:p[:normal],thickness:p[:thickness].to_f}
+                all.reject! { |o| same_wall?(o,q) }
+                all << q
+              end
+              all.each_with_index { |q,i| q[:kind]=:wall; q[:id]=i; q[:edges]=G.vertical_edges(q[:clipped]) }
+              loose=bucket.entities.grep(Sketchup::Face)+bucket.entities.grep(Sketchup::Edge)
+              bucket.entities.erase_entities(loose) unless loose.empty?
+              all.each_with_index do |q,i|
+                neigh=@s[:miter]=='사용' ? all.reject { |o| o.equal?(q) } : []
+                add_solid(bucket,q,neigh,i+1,ptr).explode
+              end
+              weld_walls(bucket)
+              save_wall_parts(bucket,all)
+            else
+              # 바닥 타일도 면마다 따로 그룹을 두지 않고 '바닥 타일' 한 그룹 안에 한 덩어리로 넣는다 (디딤판도 여기에 들어간다)
+              bucket.entities.grep(Sketchup::Group).select { |q| q.get_attribute(PREF,'generated',false) }.each(&:explode)
+              parts.each_with_index { |p,i| add_solid(bucket,p,neighbors(p,list),i+1,ptr).explode }
+              Entry.weld(bucket.entities)
+            end
           end
           @model.commit_operation; started=false
           skipped=@picked.length-list.length
@@ -400,8 +772,12 @@ module Dabin
     require File.join(__dir__, 'jendai')
     require File.join(__dir__, 'partition')
     require File.join(__dir__, 'join')
+    load File.join(__dir__, 'jendai_panel.rb')
     require File.join(__dir__, 'bath')
+    load File.join(__dir__, 'bath_auto.rb')
     load File.join(__dir__, 'entry.rb')
+    load File.join(__dir__, 'drain.rb')
+    load File.join(__dir__, 'bar_keep.rb')
     unless file_loaded?(__FILE__)
       cmd=UI::Command.new('타일 마감 생성') { TileFinish.start }
       cmd.tooltip='타일 마감 생성'; cmd.status_bar_text='면 클릭 / Shift 다중 선택 / Enter 생성'
@@ -412,6 +788,9 @@ module Dabin
       jo=UI::Command.new('졸리컷 젠다이') { Jendai.start(:jolly) }
       pt=UI::Command.new('조적파티션') { Partition.start }
       js=UI::Command.new('젠다이·조적파티션 설정') { Jendai.options }
+      jd=UI::Command.new('젠다이·조적파티션') { Jendai.open_panel }
+      jd.tooltip='젠다이 · 조적파티션'; jd.status_bar_text='화면 아래 막대에서 인조대리석 젠다이 / 졸리컷 젠다이 / 조적파티션 / 하프파티션을 고르고, 벽에 마우스를 올려 클릭합니다'
+      jd.small_icon=File.join(__dir__,'jendai24.png'); jd.large_icon=File.join(__dir__,'jendai48.png')
       ba=UI::Command.new('아크릴욕조') { Bath.start }
       ba.tooltip='아크릴욕조 넣기'; ba.status_bar_text='욕조 자리에 그린 바닥 사각형을 클릭하면 그 크기에 맞춘 욕조가 생깁니다 | Tab: 머리 쪽 바꾸기 / 숫자+엔터: 윗면 높이'
       ba.small_icon=File.join(__dir__,'bath24.png'); ba.large_icon=File.join(__dir__,'bath48.png')
@@ -435,16 +814,22 @@ module Dabin
         end
         on ? MF_CHECKED : MF_UNCHECKED
       end
-      @toolbar=UI::Toolbar.new('타일 마감'); @toolbar.add_item(cmd); @toolbar.add_item(opt); @toolbar.add_separator; [jen,jo,pt,js].each { |c| @toolbar.add_item(c) }; @toolbar.add_item(ba); @toolbar.add_item(bt); en=Entry.commands; en.each { |c| @toolbar.add_item(c) }; @toolbar.add_separator; @toolbar.add_item(vis); @toolbar.restore
+      @toolbar=UI::Toolbar.new('타일 마감'); @toolbar.add_item(cmd); @toolbar.add_item(opt); @toolbar.add_separator; @toolbar.add_item(jd); @toolbar.add_item(ba); en=Entry.commands; en.each { |c| @toolbar.add_item(c) }; @toolbar.add_separator; @toolbar.add_item(vis); @toolbar.restore
       @toolbar.show if @toolbar.get_last_state==TB_NEVER_SHOWN
-      menu=UI.menu('Extensions').add_submenu('타일 마감'); menu.add_item(cmd); menu.add_item(opt); menu.add_item(vis); menu.add_separator; [jen,jo,pt,js].each { |c| menu.add_item(c) }; menu.add_item(ba); menu.add_item(bt); en.each { |x| menu.add_item(x) }; menu.add_item('기존 젠다이·파티션 접합부 통합') { Join.repair }; menu.add_item('기존 젠다이 마감 전환') { Jendai.start(:convert) }; menu.add_separator; menu.add_item('선택한 타일·젠다이 그룹 통합') { TileFinish.merge_finish_groups }
-      @entry_ui=true
+      menu=UI.menu('Extensions').add_submenu('타일 마감'); menu.add_item(cmd); menu.add_item(opt); menu.add_item(vis); menu.add_separator; menu.add_item(jd); menu.add_item(js); menu.add_item(ba); menu.add_item(bt); en.each { |x| menu.add_item(x) }; menu.add_item('기존 젠다이·파티션 접합부 통합') { Join.repair }; menu.add_item('기존 젠다이 마감 전환') { Jendai.start(:convert) }; menu.add_separator; menu.add_item('선택한 타일·젠다이 그룹 통합') { TileFinish.merge_finish_groups }
+      @entry_ui=true; @sill_ui=true; @jen_ui=true
       file_loaded(__FILE__)
     end
     # 스케치업을 다시 켜기 전까지 쓰는 임시 메뉴 (도구모음 버튼은 다시 켜면 생긴다)
     unless @entry_ui
-      @entry_ui=true
+      @entry_ui=true; @sill_ui=true
       Entry.commands.each { |c| UI.menu('Extensions').add_item(c) }
     end
+    # 욕실 문턱: 스케치업을 다시 켜기 전까지 쓰는 임시 메뉴 (도구모음 버튼은 다시 켜면 생긴다)
+    unless @sill_ui
+      @sill_ui=true
+      UI.menu('Extensions').add_item(Entry.commands[2])
+    end
+    @jen_ui=true
   end
 end
