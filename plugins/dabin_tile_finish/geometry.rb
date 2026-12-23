@@ -42,6 +42,35 @@ module Dabin
         end
         clean(out)
       end
+      # 넓이가 없는 납작한 세모(세 점이 한 줄)를 없앤다: 그 긴 변을 같이 쓰는 이웃 세모를 가운데 점에서 둘로 나눈다.
+      # (그냥 버리면 이웃과 변이 어긋나서 닫힌 덩어리가 되지 않는다)
+      def repair(tris)
+        tris=tris.map { |t| t.dup }
+        200.times do
+          i=tris.index { |t| t.size==3 && normal(t).nil? }
+          break unless i
+          t=tris.delete_at(i)
+          ks=t.map { |v| key(v) }
+          next if ks.uniq.size<3
+          # 가운데 점: 나머지 두 점 사이에 놓인 점
+          mid=(0..2).find { |k| a=t[k-1]; c=t[(k+1)%3]; dot(sub(t[k],a),sub(t[k],c))<0 }
+          next unless mid
+          b=t[mid]; a=t[mid-1]; c=t[(mid+1)%3]
+          ka=key(a); kc=key(c)
+          j=tris.index { |q| q.size==3 && (kq=q.map { |v| key(v) }; kq.include?(ka) && kq.include?(kc)) }
+          next unless j
+          q=tris.delete_at(j)
+          # 이웃 세모의 돌아가는 방향을 그대로 지킨다
+          ia=q.index { |v| key(v)==ka }; ic=q.index { |v| key(v)==kc }
+          d=q[3-ia-ic]
+          if (ia+1)%3==ic
+            tris << [a,b,d] << [b,c,d]
+          else
+            tris << [c,b,d] << [b,a,d]
+          end
+        end
+        tris
+      end
       def polygons(polys, n, low=nil, high=nil)
         polys.filter_map do |poly|
           p=clip(clip(poly,low,true),high,false)
