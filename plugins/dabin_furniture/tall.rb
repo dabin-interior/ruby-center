@@ -187,6 +187,9 @@ module DabinFurniture
       e1 = sn[:cfront] && (sn[:cfront] - df).abs < 60.0 ? sn[:cfront] : df
       ez = sn[:ctop] && (sn[:ctop] - h).abs < 300.0 ? sn[:ctop] : h
       out[:notes] << "EP 를 냉장고장 선에 맞췄습니다 (깊이 #{(e1 - e0).round} · 높이 #{ez.round})." if side && sn[:cback] && (ep_l || ep_r)
+      epb = DabinFurniture.ep_back?                          # EP 를 문 뒤에 두면 EP 는 문 뒤에서 끝나고, 문이 EP 앞날까지 덮는다
+      e1 = [e1, df - DT - 2.0].min if epb
+      epm = epb ? 2.0 - ET : GAP
       pt << ['EP(왼쪽)', :ep, 0.0, ET, e0, e1, 0.0, ez] if ep_l
       pt << ['EP(오른쪽)', :ep, w - ET, w, e0, e1, 0.0, ez] if ep_r
       if o[:kind] == 'glass'
@@ -203,7 +206,7 @@ module DabinFurniture
         pt << ['유리장 뒷판 (우드)', :wood, ia, ib, db + BACK, f0, PL + T, hb - T]
         s0 = PL + T; s1 = hb - T
         ns = [[((s1 - s0) / 380.0).floor - 1, 3].max, 6].min
-        fa = x0 + (ep_l ? GAP : GAP / 2.0); fb = x1 - (ep_r ? GAP : GAP / 2.0)
+        fa = x0 + (ep_l ? epm : GAP / 2.0); fb = x1 - (ep_r ? epm : GAP / 2.0)
         gn = Tall.doors(o, fb - fa)
         gw = (fb - fa - GAP * (gn - 1)) / gn
         # 칸막이: 문 두 짝마다 한 장 (문 사이 틈 가운데). 경첩이 달리는 자리이고, 선반은 칸마다 따로
@@ -363,7 +366,7 @@ module DabinFurniture
         [zr + 90.0, zm + T + 60.0].each { |z| out[:outlets] << { x: right ? ib : ia, d: db + BACK, z: z, right: right } }
       end
       # 앞판
-      fa = x0 + (ep_l ? GAP : GAP / 2.0); fb = x1 - (ep_r ? GAP : GAP / 2.0)      # 문 좌우 끝: EP 쪽은 틈 4, 옆 장·벽 쪽은 절반(2) - 옆 장의 2 와 만나 4 가 된다
+      fa = x0 + (ep_l ? epm : GAP / 2.0); fb = x1 - (ep_r ? epm : GAP / 2.0)      # 문 좌우 끝: EP 쪽은 틈 4, 옆 장·벽 쪽은 절반(2) - 옆 장의 2 와 만나 4 가 된다
       if glass                                                # 유리문: 프레임(세로대 2 + 가로대 2) + 유리 한 장
         gn = Tall.doors(o, fb - fa)
         gw = (fb - fa - GAP * (gn - 1)) / gn
@@ -564,6 +567,7 @@ module DabinFurniture
         Lower::Build.robot(model, tr, res[:robo][:xc], res[:robo][:front], o[:robo]) if res[:robo]
         g.name = "#{{ 'bar' => '홈바장', 'glass' => '유리장' }[o[:kind]] || '기능장 (밥솥 · 전자레인지)'} #{plan[:w].round}×#{h.round}"
         g.set_attribute(DICT, 'kind', 'tall')
+        DabinFurniture.snap(g, 'tall', plan[:w], h, dd)
         g.layer = model.layers[DabinFurniture::TAG] || model.layers.add(DabinFurniture::TAG)
         res
       end
@@ -662,6 +666,12 @@ module DabinFurniture
         return UI.messagebox("만들 수 없습니다.\n#{res[:error]}") if res[:error]
         model.start_operation('박스를 기능장으로', true)
         begin
+          if @box[:split]                                          # ㄱ자·ㄷ자 덩어리: 클릭할 때는 나누지 않고, 만들 때 비로소 이 다리만 떼어 낸다 (되돌리기 한 번에 덩어리로 돌아간다)
+            nbx = DabinFurniture::BoxTool.new.split_box(model, @box, false)
+            raise 'ㄱ자 박스에서 이 다리를 떼어 내지 못했습니다.' unless nbx
+            @box = nbx
+            @sense = Tall.sense(model, plan, @box[:d])
+          end
           Build.build(model, plan, @box[:h], @box[:d], Tall.opts, sense)
           gone = @box[:ents].select(&:valid?)
           model.active_entities.erase_entities(gone) unless gone.empty?
@@ -725,7 +735,7 @@ module DabinFurniture
     module Panel
       def self.close
         DabinFurniture::Hub.keep(@dlg)
-        @dlg.close if @dlg && @dlg.visible?
+        DabinFurniture::Hub.shut(@dlg)
       rescue StandardError
         nil
       end
@@ -784,7 +794,7 @@ label{display:inline-flex;align-items:center;gap:5px;margin-right:12px}
     <div class="box"><h4>알아서 맞춘 것</h4><div id="notes"></div></div>
   </div>
 </div>
-<div class="foot"><button onclick="sketchup.cancel()">취소</button><button class="ok" onclick="sketchup.apply()">만들기</button></div>
+<div class="foot"><button onclick="sketchup.change(JSON.stringify({reset:1}))" style="margin-right:auto" title="문 짝수·선반·아래 칸을 처음 상태로 되돌립니다 (종류·몰딩·EP 는 그대로)">초기화</button><button onclick="sketchup.cancel()">취소</button><button class="ok" onclick="sketchup.apply()">만들기</button></div>
 <script>
 var LOWS=#{LOWS.to_json},S=null;
 function el(i){return document.getElementById(i);}
@@ -806,6 +816,7 @@ function pic(){var o='',W=S.w,H=S.h,k=Math.min(240/W,400/H),x0=(300-W*k)/2,by=43
   if(f.zs){o+='<text x="'+(x0+W*k+6)+'" y="'+(by-f.zs*k+4)+'" font-size="10.5" fill="#4a5564">찬넬 '+Math.round(f.zs)+'</text>';}
   if(f.zl){o+='<text x="'+(x0+W*k+6)+'" y="'+(by-f.zl*k+4)+'" font-size="10.5" fill="#4a5564">'+Math.round(f.zl)+'</text>';}
   o+='<text x="150" y="'+(by+20)+'" font-size="12" font-weight="bold" fill="#4a5564" text-anchor="middle">'+Math.round(W)+' × '+Math.round(H)+'</text>';
+  (S.parts||[]).forEach(function(p){if(p[0]!='door'||p[2]-p[1]<80||p[6]-p[5]<60)return;o+='<text x="'+(x0+(p[1]+p[2])/2*k)+'" y="'+(by-(p[5]+p[6])/2*k+(p[6]-p[5]>400?-14:4))+'" font-size="10.5" font-weight="bold" fill="#1857c2" text-anchor="middle" style="pointer-events:none">'+Math.round(p[2]-p[1])+'</text>';});
   el('pic').innerHTML=o;}
 function setState(s){S=s;
   el('size').textContent=s.ghost?'예시 크기 — 박스 앞면을 클릭하면 그 자리에 만듭니다':'박스 '+Math.round(s.w)+' × '+Math.round(s.h)+' × '+Math.round(s.d);
@@ -837,6 +848,10 @@ setState(#{state(tool).to_json});
         rescue StandardError
           {}
         end
+        if v['reset'].to_i == 1                                     # 초기화: 문 짝수 자동 · 선반 1단 · 아래 칸 기본. 종류(기능장·홈바장·유리장)·몰딩·EP 는 그대로
+          Sketchup.write_default(DICT, 'tall_dn', 0); Sketchup.write_default(DICT, 'tall_shelves', 1); Sketchup.write_default(DICT, 'tall_low', 'door')
+          return
+        end
         Sketchup.write_default(DICT, 'tall_low', v['low'].to_s) if LOWS.key?(v['low'].to_s)
         Sketchup.write_default(DICT, 'tall_mould', v['mould'].to_s) if %w[in none].include?(v['mould'].to_s)
         Sketchup.write_default(DICT, 'tall_kind', v['kind'].to_s) if %w[func bar glass].include?(v['kind'].to_s)
@@ -849,11 +864,11 @@ setState(#{state(tool).to_json});
       def self.show(tool)
         close
         # 박스를 새로 고를 때마다 EP 는 다시 알아서 정한다 (냉장고장 쪽은 빼고)
-        unless tool.ghost?
+        unless tool.ghost? || (tool.instance_variable_get(:@box) || {})[:edit]      # (만들어 둔 키큰장을 고칠 때는 그때 설정 그대로)
           Sketchup.write_default(DICT, 'tall_ep_l', 'auto'); Sketchup.write_default(DICT, 'tall_ep_r', 'auto')
           Sketchup.write_default(DICT, 'tall_dn', 0)          # 문 짝수도 박스 가로에 맞춰 다시 자동으로
         end
-        @dlg = UI::HtmlDialog.new(dialog_title: '가구', preferences_key: 'DabinFurnitureTall2', width: 720, height: 790, resizable: true, style: UI::HtmlDialog::STYLE_UTILITY)
+        @dlg = DabinFurniture::Hub.dialog(dialog_title: '가구', preferences_key: 'DabinFurnitureTall2', width: 720, height: 790, resizable: true, style: UI::HtmlDialog::STYLE_UTILITY)
         dlg = @dlg
         dlg.add_action_callback('change') do |_ctx, json|
           store(json)
@@ -870,16 +885,69 @@ setState(#{state(tool).to_json});
         dlg.add_action_callback('cancel') { |_ctx| tool.cancel }
         dlg.set_html(html(tool))
         dlg.set_on_closed { tool.closed }
-        DabinFurniture::Hub.place(dlg)
-        dlg.show
+        DabinFurniture::Hub.present(dlg)
       end
     end
   end
 
   # ================= 탭 (상부장 · 하부장 · 주방 키큰장): 가구 버튼을 누르면 설정창이 바로 뜬다 =================
+  # 옆 마감 EP 의 자리 (모든 가구 공통): 문 앞 = EP 가 문 면까지 나와 정면에서 보인다 / 문 뒤 = EP 가 문 뒤에서 끝나고 문이 EP 앞날을 덮는다
+  # 만든 가구를 다시 클릭해서 고치기: 만들 때의 설정(탭 · 크기 · 설정값)을 가구에 적어 두고, 클릭하면 그대로 불러온다
+  remove_const(:SNAP) if const_defined?(:SNAP)      # 파일을 다시 읽을 때 새 목록(신발장 등)이 꼭 들어가게 한다
+  SNAP = { 'closet' => %w[closet_mods closet_handle closet_mould closet_half closet_hpos closet_n closet_ep_l closet_ep_r ep_side],
+           'shoe' => %w[shoe_mods closet_handle shoe_mould shoe_half shoe_hpos shoe_n shoe_ep_l shoe_ep_r shoe_float shoe_fh shoe_lf shoe_lo shoe_oz shoe_oh shoe_ch shoe_sn ep_side],
+           'vanity' => %w[vanity_mod closet_handle vanity_mould vanity_ep_l vanity_ep_r ep_side],
+           'tall' => %w[tall_dn tall_kind tall_shelves tall_mould tall_low tall_ep_l tall_ep_r ep_side],
+           'upper' => %w[up_mods up_n up_half up_mould up_ep_l up_ep_r ep_side] }.freeze
+
+  def self.snap(g, tab, w, h, d)
+    pf = {}
+    (SNAP[tab] || []).each { |k| v = Sketchup.read_default(DICT, k, nil); pf[k] = v unless v.nil? }
+    g.set_attribute(DICT, 'tab', tab)
+    g.set_attribute(DICT, 'dim', [w.to_f, h.to_f, d.to_f])
+    g.set_attribute(DICT, 'prefs', pf.to_json)
+  rescue StandardError => e
+    log("설정 적어 두기 오류: #{e.class}: #{e.message}")
+  end
+
+  def self.read_snap(g)
+    tab = g.get_attribute(DICT, 'tab').to_s
+    dim = g.get_attribute(DICT, 'dim')
+    return nil unless g.is_a?(Sketchup::Group) && SNAP.key?(tab) && dim.is_a?(Array) && dim.size == 3
+    pf = JSON.parse(g.get_attribute(DICT, 'prefs').to_s)
+    return nil unless pf.is_a?(Hash)
+    tr = et * g.transformation
+    right = Geom::Vector3d.new(tr.xaxis.x, tr.xaxis.y, 0); out = Geom::Vector3d.new(-tr.yaxis.x, -tr.yaxis.y, 0)
+    return nil if right.length.to_f < 1.0e-9 || out.length.to_f < 1.0e-9
+    right.normalize!; out.normalize!
+    st = begin
+      JSON.parse(g.get_attribute(DICT, 'steps').to_s)
+    rescue StandardError
+      nil
+    end
+    { ents: [g], plan: { origin: tr.origin, right: right, out: out, w: dim[0].to_f }, h: dim[1].to_f, d: dim[2].to_f, edit: true, tab: tab, prefs: pf, steps: st }
+  rescue StandardError => e
+    log("만든 가구 읽기 오류: #{e.class}: #{e.message}")
+    nil
+  end
+
+  def self.load_snap(box)
+    box[:prefs].each { |k, v| Sketchup.write_default(DICT, k, v) if SNAP[box[:tab]].include?(k) }
+    if box[:tab] == 'closet' || box[:tab] == 'shoe'
+      Sketchup.write_default(DICT, "#{box[:tab]}_empty", 0)
+      Sketchup.write_default(DICT, "#{box[:tab]}_manual", 1)
+    end
+    Sketchup.write_default(DICT, 'hub_tab', box[:tab])
+  end
+
+  def self.ep_back?
+    Sketchup.read_default(DICT, 'ep_side', 'front').to_s == 'back'
+  end
+
   module Hub
-    remove_const(:TABS) if const_defined?(:TABS) && !(TABS.size == 5 && TABS.last[0] == 'door')
-    TABS = [%w[upper 상부장], %w[lower 하부장], ['tall', '주방 키큰장'], %w[closet 붙박이장], %w[door 도어]].freeze unless const_defined?(:TABS)
+    remove_const(:TABS) if const_defined?(:TABS) && !(TABS.size == 7 && TABS[4][0] == 'shoe')
+    remove_const(:TABS) if const_defined?(:TABS)      # 탭이 늘면(아일랜드) 다시 읽을 때 새 목록이 들어가게
+    TABS = [%w[upper 상부장], %w[lower 하부장], %w[island 아일랜드], ['tall', '주방 키큰장'], %w[closet 붙박이장], %w[shoe 신발장], %w[vanity 화장대], %w[door 도어]].freeze
 
     class << self
       attr_accessor :box, :live
@@ -887,15 +955,94 @@ setState(#{state(tool).to_json});
 
     # 가구 도구가 켜질 때·꺼질 때 부른다. 다른 가구 도구로 넘어가는 중이 아니라 선택 도구 등으로 나간 것이면(스페이스),
     # 설정창이 꺼진 채로 두지 않고 지금 탭의 설정창을 같은 자리에 다시 띄워 둔다. 닫는 것은 창의 X 로만 한다.
+    # 되돌리기(Ctrl+Z)를 하면 스케치업이 가구 도구를 꺼 버려서, 설정창은 떠 있는데 박스가 안 골라지는 일이 있다.
+    # 되돌리기 직전까지 가구 도구가 켜져 있었고 설정창이 떠 있으면, 박스 고르기 도구를 다시 켠다
+    class UndoWatch < Sketchup::ModelObserver
+      def onTransactionUndo(_model); DabinFurniture::Hub.after_undo; end
+      def onTransactionRedo(_model); DabinFurniture::Hub.after_undo; end
+    end
+
+    # 가구 설정창이 떠 있으면, 선택 도구로 만든 가구를 클릭하기만 해도 (만들기를 누르지 않아도) 그 가구의 설정을 불러와 고친다
+    class PickWatch < Sketchup::SelectionObserver
+      def onSelectionBulkChange(sel); DabinFurniture::Hub.picked(sel); end
+      def onSelectionAdded(sel, _e = nil); DabinFurniture::Hub.picked(sel); end
+    end
+
+    def self.picked(sel)
+      return                                               # 쓰지 않는다: 인식은 가구 버튼이나 '가구 인식' 버튼을 누른 뒤에만 한다 (그냥 클릭으로는 아무 일도 없게)
+      return unless live.nil? && sel && sel.size == 1
+      g = sel.first
+      return unless g.is_a?(Sketchup::Group) && g.get_attribute(DICT, 'kind')
+      UI.start_timer(0, false) do
+        begin
+          m = Sketchup.active_model
+          if live.nil? && ghost_up? && g.valid? && m.selection.size == 1 && m.selection.first.equal?(g)
+            box = g.get_attribute(DICT, 'tab') ? DabinFurniture.read_snap(g) : (g.get_attribute(DICT, 'kind') == 'lower' ? Lower.read_made(m, g) : nil)
+            if box
+              if box[:tab]
+                DabinFurniture.load_snap(box)
+              else
+                Lower.load_cfg(box[:cfg])
+                Sketchup.write_default(DICT, 'hub_tab', 'lower')
+              end
+              m.selection.clear
+              self.box = nil
+              m.select_tool(BoxTool.new(box))
+            end
+          end
+        rescue StandardError => e
+          DabinFurniture.log("만든 가구 클릭해서 고치기 오류: #{e.class}: #{e.message}")
+        end
+      end
+    end
+
+    def self.after_undo
+      UI.start_timer(0.2, false) do
+        begin
+          if live.nil? && @left_at && Time.now - @left_at < 3.0 && ghost_up?
+            Sketchup.active_model.select_tool(BoxTool.new)
+          end
+        rescue StandardError => e
+          DabinFurniture.log("되돌린 뒤 가구 도구 다시 켜기 오류: #{e.class}: #{e.message}")
+        end
+      end
+    end
+
+    def self.watch_undo
+      m = Sketchup.active_model
+      return if m.nil? || (@undo_model.equal?(m) && @undo_obs && @pick_obs)
+      begin
+        @undo_model.remove_observer(@undo_obs) if @undo_model && @undo_obs && @undo_model.valid?
+        @undo_model.selection.remove_observer(@pick_obs) if @undo_model && @pick_obs && @undo_model.valid?
+      rescue StandardError
+        nil
+      end
+      @undo_obs = UndoWatch.new                                # 변수에 잡아 둔다 (안 잡아 두면 루비가 치워 버린다)
+      @undo_model = m
+      m.add_observer(@undo_obs)
+      @pick_obs = PickWatch.new
+      m.selection.add_observer(@pick_obs)
+    rescue StandardError => e
+      DabinFurniture.log("되돌리기 지켜보기 오류: #{e.class}: #{e.message}")
+    end
+
     def self.enter(tool)
+      watch_undo
       self.live = tool
       @ghost = nil unless tool.is_a?(BoxTool)      # 박스를 고른 가구 도구는 자기 설정창을 띄운다
     end
 
     def self.leave(tool)
+      @left_at = Time.now if live.equal?(tool)
+      self.box = nil if live.equal?(tool) && !tool.is_a?(BoxTool)      # 가구 도구에서 나가면(스페이스 등) 고쳐 보던 박스·가구는 잊는다 — 나중에 탭을 눌렀을 때 옛것에 다시 붙지 않게
       self.live = nil if live.equal?(tool)
+      up = begin
+        @shared && @shared.visible? ? true : false      # 가구 창을 X 로 닫아 둔 상태면, 스페이스로 나갈 때 다시 띄우지 않는다
+      rescue StandardError
+        false
+      end
       UI.start_timer(0, false) do
-        if live.nil?
+        if live.nil? && up
           idle
           Sketchup.focus if Sketchup.respond_to?(:focus)      # 다시 뜬 설정창이 키보드를 가져가지 않게 스케치업으로 돌려준다
         end
@@ -942,7 +1089,10 @@ setState(#{state(tool).to_json});
 
     def self.tabs_html(cur)
       btn = TABS.map { |k, n| "<button class=\"#{k == cur ? 'on' : ''}\" onclick=\"sketchup.tab('#{k}')\">#{n}</button>" }.join
-      "<style>.hubtabs{display:flex;gap:4px;padding:8px 12px 0;background:#dfe4ec}.hubtabs button{border:0;background:#cdd4df;color:#4a5564;border-radius:9px 9px 0 0;padding:9px 20px;font-size:14px;font-family:inherit;cursor:pointer}.hubtabs button.on{background:#fff;color:#1857c2;font-weight:bold}</style><div class=\"hubtabs\">#{btn}</div><script>document.addEventListener('keydown',function(e){if((e.key==' '||e.code=='Space')&&!/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)){e.preventDefault();e.stopPropagation();if(document.activeElement&&document.activeElement.blur){document.activeElement.blur();}sketchup.space();}},true);</script>"
+      eb = DabinFurniture.ep_back?
+      pick = cur == 'door' ? '' : "<div class=\"hubpick\"><button onclick=\"sketchup.tab('pick')\">가구 인식</button><span>누른 다음, 가구로 바꿀 박스나 고칠 가구를 클릭하세요</span></div>"
+      btn += "<span class=\"epside\">EP<i class=\"#{eb ? '' : 'on'}\" onclick=\"sketchup.tab('ep:front')\">문 앞</i><i class=\"#{eb ? 'on' : ''}\" onclick=\"sketchup.tab('ep:back')\">문 뒤</i></span>" unless cur == 'door'
+      "<style>.epside{margin-left:auto;display:flex;align-items:center;gap:4px;font-size:12px;color:#4a5564;padding-bottom:6px}.epside i{font-style:normal;border:1px solid #b9c2d0;background:#fff;border-radius:12px;padding:3px 10px;cursor:pointer}.epside i.on{background:#1f64d6;border-color:#1f64d6;color:#fff;font-weight:bold}.hubpick{display:flex;align-items:center;gap:10px;padding:8px 12px;background:#fff;border-bottom:1px solid #dde2ea}.hubpick button{border:0;background:#1f64d6;color:#fff;font-weight:bold;border-radius:8px;padding:8px 18px;font-size:14px;font-family:inherit;cursor:pointer}.hubpick button:active{background:#174fae}.hubpick span{font-size:12px;color:#7a8494}.hubtabs{display:flex;gap:4px;padding:8px 12px 0;background:#dfe4ec}.hubtabs button{border:0;background:#cdd4df;color:#4a5564;border-radius:9px 9px 0 0;padding:9px 9px;white-space:nowrap;font-size:13px;font-family:inherit;cursor:pointer}.hubtabs button.on{background:#fff;color:#1857c2;font-weight:bold}</style><div class=\"hubtabs\">#{btn}</div>#{pick}<script>document.addEventListener('keydown',function(e){if((e.key==' '||e.code=='Space')&&!/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)){e.preventDefault();e.stopPropagation();if(document.activeElement&&document.activeElement.blur){document.activeElement.blur();}sketchup.space();}},true);</script>"
     end
 
     # 창을 닫기 전에 자리를 기억해 두었다가, 다음 창(다른 탭)을 같은 자리에 연다
@@ -959,6 +1109,109 @@ setState(#{state(tool).to_json});
       nil
     end
 
+    # 가구 설정창은 탭이 달라도 창 하나를 같이 쓴다: 탭을 누르거나 박스를 고를 때 창을 닫았다 새로 띄우지 않고 내용만 바꾼다 (깜빡이지 않게).
+    # 닫기는 잠깐 미뤄 두었다가, 그 사이에 다른 설정창이 뜨면 닫지 않고 그대로 이어 쓴다
+    def self.dialog(opts)
+      @shut_id = @shut_id.to_i + 1
+      @pending = nil
+      @owner = opts[:preferences_key].to_s                     # 지금 이 창에 어느 탭의 내용이 떠 있는가
+      if @shared && @shared.visible?
+        begin
+          cw, ch = @shared.get_size
+          @shared.set_size([cw, opts[:width].to_i].max, [ch, opts[:height].to_i].max) if cw < opts[:width].to_i || ch < opts[:height].to_i
+        rescue StandardError
+          nil
+        end
+        # 창을 이어 쓸 때: 앞 탭이 달아 둔 버튼 동작이 남아 새 탭에서 엉뚱하게 불리지 않게 모두 비운다 (새 탭이 곧 자기 것을 다시 단다)
+        %w[apply auto cancel change doors hoodstep kind pick space step tab].each { |nm| @shared.add_action_callback(nm) { |*_a| nil } }
+        return @shared
+      end
+      DabinFurniture.log("설정창: 새로 띄움 (#{@owner})")
+      @shared = UI::HtmlDialog.new(opts.merge(dialog_title: '가구', preferences_key: 'DabinFurnitureOne'))
+      # 창이 뜨기 전에 모든 버튼 이름을 미리 달아 둔다: 창이 뜬 뒤에 처음 다는 이름은 버튼을 눌러도 불리지 않는다
+      #   (기다리는 화면처럼 탭 버튼만 있는 화면으로 창이 처음 뜨면, 나중에 그 창에 들어오는 가구 설정의 버튼이 전부 먹지 않았다)
+      %w[apply auto cancel change doors hoodstep kind pick space step tab].each { |nm| @shared.add_action_callback(nm) { |*_a| nil } }
+      # 창의 X 를 누르면 가구를 완전히 끈다: 어느 탭이 '닫힘' 동작을 달든, 먼저 여기로 알려 오게 한다
+      def @shared.set_on_closed(&blk)
+        super() do
+          DabinFurniture::Hub.x_closed
+          blk.call if blk
+        end
+      end
+      @shared.set_on_closed {}
+      @shared
+    end
+
+    # 사용자가 창의 X 를 눌렀다: 가구 도구에서 나가 선택 도구로 가고, 그 바람에 창이 다시 뜨지 않게 잠깐 막는다
+    def self.x_closed
+      return if @self_close                       # 루비가 닫은 것(탭을 바꿀 때 등)은 X 가 아니다
+      @x_at = Time.now
+      UI.start_timer(0, false) do
+        begin
+          self.box = nil
+          Sketchup.active_model.select_tool(nil)
+        rescue StandardError
+          nil
+        end
+      end
+    rescue StandardError
+      nil
+    end
+
+    def self.present(dlg)
+      return if dlg.visible?
+      return if @x_at && Time.now - @x_at < 1.0   # 방금 X 로 닫았다: 다시 띄우지 않는다
+      place(dlg)
+      dlg.show
+    end
+
+    def self.shut(dlg)
+      return unless dlg && dlg.visible?
+      @shut_id = @shut_id.to_i + 1
+      id = @shut_id
+      @pending = dlg
+      UI.start_timer(0.2, false) do
+        begin
+          if @shut_id == id && @pending
+            @pending = nil
+            DabinFurniture.log('설정창: 닫음') if dlg.visible?
+            if dlg.visible?
+              @self_close = true
+              begin
+                dlg.close
+              ensure
+                @self_close = false
+              end
+            end
+          end
+        rescue StandardError
+          nil
+        end
+      end
+    end
+
+    def self.adopt
+      @shut_id = @shut_id.to_i + 1
+      @pending = nil
+    end
+
+    def self.owner; @owner.to_s; end
+    # 가구 창이 지금 떠 있는가 (닫히는 중인 것은 빼고)
+    def self.window_up?
+      @shared && @shared.visible? && !pending?(@shared) ? true : false
+    rescue StandardError
+      false
+    end
+
+    def self.front
+      return unless window_up? && @shared.respond_to?(:bring_to_front)
+      @shared.bring_to_front
+      Sketchup.focus if Sketchup.respond_to?(:focus)      # 키보드는 스케치업에 그대로 둔다
+    rescue StandardError
+      nil
+    end
+    def self.pending?(dlg); !@pending.nil? && @pending.equal?(dlg); end
+
     def self.close_all
       Panel.close
       Lower::Panel.close
@@ -972,24 +1225,55 @@ setState(#{state(tool).to_json});
     # 지금 탭의 예시 설정창(박스를 고르기 전 창)이 이미 떠 있는가
     def self.ghost_up?
       return false unless @ghost == mode
-      pan = { 'lower' => Lower::Panel, 'tall' => Tall::Panel, 'closet' => (defined?(Closet::Panel) ? Closet::Panel : nil), 'upper' => (defined?(Upper::Panel) ? Upper::Panel : nil),
+      pan = { 'lower' => Lower::Panel, 'tall' => Tall::Panel, 'closet' => (defined?(Closet::Panel) ? Closet::Panel : nil), 'vanity' => (defined?(Closet::Panel) ? Closet::Panel : nil), 'shoe' => (defined?(Closet::Panel) ? Closet::Panel : nil), 'upper' => (defined?(Upper::Panel) ? Upper::Panel : nil),
               'door' => (defined?(Door::Panel) ? Door::Panel : nil) }[mode]
+      return window_up? && owner == 'DabinFurnitureIdle' unless mode == 'door'      # 도어 말고는 '기다리는 화면' 하나를 같이 쓴다
       d = pan && pan.instance_variable_get(:@dlg)
-      d && d.visible? ? true : false
+      d && d.visible? && !pending?(d) ? true : false
     rescue StandardError
       false
     end
 
     def self.ghost=(m); @ghost = m; end
 
+    # 박스를 고르기 전 · 가구 도구에서 나온 뒤의 화면: 예시 가구는 보여 주지 않고, 탭과 '가구 인식' 버튼, 안내 글만 둔다
+    def self.idle_page
+      m = mode
+      dlg = dialog(dialog_title: '가구', preferences_key: 'DabinFurnitureIdle', width: 730, height: 260, resizable: true, style: UI::HtmlDialog::STYLE_UTILITY)
+      dlg.add_action_callback('tab') { |_ctx, t| DabinFurniture::Hub.switch(t) }
+      dlg.add_action_callback('space') { |_ctx| DabinFurniture::Hub.space }
+      nm = (TABS.find { |t| t[0] == m } || [m, '가구'])[1]
+      dlg.set_html(<<-HTML)
+<!DOCTYPE html><html><head><meta charset="UTF-8"><style>
+*{box-sizing:border-box}body{margin:0;font-family:'Malgun Gothic','Segoe UI',sans-serif;background:#eef1f5;color:#1f2733;user-select:none;font-size:13px}
+.msg{margin:18px 14px;background:#fff;border:1px solid #dde2ea;border-radius:10px;padding:22px 20px;line-height:1.9;font-size:14px}
+.msg b{color:#1857c2}.msg span{color:#7a8494;font-size:12.5px}
+</style></head><body>
+#{tabs_html(m)}
+<div class="msg"><b>#{nm}</b> — 위의 <b>가구 인식</b>을 누른 다음, 가구로 바꿀 박스나 고칠 가구를 클릭하세요.<br><span>클릭하면 그 박스 크기에 맞춘 설정과 그림이 여기에 뜹니다.</span></div>
+</body></html>
+      HTML
+      dlg.set_on_closed {}
+      present(dlg)
+      @ghost = m
+    rescue StandardError => e
+      DabinFurniture.log("기다리는 화면 오류: #{e.class}: #{e.message}")
+    end
+
     def self.idle
-      return if ghost_up?          # 같은 창이 이미 떠 있으면 닫았다 다시 띄우지 않는다 (스페이스를 누를 때 깜빡이지 않게)
+      if ghost_up?                 # 같은 창이 이미 떠 있으면 닫았다 다시 띄우지 않는다 (스페이스를 누를 때 깜빡이지 않게)
+        front if live.is_a?(BoxTool)      # 가구 버튼·가구 인식을 누른 것이면 떠 있던 창을 앞으로
+        return
+      end
       close_all
       @ghost = mode
+      return idle_page unless mode == 'door'                      # 박스를 고르기 전에는 예시 화면을 보여 주지 않는다 (탭 · 가구 인식 버튼만)
       case mode
       when 'lower' then Lower::Panel.show(Lower::Ghost.new)
       when 'tall' then Tall::Panel.show(Tall::Ghost.new)
       when 'closet' then Closet::Panel.show(Closet::Ghost.new)
+      when 'shoe' then Closet::Panel.show(Closet::SGhost.new)        # 신발장 탭
+      when 'vanity' then Closet::Panel.show(Closet::VGhost.new)      # 화장대 탭 (붙박이장과 같은 창을 통 하나짜리로)
       when 'door' then Door::Panel.show(Door::PickTool.new(Door.kind))      # 설정창만 먼저 띄운다 (창을 만지면 넣기 도구가 켜진다)
       else defined?(Upper::Panel) ? Upper::Panel.show(Upper::Ghost.new) : Panel.show(nil)
       end
@@ -999,6 +1283,12 @@ setState(#{state(tool).to_json});
 
     # 탭을 바꾼다. 이미 박스를 골랐으면 그 박스를 새 탭의 가구로 다시 보여 준다
     def self.switch(tab)
+      return again if tab.to_s == 'pick'                   # 탭 줄 아래의 '가구 인식' 버튼: 박스·만든 가구를 고르는 도구를 켠다
+      if tab.to_s.start_with?('ep:')                       # 탭 줄의 'EP 문 앞 / 문 뒤' 버튼: 설정을 바꾸고 지금 탭을 다시 그린다
+        Sketchup.write_default(DICT, 'ep_side', tab.to_s == 'ep:back' ? 'back' : 'front')
+        tab = mode
+        @ghost = nil
+      end
       return unless TABS.any? { |t| t[0] == tab.to_s }
       Sketchup.write_default(DICT, 'hub_tab', tab.to_s)
       b = box
