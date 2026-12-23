@@ -44,6 +44,49 @@ module DabinSlab
   end
 
   # 화면 아래 가운데에 뜨는 값 막대: [이름  −  값  +]. 숫자를 치고 Enter 를 눌러도 값이 바뀐다
+  # 화면 아래 막대가, 휠·Shift 로 화면을 돌리거나 옮기는 동안에도 사라지지 않게 한다 (그동안만 오버레이로 같은 막대를 그린다)
+  module BarKeep
+    ID = 'dabin.slab.bar' unless const_defined?(:ID)
+    if defined?(Sketchup::Overlay)
+      class Ov < Sketchup::Overlay
+        attr_accessor :painter
+        def initialize
+          super(ID, '천장·바닥 — 화면 아래 막대', description: '화면을 돌리는 동안에도 화면 아래 설정 막대를 보여 줍니다.')
+        end
+
+        def draw(view)
+          @painter.call(view) if @painter
+        rescue StandardError
+          nil
+        end
+      end
+    end
+
+    def self.hold(model, &blk)
+      return unless defined?(Sketchup::Overlay) && model.respond_to?(:overlays)
+      @ov ||= {}
+      ov = @ov[model.object_id]
+      unless ov
+        ov = Ov.new
+        model.overlays.add(ov)
+        @ov[model.object_id] = ov
+      end
+      ov.painter = blk
+      ov.enabled = true
+    rescue StandardError
+      nil
+    end
+
+    def self.release(model)
+      ov = @ov && @ov[model.object_id]
+      return unless ov
+      ov.painter = nil
+      ov.enabled = false
+    rescue StandardError
+      nil
+    end
+  end
+
   module Bar
     W = 330; H = 42; BTN = 44
 
@@ -239,6 +282,18 @@ module DabinSlab
         # 바닥 내리기는 바닥 바로 위(30)에서 벽을 본다 → 창 밑의 낮은 벽(샤시 턱)도 벽으로 잡혀서 그 안쪽까지만 내려간다
         fl = model.raytest([Geom::Point3d.new(base.x, base.y, base.z + 5.0 * MM), Geom::Vector3d.new(0, 0, -1)])
         zf = fl ? fl[0].z.to_f : nil
+        # 이미 내려간 방이면 내려간 면이 아니라 바닥 객체의 원래 윗면을 기준으로 한다.
+        # (내려간 면 바로 위에서 보면 옆방 바닥의 옆면이 벽 끝면과 겹쳐 있어 벽 끝을 놓친다)
+        if fl
+          path = fl[1] || []
+          idx = path.index { |e| e.respond_to?(:get_attribute) && e.get_attribute(DICT, 'slab') == 'floor' && !e.get_attribute(DICT, 'bundle') }
+          if idx
+            tr = Geom::Transformation.new
+            path[0...idx].each { |e| tr *= e.transformation if e.respond_to?(:transformation) }
+            gtop = (0..7).map { |i| path[idx].bounds.corner(i).transform(tr).z.to_f }.max
+            zf = gtop if gtop > zf
+          end
+        end
         zf = zbot.to_f if zbot && (zf.nil? || zf < zbot.to_f - 1.0 * MM)
         zp = zf ? zf + 30.0 * MM : ztop - 40.0 * MM
       elsif mode == :ceil
@@ -275,6 +330,34 @@ module DabinSlab
             DabinSlab.line_hit(lines, h, ox, oy, dx, dy)
           end
         end
+        # 선을 그어 막아 둔 방이면: 벽 테두리와 그 선만 그대로 따라간다 (알아서 막는 일은 하지 않는다 → 선 안쪽의 벽 테두리를 전부 딴다)
+        drawn = nil
+        unless lines.empty?
+          begin
+            rays = 0
+            p0, = Tracer.trace(cast, bx, by)
+            if p0
+              # 그어 둔 선 가운데 하나라도 이 테두리의 한 변 위에 놓여 있어야 한다 (선의 가운데 점으로 본다)
+              on_line = lines.any? do |lx, ly, ex, ey|
+                mx = (lx + ex) / 2.0; my = (ly + ey) / 2.0
+                ll = Math.hypot(ex - lx, ey - ly)
+                next false if ll < 1.0
+                (0...p0.size).any? do |i|
+                  a = p0[i]; b = p0[(i + 1) % p0.size]
+                  len = Math.hypot(b[0] - a[0], b[1] - a[1])
+                  next false if len < 1.0
+                  u = ((mx - a[0]) * (b[0] - a[0]) + (my - a[1]) * (b[1] - a[1])) / len
+                  dist = ((mx - a[0]) * (b[1] - a[1]) - (my - a[1]) * (b[0] - a[0])).abs / len
+                  par = ((b[0] - a[0]) * (ey - ly) - (b[1] - a[1]) * (ex - lx)).abs / (len * ll)
+                  dist < 3.0 && u > -3.0 && u < len + 3.0 && par < 0.02
+                end
+              end
+              drawn = p0 if on_line
+            end
+          rescue TooBig
+            drawn = nil
+          end
+        end
         # 바닥 내리기: 날개벽으로 반쯤 막힌 공간(현관·베란다 같은 곳)도 그 안쪽만 잡는다.
         # 벽을 따라 도는 방향에 따라 트인 곳을 지나쳐 버릴 수 있어서, 좌우를 뒤집어 한 번 더 돌아 보고 더 작은 쪽을 고른다
         why = nil
@@ -303,9 +386,14 @@ module DabinSlab
           [found.min_by { |q| Tracer.area(q).abs }, opened]
         end
         # pk = 옆에 붙은 막힌 작은 공간(신발장 자리 같은 곳)을 한 공간으로 합칠지
-        cands[true], opened = run.call(true)
-        # 합친 곳이 하나도 없었으면 빼고 돌아도 같은 모양이므로 다시 돌지 않는다 (가볍게)
-        cands[false] = (cands[true] && !opened) ? cands[true] : run.call(false)[0]
+        if drawn
+          cands[true] = cands[false] = drawn
+          total = rays
+        else
+          cands[true], opened = run.call(true)
+          # 합친 곳이 하나도 없었으면 빼고 돌아도 같은 모양이므로 다시 돌지 않는다 (가볍게)
+          cands[false] = (cands[true] && !opened) ? cands[true] : run.call(false)[0]
+        end
         rays = total
         merge = DabinSlab.sink_merge?
         pts = cands[merge] || cands[!merge]
@@ -444,19 +532,23 @@ module DabinSlab
     end
 
     # 휠을 눌러 화면을 돌리거나 옮기는 동안: 계산을 멈춘다
-    def suspend(_view)
+    def suspend(view)
       @paused = true
       UI.stop_timer(@timer) if @timer
       @timer = nil
+      BarKeep.hold(view.model) { |v| Bar.draw(v, "#{DabinSlab.word(@mode)} 두께", DabinSlab.thick(@mode).round) }
+      view.invalidate
     end
 
     def deactivate(view)
+      BarKeep.release(view.model)
       UI.stop_timer(@timer) if @timer
       @timer = nil
       view.invalidate
     end
 
     def resume(view)
+      BarKeep.release(view.model)
       @paused = false
       @resumed_at = Time.now.to_f
       show_help
@@ -728,7 +820,9 @@ module DabinSlab
     end
 
     # 그 방 자리의 바닥을 depth 만큼 파낸다. 돌려주는 것: 내려간 뒤의 높이
-    def self.apply(model, room)
+    # dep = 내리는 깊이(mm). 주지 않으면 설정해 둔 깊이
+    def self.apply(model, room, dep = nil)
+      depth = dep ? dep.to_f : self.depth
       top = floor_top(model, room[:at][0], room[:at][1], room[:ztop])
       raise '이 방에는 바닥이 없습니다.' unless top
       z1, g, tr = top
@@ -846,19 +940,23 @@ module DabinSlab
       UI.set_cursor(@@cursor) if @@cursor
     end
 
-    def suspend(_view)
+    def suspend(view)
       @paused = true
       UI.stop_timer(@timer) if @timer
       @timer = nil
+      BarKeep.hold(view.model) { |v| Bar.draw(v, '바닥 내리는 깊이', Sink.depth.round) }
+      view.invalidate
     end
 
     def deactivate(view)
+      BarKeep.release(view.model)
       UI.stop_timer(@timer) if @timer
       @timer = nil
       view.invalidate
     end
 
     def resume(view)
+      BarKeep.release(view.model)
       @paused = false
       @resumed_at = Time.now.to_f
       show_help
