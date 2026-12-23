@@ -14,7 +14,7 @@ module DabinFurniture
     T = 18.0; DT = 18.0; BUMP = 2.0; BACK = 9.0; GAP = 4.0; ET = 18.0
     DROP = 20.0        # 문이 통 밑으로 내려오는 길이 (손 거는 자리)
     MH = 60.0          # 위 몰딩 높이
-    FIL = 50.0         # 코너 휠라 (ㄱ자·ㄷ자로 만나는 자리에서 문끼리 안 부딪히게 띄우는 막음판)
+    FIL = 18.0         # 코너 휠라 (ㄱ자·ㄷ자로 만나는 자리에서 문끼리 안 부딪히게 띄우는 막음판)
     HOOD_H = 320.0     # 후드 통에서 후드가 들어가는 아래 칸 높이
     MOULDS = { 'none' => '무몰딩', 'in' => '속몰딩', 'surround' => '서라운딩' }.freeze
     HALVES = { 'none' => '없음', 'l' => '왼쪽 끝', 'r' => '오른쪽 끝' }.freeze
@@ -77,8 +77,11 @@ module DabinFurniture
       ml = o[:mould]
       hb = ml == 'none' ? h : h - MH                              # 통 윗면 (몰딩이 있으면 몰딩 밑)
       dtop = { 'none' => h - 2.0, 'in' => h - 20.0, 'surround' => h - MH - GAP }[ml]
-      pt << ['EP(왼쪽)', :ep, 0.0, ET, 0.0, df, 0.0, h] if epl
-      pt << ['EP(오른쪽)', :ep, w - ET, w, 0.0, df, 0.0, h] if epr
+      epb = DabinFurniture.respond_to?(:ep_back?) && DabinFurniture.ep_back?      # EP 를 문 뒤에 두면 EP 는 문 뒤에서 끝나고, 문이 EP 앞날까지 덮는다
+      epd = epb ? df - DT - 2.0 : df
+      epm = epb ? 2.0 - ET : GAP
+      pt << ['EP(왼쪽)', :ep, 0.0, ET, 0.0, epd, 0.0, h] if epl
+      pt << ['EP(오른쪽)', :ep, w - ET, w, 0.0, epd, 0.0, h] if epr
       pt << ['속몰딩', :mould, la, rb, df - DT - 18.0, df - DT, h - MH, h] if ml == 'in'
       pt << ['서라운딩 몰딩', :mould, la, rb, df - DT, df, h - MH, h] if ml == 'surround'
       fills = []
@@ -140,8 +143,8 @@ module DabinFurniture
         ns = [m['sh'], ((z1 - z0) / 150.0).floor - 1].min
         ns = 0 if ns < 0
         ns.times { |q| zz = z0 + (z1 - z0) * (q + 1) / (ns + 1.0); pt << ["#{tag} 선반 #{q + 1}", :body, ia, ib, BACK, dc - 20.0, zz - T / 2.0, zz + T / 2.0] }
-        mlf = k.zero? && (epl || cl) ? GAP : GAP / 2.0
-        mrt = k == n - 1 && (epr || cr) ? GAP : GAP / 2.0
+        mlf = k.zero? && epl ? epm : (k.zero? && cl ? GAP : GAP / 2.0)
+        mrt = k == n - 1 && epr ? epm : (k == n - 1 && cr ? GAP : GAP / 2.0)
         dn = mw > 600.0 ? 2 : 1
         dw = (mw - mlf - mrt - GAP * (dn - 1)) / dn
         dn.times do |q|
@@ -232,6 +235,7 @@ module DabinFurniture
         if ng.is_a?(Sketchup::Group)
           ng.material = m if m
           ng.layer = ly if ly
+          %w[tab dim prefs].each { |k| v = g.get_attribute(DICT, k); ng.set_attribute(DICT, k, v) unless v.nil? }
         end
         g.erase! if g.valid?
         true
@@ -321,7 +325,7 @@ module DabinFurniture
 
       def self.build(model, plan, h, dd, o, skip = [], spread = true)
         cn = Upper.sense(model, plan, h, dd, skip, spread ? '새 장' : nil)
-        o = o.merge(cl: cn[:l], cr: cn[:r])
+        o = o.merge(cl: o[:cl] || cn[:l], cr: o[:cr] || cn[:r])      # 박스를 먼저 만든 가구 앞까지 줄였을 때는 그쪽 코너가 미리 정해져 온다
         res = Upper.calc(o, plan[:w], h, dd)
         raise res[:error] if res[:error]
         g = model.active_entities.add_group
@@ -333,6 +337,7 @@ module DabinFurniture
         g.transformation = DabinFurniture.et.inverse * tr
         g.name = "상부장 #{plan[:w].round}×#{h.round}×#{dd.round}"
         g.set_attribute(DICT, 'kind', 'upper')
+        DabinFurniture.snap(g, 'upper', plan[:w], h, dd) if spread      # 옆 장을 다시 만들 때는 그 장의 옛 설정을 옮겨 적는다 (rebuild)
         { 'w' => plan[:w].to_f, 'h' => h.to_f, 'd' => dd.to_f, 'xa' => res[:span][0].to_f, 'xb' => res[:span][1].to_f, 'csig' => [cn[:l], cn[:r]].inspect,
           'opts' => { 'n' => o[:n].to_i, 'half' => o[:half].to_s, 'mods' => o[:mods], 'mould' => o[:mould].to_s, 'ep_l' => o[:ep_l] ? true : false, 'ep_r' => o[:ep_r] ? true : false }.to_json }.each { |k, v| g.set_attribute(DICT, k, v) }
         g.layer = model.layers[DabinFurniture::TAG] || model.layers.add(DabinFurniture::TAG)
@@ -396,7 +401,15 @@ module DabinFurniture
 
       def plan; @box[:plan]; end
       def size; [plan[:w], @box[:h], @box[:d]]; end
-      def corners; @cn ||= Upper.sense(Sketchup.active_model, plan, @box[:h], @box[:d], @box[:ents].grep(Sketchup::Group)); end
+      def corners
+        return { l: @box[:pre][:l], r: @box[:pre][:r], nb: [] } if @box[:split] && @box[:pre]      # ㄱ자 덩어리(아직 안 나눔): 모양에서 읽은 코너로 미리 보여 준다
+        if @box[:trim] && @box[:pre]                               # 먼저 만든 가구 앞까지 줄인 박스: 그쪽은 코너(휠라)로 만난다
+          sn = (@cn0 ||= Upper.sense(Sketchup.active_model, plan, @box[:h], @box[:d], @box[:ents].grep(Sketchup::Group)))
+          return { l: @box[:pre][:l] || sn[:l], r: @box[:pre][:r] || sn[:r], nb: [] }
+        end
+        @cn ||= Upper.sense(Sketchup.active_model, plan, @box[:h], @box[:d], @box[:ents].grep(Sketchup::Group))
+      end
+
       def result; Upper.calc(Upper.opts.merge(cl: corners[:l], cr: corners[:r]), *size); end
 
       def changed
@@ -433,7 +446,15 @@ module DabinFurniture
         return UI.messagebox("만들 수 없습니다.\n#{res[:error]}") if res[:error]
         model.start_operation('박스를 상부장으로', true)
         begin
-          Build.build(model, plan, @box[:h], @box[:d], Upper.opts, @box[:ents].grep(Sketchup::Group))
+          if @box[:split]                                          # ㄱ자·ㄷ자 덩어리: 클릭할 때는 나누지 않고, 만들 때 비로소 이 다리만 떼어 낸다 (되돌리기 한 번에 덩어리로 돌아간다)
+            nbx = DabinFurniture::BoxTool.new.split_box(model, @box, false)
+            raise 'ㄱ자 박스에서 이 다리를 떼어 내지 못했습니다.' unless nbx
+            @box = nbx
+            @cn = nil
+          end
+          uo = Upper.opts
+          uo = uo.merge(cl: (@box[:pre] || {})[:l], cr: (@box[:pre] || {})[:r]) if @box[:trim]
+          Build.build(model, plan, @box[:h], @box[:d], uo, @box[:ents].grep(Sketchup::Group))
           gone = @box[:ents].select(&:valid?)
           model.active_entities.erase_entities(gone) unless gone.empty?
           model.commit_operation
@@ -499,7 +520,7 @@ module DabinFurniture
     module Panel
       def self.close
         DabinFurniture::Hub.keep(@dlg)
-        @dlg.close if @dlg && @dlg.visible?
+        DabinFurniture::Hub.shut(@dlg)
       rescue StandardError
         nil
       end
@@ -564,7 +585,7 @@ label{display:inline-flex;align-items:center;gap:5px;margin-right:12px}
   </div>
 </div>
 <div class="row"><div class="box"><div id="notes"></div></div></div>
-<div class="foot"><button onclick="sketchup.cancel()">취소</button><button class="ok" onclick="sketchup.apply()">만들기</button></div>
+<div class="foot"><button onclick="sketchup.change(JSON.stringify({reset:1}))" style="margin-right:auto" title="통 구성을 처음 상태로 되돌립니다 (손잡이·몰딩·EP 같은 설정은 그대로)">초기화</button><button onclick="sketchup.cancel()">취소</button><button class="ok" onclick="sketchup.apply()">만들기</button></div>
 <script>
 var MOULDS=#{MOULDS.to_json},HALVES=#{HALVES.to_json},S=null,SEL=0;
 function el(i){return document.getElementById(i);}
@@ -586,8 +607,21 @@ function pic(){var o='',W=S.w,H=S.h,k=Math.min(640/W,190/H),x0=(680-W*k)/2,by=21
   (f.mods||[]).forEach(function(m,i){var on=i==SEL;o+='<rect data-i="'+i+'" x="'+(x0+m.x[0]*k)+'" y="'+(by-H*k)+'" width="'+((m.x[1]-m.x[0])*k)+'" height="'+(H*k)+'" fill="#1f64d6" fill-opacity="'+(on?0.07:0)+'" stroke="'+(on?'#1f64d6':'none')+'" stroke-width="2.4" style="cursor:pointer"/>';
     o+='<text x="'+(x0+(m.x[0]+m.x[1])/2*k)+'" y="'+(by+17)+'" font-size="12" font-weight="bold" fill="'+(on?'#1f64d6':'#4a5564')+'" text-anchor="middle">'+(i+1)+'통'+((m.x[1]-m.x[0])<f.mw-1?'(반)':'')+' · '+Math.round(m.x[1]-m.x[0])+'</text>';});
   o+='<text x="340" y="'+(by+31)+'" font-size="11.5" fill="#7a8494" text-anchor="middle">전체 '+Math.round(W)+' × '+Math.round(H)+' — 통을 누르면 그 통의 선반·후드를 바꿉니다 (점선 = 문)</text>';
-  el('pic').innerHTML=o;
-  Array.prototype.forEach.call(el('pic').querySelectorAll('rect[data-i]'),function(r){r.onclick=function(){SEL=+r.getAttribute('data-i');setState(S);};});}
+  o+='<rect id="mk" x="0" y="'+(by-H*k-4)+'" width="4" height="'+(H*k+8)+'" rx="2" fill="#f08a24" style="display:none;pointer-events:none"/>';PG={x0:x0,k:k};
+  (S.parts||[]).forEach(function(p){if(p[0]!='door'||p[2]-p[1]<80||p[6]-p[5]<60)return;o+='<text x="'+(x0+(p[1]+p[2])/2*k)+'" y="'+(by-(p[5]+p[6])/2*k+(p[6]-p[5]>400?-14:4))+'" font-size="10.5" font-weight="bold" fill="#1857c2" text-anchor="middle" style="pointer-events:none">'+Math.round(p[2]-p[1])+'</text>';});
+  el('pic').innerHTML=o;}
+// 통을 끌어서 다른 통 사이로 옮긴다 (하부장처럼). 그냥 누르면 그 통(칸)을 고른다
+var PG=null,DRAG=null;
+function svgX(e){var sv=el('pic'),p=sv.createSVGPoint();p.x=e.clientX;p.y=e.clientY;return p.matrixTransform(sv.getScreenCTM().inverse()).x;}
+function modAt(x){var ms=(S&&S.info&&S.info.mods)||[];for(var i=0;i<ms.length;i++){if(x>=PG.x0+ms[i].x[0]*PG.k&&x<PG.x0+ms[i].x[1]*PG.k)return i;}return -1;}
+function dropAt(x){var i=modAt(x);if(i<0||!DRAG)return null;var m=S.info.mods[i],mid=PG.x0+(m.x[0]+m.x[1])/2*PG.k,pos=x<mid?i:i+1;return {lx:pos==i?m.x[0]:m.x[1],to:pos>DRAG.i?pos-1:pos};}
+el('pic').onmousedown=function(e){if(!PG||!S)return;var i=modAt(svgX(e));if(i<0)return;var t=e.target;DRAG={i:i,c:(t&&t.getAttribute&&t.getAttribute('data-c'))||'a',x:e.clientX,mv:false};e.preventDefault();};
+document.addEventListener('mousemove',function(e){if(!DRAG)return;if(Math.abs(e.clientX-DRAG.x)>6)DRAG.mv=true;var mk=el('mk');if(!mk)return;var d=DRAG.mv?dropAt(svgX(e)):null;
+  if(d&&d.to!=DRAG.i){mk.setAttribute('x',PG.x0+d.lx*PG.k-2);mk.style.display='';el('pic').style.cursor='grabbing';}else{mk.style.display='none';}});
+document.addEventListener('mouseup',function(e){if(!DRAG)return;var g=DRAG,d=g.mv?dropAt(svgX(e)):null;DRAG=null;el('pic').style.cursor='';
+  if(d&&d.to!=g.i&&g.i<S.mods.length&&d.to<S.mods.length){var m=S.mods.splice(g.i,1)[0];S.mods.splice(d.to,0,m);SEL=d.to;if(typeof SELC!='undefined')SELC='a';send();}
+  else{SEL=g.i;if(typeof SELC!='undefined')SELC=g.c;setState(S);}});
+
 function setState(s){S=s;if(SEL>=s.mods.length)SEL=s.mods.length-1;if(SEL<0)SEL=0;var m=cur();
   el('size').textContent=s.ghost?'예시 크기 — 박스 앞면을 클릭하면 그 자리에 만듭니다':'박스 '+Math.round(s.w)+' × '+Math.round(s.h)+' × '+Math.round(s.d);
   el('selttl').textContent=(SEL+1)+'통 (그림에서 통을 눌러 고릅니다)';
@@ -612,6 +646,10 @@ setState(#{state(tool).to_json});
         rescue StandardError
           {}
         end
+        if v['reset'].to_i == 1                                     # 초기화: 통 구성만 처음으로 (통 수 자동 · 반통 없음 · 통마다의 선반·후드 구성 기본). 몰딩·EP 는 그대로
+          Sketchup.write_default(DICT, 'up_mods', '[]'); Sketchup.write_default(DICT, 'up_n', 0); Sketchup.write_default(DICT, 'up_half', 'none')
+          return
+        end
         Sketchup.write_default(DICT, 'up_mods', v['mods'].map { |m| Upper.fix(m) }.to_json.gsub('"', "'")) if v['mods'].is_a?(Array)
         Sketchup.write_default(DICT, 'up_mould', v['mould'].to_s) if MOULDS.key?(v['mould'].to_s)
         Sketchup.write_default(DICT, 'up_half', v['half'].to_s) if HALVES.key?(v['half'].to_s)
@@ -620,8 +658,8 @@ setState(#{state(tool).to_json});
 
       def self.show(tool)
         close
-        Sketchup.write_default(DICT, 'up_n', 0) unless tool.ghost?
-        @dlg = UI::HtmlDialog.new(dialog_title: '가구', preferences_key: 'DabinFurnitureUpper2', width: 730, height: 760, resizable: true, style: UI::HtmlDialog::STYLE_UTILITY)
+        Sketchup.write_default(DICT, 'up_n', 0) unless tool.ghost? || (tool.instance_variable_get(:@box) || {})[:edit]      # 새 박스는 가로에 맞춰 자동으로 채운다 (만들어 둔 상부장을 고칠 때는 그때 통 수 그대로)
+        @dlg = DabinFurniture::Hub.dialog(dialog_title: '가구', preferences_key: 'DabinFurnitureUpper2', width: 730, height: 760, resizable: true, style: UI::HtmlDialog::STYLE_UTILITY)
         dlg = @dlg
         dlg.add_action_callback('change') do |_ctx, json|
           store(json)
@@ -645,8 +683,7 @@ setState(#{state(tool).to_json});
         dlg.add_action_callback('cancel') { |_ctx| tool.cancel }
         dlg.set_html(html(tool))
         dlg.set_on_closed { tool.closed }
-        DabinFurniture::Hub.place(dlg)
-        dlg.show
+        DabinFurniture::Hub.present(dlg)
       end
     end
   end
