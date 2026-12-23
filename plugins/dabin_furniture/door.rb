@@ -475,7 +475,7 @@ module DabinFurniture
 
       def self.close
         DabinFurniture::Hub.keep(@dlg)
-        @dlg.close if @dlg && @dlg.visible?
+        DabinFurniture::Hub.shut(@dlg)
       rescue StandardError
         nil
       end
@@ -576,7 +576,7 @@ setState(#{state(tool).to_json});
         @kind = kind
         @tool = tool
         Sketchup.write_default(DICT, "#{kind}_n", 0) unless tool.ghost?       # 박스를 새로 고르면 문짝 수는 가로에 맞춰 다시 자동으로
-        @dlg = UI::HtmlDialog.new(dialog_title: '가구', preferences_key: 'DabinFurnitureDoor1', width: 730, height: 720, resizable: true, style: UI::HtmlDialog::STYLE_UTILITY)
+        @dlg = DabinFurniture::Hub.dialog(dialog_title: '가구', preferences_key: 'DabinFurnitureDoor1', width: 730, height: 720, resizable: true, style: UI::HtmlDialog::STYLE_UTILITY)
         dlg = @dlg
         cur = lambda { @dlg == dlg && @tool ? @tool : tool }       # 지금 이 창을 쓰는 도구
         dlg.add_action_callback('change') do |_ctx, json|
@@ -610,8 +610,7 @@ setState(#{state(tool).to_json});
         dlg.add_action_callback('cancel') { |_ctx| cur.call.cancel }
         dlg.set_html(html(tool))
         dlg.set_on_closed { cur.call.closed }
-        DabinFurniture::Hub.place(dlg)
-        dlg.show
+        DabinFurniture::Hub.present(dlg)
       end
     end
   end
