@@ -1,0 +1,1 @@
+pid=10036 다시 읽음 start=true auto=1 swing=1 set_angle=1 3dtext=true fovh=true si=[false, false, 85, 70]
