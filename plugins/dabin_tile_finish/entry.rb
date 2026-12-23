@@ -79,6 +79,98 @@ module Dabin
         g
       end
 
+      # 디딤판을 바닥 타일과 같은 '바닥 타일' 그룹 안에 한 덩어리로 넣는다 (그룹 속에 또 그룹을 만들지 않는다).
+      # 디딤판 면에는 디딤판 재질을 칠하고 '디딤판' 표시를 해 둔다 (걸레받이가 디딤판 위쪽 벽을 건너뛰는 데 쓴다)
+      def step_solid(model, pts, z0, z1, material)
+        cx = pts.map { |q| q.x.to_f }.inject(:+) / pts.size; cy = pts.map { |q| q.y.to_f }.inject(:+) / pts.size
+        ms = master(model, Geom::Point3d.new(cx, cy, z0))
+        bucket = ms.entities.grep(Sketchup::Group).find { |q| q.valid? && q.name == '바닥 타일' && q.get_attribute(TileFinish::PREF, 'generated', false) }
+        if bucket
+          bucket.make_unique
+        else
+          bucket = ms.entities.add_group; bucket.name = '바닥 타일'; bucket.set_attribute(TileFinish::PREF, 'generated', true)
+        end
+        ents = bucket.entities
+        # 전에 면마다 따로 만든 바닥 타일 그룹('바닥 1' 등)은 풀어서 한 덩어리로 합친다
+        ents.grep(Sketchup::Group).select { |q| q.get_attribute(TileFinish::PREF, 'generated', false) }.each(&:explode)
+        # 예전 방식으로 묶음 안에 따로 들어 있던 디딤판 그룹도 이 그룹으로 옮겨 합친다
+        inv = (ms.transformation * bucket.transformation).inverse
+        tr = ms.transformation * bucket.transformation
+        up = Geom::Vector3d.new(0, 0, 1).transform(inv)
+        zof = lambda { |v| v.position.transform(tr).z.to_f }
+        tile_tops = lambda do
+          ents.grep(Sketchup::Face).select { |q| q.valid? && (q.normal % up).abs > 0.99 && q.vertices.all? { |v| (zof.call(v) - z0).abs < 0.05 * MM } }
+        end
+        # 타일 윗면에 디딤판 자리 테두리를 긋고, 그 자리를 위로 끌어올린다.
+        # (따로 만든 상자를 얹으면 먼저 만든 디딤판과 맞닿는 곳에 속면·이음매가 남는다. 끌어올리면 옆 디딤판과 한 덩어리로 이어진다)
+        vs = tile_tops.call.flat_map(&:vertices).uniq.map(&:position)
+        loop_pts = pts.map { |q| p = Geom::Point3d.new(q.x, q.y, z0).transform(inv); vs.find { |v| v.distance(p) < 1.0 * MM } || p }
+        loop_pts.each_index do |k|
+          a = loop_pts[k - 1]; b = loop_pts[k]
+          next if a.distance(b) < 0.05 * MM
+          begin
+            ents.add_edges(a, b)
+          rescue StandardError
+            nil
+          end
+        end
+        poly = pts.map { |q| [q.x.to_f, q.y.to_f] }
+        inside_xy = lambda do |x, y|
+          c = false
+          poly.each_index do |k|
+            a = poly[k]; b = poly[k - 1]
+            next unless (a[1] > y) != (b[1] > y)
+            c = !c if x < (b[0] - a[0]) * (y - a[1]) / (b[1] - a[1]) + a[0]
+          end
+          c
+        end
+        region = tile_tops.call.select do |q|
+          mesh = q.mesh
+          ins = (1..mesh.count_polygons).map do |k|
+            t = mesh.polygon_points_at(k)
+            next nil if t.size < 3 || ((t[1] - t[0]) * (t[2] - t[0])).length < 2.0 * MM * MM
+            c = Geom::Point3d.new(t.sum { |v| v.x.to_f } / 3.0, t.sum { |v| v.y.to_f } / 3.0, t.sum { |v| v.z.to_f } / 3.0).transform(tr)
+            inside_xy.call(c.x.to_f, c.y.to_f)
+          end.compact
+          !ins.empty? && ins.all?
+        end
+        raise '디딤판 자리에 타일 바닥이 없습니다.' if region.empty?
+        region.each { |q| q.reverse! if q.valid? && (q.normal % up) < 0 }
+        region.each { |q| q.pushpull(z1 - z0) if q.valid? }
+        # 2) 디딤판 면에 재질과 표시를 한다: 디딤판 자리(위에서 본 범위) 안에 있고 타일 윗면보다 위로 올라온 면
+        xs = pts.map { |q| q.x.to_f }; ys = pts.map { |q| q.y.to_f }
+        tol = 0.5 * MM
+        ents.grep(Sketchup::Face).each do |q|
+          ps = q.vertices.map { |v| v.position.transform(tr) }
+          flat_low = ps.all? { |v| v.z.to_f < z0 + 0.05 * MM }
+          inside = ps.all? { |v| v.x > xs.min - tol && v.x < xs.max + tol && v.y > ys.min - tol && v.y < ys.max + tol && v.z > z0 - tol && v.z < z1 + tol }
+          if inside && !flat_low
+            q.material = material
+            q.set_attribute(PREF, 'step', true)
+          elsif q.get_attribute(PREF, 'step') && ps.all? { |v| v.z.to_f < z0 + 0.05 * MM }
+            # 전에 잘못 옮겨 붙은 표시·재질을 지운다 (타일 면)
+            q.delete_attribute(PREF, 'step')
+            q.material = nil if q.material == material
+          end
+        end
+        # 3) 같은 평면·같은 재질 사이에 남은 선, 낱선을 지운다
+        weld(ents)
+        bucket
+      end
+
+      # 한 그룹 안에서 맞닿아 속에 묻힌 면, 같은 평면·같은 재질 사이에 남은 선을 지워 한 덩어리로 만든다
+      def weld(ents)
+        3.times do
+          inner = ents.grep(Sketchup::Face).select { |q| q.valid? && q.edges.all? { |e| e.faces.length != 2 } }      # 겉면은 변마다 면이 둘씩 만난다. 그렇지 않은 면은 속에 묻힌 면
+          break if inner.empty?
+          ents.erase_entities(inner)
+        end
+        flat = ents.grep(Sketchup::Edge).select { |e| e.valid? && e.faces.length == 2 && e.faces[0].normal.dot(e.faces[1].normal) > 0.999999 && e.faces[0].material == e.faces[1].material }
+        ents.erase_entities(flat) unless flat.empty?
+        lone = ents.grep(Sketchup::Edge).select { |e| e.valid? && e.faces.empty? }
+        ents.erase_entities(lone) unless lone.empty?
+      end
+
       # 수평으로만 본 두 직선의 만나는 점 (a + da*s, b + db*t). 나란하면 nil
       def cross2(a, da, b, db)
         den = da.x * db.y - da.y * db.x
@@ -452,6 +544,322 @@ module Dabin
       end
 
       # ---------------------------------------------------------------
+      # 디딤판 — 누르는 방식 (2026-12-22 바꿈)
+      #   1) 현관 타일 바닥(낮은 바닥)의 가장자리 선을 클릭한다. 그 선 전체 길이로 잡힌다 (벽 앞이든 턱 앞이든).
+      #      꼭짓점(코너) 가까이를 누르면 그 코너의 두 선으로 ㄱ자
+      #   2) 마우스를 움직이면 그 선에서 타일 안쪽으로 디딤판이 늘어난다
+      #   3) 원하는 자리를 클릭하면 그 폭으로 생긴다. 숫자를 치고 Enter 를 눌러도 된다
+      #   윗면은 방바닥(턱 윗면) 높이. 바닥 타일과 같은 '바닥 타일' 그룹 안에 한 덩어리로 들어간다
+      # ---------------------------------------------------------------
+      class StepTool
+        CORNER_NEAR = 150.0 unless defined?(CORNER_NEAR)     # 꼭짓점에서 이 거리(mm) 안을 누르면 코너로 본다
+        CORNER_ON = false unless defined?(CORNER_ON)       # 코너(ㄱ자) 인식은 뺐다: 일자로 두 번 만들면 이음매가 합쳐진다
+        EDGE_NEAR = 90.0 unless defined?(EDGE_NEAR)          # 선에서 이 거리(mm) 안이면 그 선으로 본다
+
+        def activate
+          @model = Sketchup.active_model
+          @ip = Sketchup::InputPoint.new
+          @base = nil; @hover = nil; @timer = nil
+          @cache = {}
+          help
+        end
+
+        def deactivate(view)
+          UI.stop_timer(@timer) if @timer
+          @timer = nil
+          view.invalidate
+        end
+
+        def help
+          Sketchup.status_text = if @base
+            "디딤판: 마우스를 움직여 폭을 정하고 클릭하세요 (그 자리까지 생깁니다). 숫자 입력 + Enter = 그 폭으로 만들기 | Esc = 다시 고르기"
+          else
+            "디딤판: 타일 바닥의 가장자리 선을 클릭하세요. 꺾인 곳은 선마다 따로 만들면 이음매 없이 합쳐집니다 | Esc = 취소"
+          end
+          Sketchup.vcb_label = '폭'
+          Sketchup.vcb_value = @base ? ((@w1 || 0) / MM).round.to_s : ''
+        end
+
+        def onKeyDown(_key, _repeat, _flags, _view); false; end
+
+        def onCancel(_reason, view)
+          @base = nil; @hover = nil
+          help
+          view.invalidate
+        end
+
+        def onUserText(text, view)
+          return UI.beep unless @base
+          v = text.to_s.gsub(/[^0-9.]/, '').to_f
+          return UI.beep unless v >= 10.0 && v <= 3000.0
+          build(view, v, v)
+        end
+
+        # 그 자리(수평 위치)에서 내려다본 맨 위 면: [높이, 면, 변환] 또는 nil
+        def top_at(x, y, zfrom)
+          r = @model.raytest([Geom::Point3d.new(x, y, zfrom), DOWN], true)
+          return nil unless r
+          path = r[1] || []
+          return nil if path.any? { |e| e.is_a?(Sketchup::Image) }      # 바닥에 깔아 둔 도면 그림은 바닥이 아니다
+          f = path.last
+          tr = Geom::Transformation.new
+          path[0...-1].each { |e| tr *= e.transformation if e.respond_to?(:transformation) }
+          [r[0].z.to_f, f, tr, path]
+        end
+
+        # p0 근처의 낮은 바닥 면(타일 바닥)과 그 테두리에서, 마우스에 가까운 선(또는 코너)을 찾는다.
+        # 돌려주는 것: { a:, b: 선의 양 끝(높이는 hi), n: 타일 안쪽 방향, lo:, hi:, corner: { v:, p:, q:, n1:, n2: } 또는 nil }
+        def line_from(p0, _dirs = [])
+          zfrom = p0.z + 400.0 * MM
+          cands = []
+          [[0, 0], [20, 0], [-20, 0], [0, 20], [0, -20], [20, 20], [-20, -20], [20, -20], [-20, 20]].each do |dx, dy|
+            t = top_at(p0.x + dx * MM, p0.y + dy * MM, zfrom)
+            next unless t && t[1].is_a?(Sketchup::Face)
+            nz = t[1].normal.transform(t[2]).z.abs
+            # 타일 바닥 면만 본다 (타일 루비로 깐 바닥 타일의 윗면. 이미 만든 디딤판 윗면은 뺀다)
+            next unless nz > 0.99 && t[0] > p0.z - 300.0 * MM && t[0] < p0.z + 5.0 * MM
+            next unless t[3].any? { |e| e.respond_to?(:get_attribute) && e.get_attribute(TileFinish::PREF, 'generated', false) }
+            cands << t
+          end
+          return nil if cands.empty?
+          z, face, tr = cands.min_by { |t| t[0] }          # 타일 바닥
+          lp = face.outer_loop.vertices.map { |v| v.position.transform(tr) }
+          lp = straight(lp)
+          return nil if lp.size < 3
+          area = 0.0
+          lp.each_index { |i| a = lp[i]; b = lp[(i + 1) % lp.size]; area += a.x * b.y - b.x * a.y }
+          lp.reverse! if area < 0                          # 왼쪽이 안쪽이 되게
+          best = nil
+          lp.each_index do |i|
+            a = lp[i]; b = lp[(i + 1) % lp.size]
+            d = seg_dist2(p0, a, b)
+            best = [d, i] if best.nil? || d < best[0]
+          end
+          return nil if best[0] > EDGE_NEAR * MM
+          i = best[1]
+          a = lp[i]; b = lp[(i + 1) % lp.size]
+          lo = z
+          hi = top_height(lp, lo)
+          inward = lambda { |p, q| v = p.vector_to(q); Geom::Vector3d.new(-v.y, v.x, 0).normalize }
+          up = lambda { |q| Geom::Point3d.new(q.x, q.y, hi) }
+          line = { a: up.call(a), b: up.call(b), n: inward.call(a, b), lo: lo, hi: hi, loop: lp }
+          # 코너: 이 선의 끝점 가운데 누른 자리에 가까운 쪽
+          near_a = Math.hypot(p0.x - a.x, p0.y - a.y); near_b = Math.hypot(p0.x - b.x, p0.y - b.y)
+          if CORNER_ON && [near_a, near_b].min <= CORNER_NEAR * MM
+            if near_a <= near_b
+              pv = lp[i - 1]; v = a; nx = b
+            else
+              pv = a; v = b; nx = lp[(i + 2) % lp.size]
+            end
+            n1 = inward.call(pv, v); n2 = inward.call(v, nx)
+            if (n1 % n2).abs < 0.2      # 직각으로 꺾이는 코너만
+              turn = pv.vector_to(v).x * v.vector_to(nx).y - pv.vector_to(v).y * v.vector_to(nx).x
+              line[:corner] = { v: up.call(v), p: up.call(pv), q: up.call(nx), n1: n1, n2: n2, convex: turn > 0 }
+            end
+          end
+          line
+        rescue StandardError => e
+          Entry.log("디딤판 선 찾기 오류: #{e.class}: #{e.message}")
+          nil
+        end
+
+        # 일직선 위에 놓인 꼭짓점을 뺀다 (타일 선이 끊기지 않고 한 줄로 잡히게)
+        def straight(lp)
+          lp = lp.dup
+          changed = true
+          while changed && lp.size > 3
+            changed = false
+            lp.each_index do |i|
+              a = lp[i - 1]; b = lp[i]; c = lp[(i + 1) % lp.size]
+              ab = a.vector_to(b); bc = b.vector_to(c)
+              if ab.length < 0.5 * MM
+                lp.delete_at(i); changed = true; break
+              end
+              next if bc.length < 0.5 * MM || a.distance(c) < 0.5 * MM
+              cr = (ab.x * bc.y - ab.y * bc.x).abs / a.distance(c)
+              next unless cr < 0.3 * MM && (ab % bc) > 0
+              lp.delete_at(i); changed = true; break
+            end
+          end
+          lp
+        end
+
+        def seg_dist2(p, a, b)
+          vx = b.x - a.x; vy = b.y - a.y
+          l2 = vx * vx + vy * vy
+          t = l2 < 1.0e-12 ? 0.0 : (((p.x - a.x) * vx + (p.y - a.y) * vy) / l2)
+          t = [[t, 0.0].max, 1.0].min
+          Math.hypot(p.x - (a.x + vx * t), p.y - (a.y + vy * t))
+        end
+
+        # 디딤판 윗면 높이 = 이 바닥 둘레에서 바로 바깥이 조금 높은 바닥(턱)인 곳의 높이. 못 찾으면 바닥 + 40
+        def top_height(lp, lo)
+          hs = []
+          lp.each_index do |i|
+            a = lp[i]; b = lp[(i + 1) % lp.size]
+            len = a.distance(b)
+            next if len < 60.0 * MM
+            v = a.vector_to(b); out = Geom::Vector3d.new(v.y, -v.x, 0).normalize
+            [0.2, 0.5, 0.8].each do |k|
+              m = Geom::Point3d.linear_combination(1.0 - k, a, k, b).offset(out, 25.0 * MM)
+              t = top_at(m.x, m.y, lo + 500.0 * MM)
+              next unless t
+              dz = t[0] - lo
+              hs << t[0] if dz >= 5.0 * MM && dz <= 400.0 * MM
+            end
+          end
+          return lo + 40.0 * MM if hs.empty?
+          hs.group_by { |h| (h / (0.5 * MM)).round }.max_by { |_k, g| g.size }[1].first
+        end
+
+        def find_line(view, x, y)
+          @ip.pick(view, x, y)
+          return nil unless @ip.valid?
+          line_from(@ip.position)
+        end
+
+        # 폭(w1 = 첫 선에서, w2 = 코너의 둘째 선에서)으로 디딤판 윗면 모양(점들)을 만든다
+        def shape(base, w1, w2)
+          c = base[:corner]
+          return [base[:a], base[:b], base[:b].offset(base[:n], w1), base[:a].offset(base[:n], w1)] unless c
+          if c[:convex]       # 안쪽 코너: 폭이 맞은편 선 길이를 넘지 않게
+            w1 = [w1, c[:v].distance(c[:q])].min; w2 = [w2, c[:p].distance(c[:v])].min
+          end
+          [c[:p], c[:v], c[:q], c[:q].offset(c[:n2], w2), c[:v].offset(c[:n1], w1).offset(c[:n2], w2), c[:p].offset(c[:n1], w1)]
+        end
+
+        # 마우스 자리로 폭을 정한다
+        def widths(base, pt)
+          c = base[:corner]
+          o = c ? c[:v] : base[:a]
+          v = Geom::Vector3d.new(pt.x - o.x, pt.y - o.y, 0)
+          n1 = c ? c[:n1] : base[:n]
+          w1 = v % n1
+          w2 = c ? (v % c[:n2]) : w1
+          # 타일 바닥 밖으로는 나가지 않게: 그 방향으로 타일 바닥이 뻗은 만큼까지만
+          reach = lambda { |n| (base[:loop] || []).map { |q| Geom::Vector3d.new(q.x - o.x, q.y - o.y, 0) % n }.max || 1.0e9 }
+          w1 = [w1, reach.call(n1)].min
+          w2 = c ? [w2, reach.call(c[:n2])].min : w1
+          [[w1, 10.0 * MM].max, [w2, 10.0 * MM].max]
+        end
+
+        def label
+          return '' unless @base && @w1
+          c = @base[:corner]
+          "디딤판 #{c ? 'ㄱ자' : '일자'} · 폭 #{(@w1 / MM).round}#{c ? " × #{(@w2 / MM).round}" : ''} · 두께 #{((@base[:hi] - @base[:lo]) / MM).round}"
+        end
+
+        def onMouseMove(_flags, x, y, view)
+          @last = [x, y]
+          if @base
+            @ip.pick(view, x, y)
+            pt = @ip.valid? ? @ip.position : nil
+            if pt
+              @w1, @w2 = widths(@base, pt)
+              Sketchup.vcb_value = (@w1 / MM).round.to_s
+              view.tooltip = label
+            end
+            view.invalidate
+            return
+          end
+          # 선을 고르기 전: 마우스가 잠깐 멈추면 그 자리의 선을 찾아 보여 준다
+          UI.stop_timer(@timer) if @timer
+          @timer = UI.start_timer(0.12, false) do
+            @timer = nil
+            @hover = find_line(view, *@last)
+            view.tooltip = if @hover
+              @hover[:corner] ? '코너 (ㄱ자) — 클릭하면 여기서 시작' : "선 길이 #{(@hover[:a].distance(@hover[:b]) / MM).round} — 클릭하면 여기서 시작"
+            else
+              '타일을 깐 바닥의 가장자리 선에 마우스를 올려 주세요 (타일 바닥에서만 잡힙니다)'
+            end
+            view.invalidate
+          end
+        end
+
+        def getExtents
+          bb = Geom::BoundingBox.new
+          [@base, @hover].compact.each do |l|
+            pts = [l[:a], l[:b]]
+            pts += [l[:corner][:p], l[:corner][:q]] if l[:corner]
+            pts.each { |q| bb.add(q); bb.add(q.offset(l[:n], 3000.0 * MM)); bb.add(Geom::Point3d.new(q.x, q.y, l[:lo])) }
+          end
+          bb
+        end
+
+        def draw(view)
+          @ip.draw(view) if @ip && @ip.valid? && @ip.display?
+          view.line_stipple = ''
+          if @base.nil?
+            return unless @hover
+            view.drawing_color = Sketchup::Color.new(10, 140, 150)
+            view.line_width = 5
+            c = @hover[:corner]
+            view.draw(GL_LINES, c ? [c[:p], c[:v], c[:v], c[:q]] : [@hover[:a], @hover[:b]])
+            return
+          end
+          return unless @w1
+          hi = shape(@base, @w1, @w2)
+          lo = hi.map { |q| Geom::Point3d.new(q.x, q.y, @base[:lo]) }
+          begin
+            view.drawing_color = Sketchup::Color.new(40, 190, 200, 90)
+            view.draw(GL_TRIANGLES, Geom.tesselate([hi]))
+          rescue StandardError
+            nil
+          end
+          view.drawing_color = Sketchup::Color.new(10, 140, 150)
+          view.line_width = 3
+          view.draw(GL_LINE_LOOP, hi)
+          view.line_width = 1
+          view.draw(GL_LINE_LOOP, lo)
+          view.draw(GL_LINES, hi.each_index.flat_map { |k| [hi[k], lo[k]] })
+          view.draw_text(Geom::Point3d.new(@last[0] + 16, @last[1] + 16, 0), label) if @last
+        end
+
+        def build(view, w1mm, w2mm)
+          base = @base
+          return unless base
+          pts = shape(base, w1mm * MM, w2mm * MM)
+          c = base[:corner]
+          name = "현관 디딤판 #{c ? 'ㄱ자' : '일자'} | 폭 #{w1mm.round}#{c && (w1mm - w2mm).abs >= 1 ? "×#{w2mm.round}" : ''}"
+          @model.start_operation('디딤판 만들기', true)
+          begin
+            Entry.step_solid(@model, pts, base[:lo], base[:hi], Entry.mat(@model, '디딤판', [232, 230, 224]))
+            @model.commit_operation
+            Entry.log("디딤판: #{name} 높이 #{(base[:lo] / MM).round(1)}~#{(base[:hi] / MM).round(1)}")
+          rescue StandardError => e
+            @model.abort_operation
+            Entry.log("디딤판 만들기 오류: #{e.class}: #{e.message}")
+            UI.messagebox("디딤판을 만들지 못했습니다.\n#{e.message}")
+          end
+          @base = nil; @hover = nil; @w1 = @w2 = nil
+          help
+          view.invalidate
+        end
+
+        def onLButtonDown(_flags, x, y, view)
+          @last = [x, y]
+          UI.stop_timer(@timer) if @timer
+          @timer = nil
+          if @base.nil?
+            line = find_line(view, x, y)
+            return UI.beep unless line
+            @base = line; @hover = nil
+            @w1 = @w2 = 10.0 * MM
+            help
+            view.invalidate
+            return
+          end
+          @ip.pick(view, x, y)
+          pt = @ip.valid? ? @ip.position : nil
+          return UI.beep unless pt
+          w1, w2 = widths(@base, pt)
+          # 선을 고른 자리에서 그대로 한 번 더 누른 것(폭이 거의 없음)은 만들지 않는다
+          return UI.beep if w1 < 30.0 * MM || (@base[:corner] && w2 < 30.0 * MM)
+          build(view, w1 / MM, w2 / MM)
+        end
+      end
+
+      # ---------------------------------------------------------------
       # 타일 걸레받이
       # ---------------------------------------------------------------
       class SkirtTool
@@ -525,7 +933,7 @@ module Dabin
           p0 = hit[0]
           # 디딤판 위쪽 벽에는 붙이지 않는다 (걸레받이 윗선 = 디딤판 윗면이라 붙일 높이가 없다)
           under = @model.raytest([p0.offset(n, 30.0 * MM), Geom::Vector3d.new(0, 0, -1)])
-          return nil if under && under[1].any? { |e| e.respond_to?(:name) && e.name.to_s.start_with?('현관 디딤판') }
+          return nil if under && under[1].any? { |e| (e.respond_to?(:name) && e.name.to_s.start_with?('현관 디딤판')) || (e.is_a?(Sketchup::Face) && e.get_attribute(PREF, 'step') && e.material && e.material.name == '디딤판') }
           zf = floor_z(p0.offset(n, 30.0 * MM))
           return nil unless zf && p0.z.to_f - zf < 2000.0 * MM && p0.z.to_f - zf > -1.0 * MM
           zc = zf + 50.0 * MM                                 # 이 높이에서 벽과 바닥이 이어지는지 본다
@@ -646,24 +1054,420 @@ module Dabin
         end
       end
 
+      # ---------------------------------------------------------------
+      # 욕실 문턱 (인조대리석 식기) — 문틀 밑, 욕실 쪽에 서는 판
+      #   욕실 바닥(타일 윗면)에서 방바닥 높이(문틀 밑)까지 올라가고, 문틀 바깥 폭 전체 길이로, 벽 타일 면에서 욕실 쪽으로 조금(기본 13) 나온다.
+      #   개구부 안쪽(문틀 폭에서 양쪽 5씩 뺀 구간)은 벽 타일 두께만큼 뒤로 더 들어가 턱 면에 닿는다.
+      #   문틀을 넣은 문에 마우스를 올리고 클릭. 문틀이 없으면 개구부 옆면(벽 두께면)에 올리고 클릭.
+      #   숫자 입력 = 나오는 두께 (화면 아래 막대는 없다).  타일과 따로 된 '욕실 문턱' 그룹 하나로 만든다.
+      # ---------------------------------------------------------------
+      def sill_t
+        v = Sketchup.read_default(PREF, 'sill_p', 13.0).to_f
+        v < 3.0 ? 3.0 : (v > 100.0 ? 100.0 : v)
+      end
+
+      def sill_t=(v)
+        Sketchup.write_default(PREF, 'sill_p', v.to_f) if v.to_f >= 3.0 && v.to_f <= 100.0
+      end
+
+      class SillTool
+        @@cursor = nil
+        DOWN = Geom::Vector3d.new(0, 0, -1) unless defined?(DOWN)
+        INSET = 5.0 unless defined?(INSET)          # 문틀이 개구부보다 양쪽으로 나온 만큼 (mm)
+
+        def activate
+          @model = Sketchup.active_model
+          @plan = nil; @timer = nil; @last = nil; @msg = nil
+          help
+          @model.active_view.invalidate
+        end
+
+        def deactivate(view)
+          UI.stop_timer(@timer) if @timer
+          @timer = nil
+          view.invalidate
+        end
+
+        def resume(view)
+          help
+          view.invalidate
+        end
+
+        def onSetCursor
+          @@cursor ||= begin
+            ic = File.join(File.dirname(__FILE__), 'sill_cursor.png')
+            File.exist?(ic) ? UI.create_cursor(ic, 2, 2) : nil
+          end
+          UI.set_cursor(@@cursor) if @@cursor
+        end
+
+        def help
+          Sketchup.status_text = "욕실 문턱 (인조대리석 식기 · 나오는 두께 #{Entry.sill_t.round}): 문 밑에 보이는 턱 면(또는 문틀을 넣은 문)에 마우스를 올리고 클릭하세요. 숫자 입력 = 나오는 두께 | Esc = 취소#{@msg ? " — #{@msg}" : ''}"
+          Sketchup.vcb_label = '나오는 두께'
+          Sketchup.vcb_value = Entry.sill_t.round.to_s
+        end
+
+        def enableVCB?; true; end
+
+        def set_t(v, view)
+          if v >= 3.0 && v <= 100.0
+            Entry.sill_t = v
+            @plan = @last ? find(view, *@last) : nil
+          else
+            UI.beep
+          end
+          help
+          view.invalidate
+        end
+
+        def onUserText(text, view)
+          t = text.to_s.gsub(/[^0-9.]/, '')
+          return UI.beep if t.empty?
+          set_t(t.to_f, view)
+        end
+
+        def onCancel(_reason, view)
+          @plan = nil
+          view.invalidate
+        end
+
+        def skip?(e, door = nil)
+          return true if door && e == door
+          e.respond_to?(:get_attribute) && (e.get_attribute('DabinDoorFit', 'door') || e.get_attribute('DabinJungmun', 'door') || e.get_attribute(PREF, 'sill')) ? true : false
+        end
+
+        # 마우스 밑의 문(다빈 문 넣기로 넣은 것)과 거기까지의 변환
+        def door_at(view, x, y)
+          ph = view.pick_helper
+          ph.do_pick(x, y, 3)
+          (0...ph.count).each do |i|
+            path = ph.path_at(i)
+            k = path.index { |e| (e.is_a?(Sketchup::Group) || e.is_a?(Sketchup::ComponentInstance)) && e.get_attribute('DabinDoorFit', 'door') }
+            next unless k
+            tr = Geom::Transformation.new
+            path[0..k].each { |e| tr *= e.transformation if e.respond_to?(:transformation) }
+            return [path[k], tr]
+          end
+          nil
+        end
+
+        def find(view, x, y)
+          @msg = nil
+          d = door_at(view, x, y)
+          return plan_for(*d) if d
+          # 문 밑에 보이는 턱 면(방바닥과 욕실 바닥 사이의 낮은 세로 면)에 올리면 그 면으로 바로 잡는다.
+          # 얇은 면이라 마우스가 조금 비껴 있어도(선 위에 있어도) 잡히게, 커서 둘레의 면을 모두 살핀다
+          ph = view.pick_helper
+          ph.do_pick(x, y, 12)
+          seen = {}
+          ph.count.times do |i|
+            path = ph.path_at(i) || []
+            next if path.any? { |e| skip?(e) }
+            leaf = path.last
+            faces = if leaf.is_a?(Sketchup::Face) then [leaf]
+                    elsif leaf.is_a?(Sketchup::Edge) then leaf.faces
+                    else []
+                    end
+            tr = ph.transformation_at(i) || Geom::Transformation.new
+            faces.each do |f|
+              next if !f.valid? || seen[f]
+              seen[f] = true
+              pf = plan_face(f, tr)
+              return pf if pf
+            end
+          end
+          @ip ||= Sketchup::InputPoint.new
+          @ip.pick(view, x, y)
+          return nil unless @ip.valid?
+          plan_open(detect_open(@ip))
+        end
+
+        # 턱 면: 높이가 낮고(400 이하) 옆으로 긴 세로 면. 그 면의 폭 = 개구부 폭
+        def plan_face(f, tr)
+          n = f.normal.transform(tr)
+          return nil if n.length.to_f < 1.0e-9 || (n.z.to_f / n.length.to_f).abs > 0.05
+          bd = Geom::Vector3d.new(n.x, n.y, 0).normalize
+          pts = f.outer_loop.vertices.map { |v| v.position.transform(tr) }
+          zs = pts.map { |q| q.z.to_f }
+          h = zs.max - zs.min
+          return nil if h < 5.0 * MM || h > 400.0 * MM
+          wv = Z_AXIS * bd
+          ss = pts.map { |q| (q - pts[0]) % wv }
+          len = ss.max - ss.min
+          return nil if len < 300.0 * MM || len > 3000.0 * MM
+          a = pts[0].offset(wv, ss.min)
+          ztop = zs.max
+          mid = a.offset(wv, len / 2.0)
+          # 욕실 쪽 = 그 면 앞뒤 가운데 바닥이 낮은 쪽 (면이 뒤집혀 있어도 되게 양쪽을 다 본다)
+          za = floor_under(mid.offset(bd, 80.0 * MM), ztop, nil)
+          zb = floor_under(mid.offset(bd, -80.0 * MM), ztop, nil)
+          if za && za < ztop - 5.0 * MM && (zb.nil? || za <= zb)
+            zlow = za
+          elsif zb && zb < ztop - 5.0 * MM
+            zlow = zb; bd = bd.reverse; wv = Z_AXIS * bd
+            ss = pts.map { |q| (q - pts[0]) % wv }
+            a = pts[0].offset(wv, ss.min)
+          else
+            return nil
+          end
+          o = a.offset(wv, -INSET * MM)
+          shape(Geom::Point3d.new(o.x, o.y, ztop), wv, len + 2 * INSET * MM, bd, zlow, ztop, nil).merge(open: true)
+        rescue StandardError => e
+          Entry.log("문턱 자리(턱 면) 찾기 오류: #{e.class}: #{e.message}")
+          nil
+        end
+
+        # 문틀 = 문짝이 아닌 부품 가운데 가장 큰 것. 그 밑면(바깥 폭 × 깊이)에서 자리를 잡는다
+        def plan_for(door, tr)
+          subs = door.definition.entities.select { |e| e.is_a?(Sketchup::Group) || e.is_a?(Sketchup::ComponentInstance) }
+          frame = subs.reject { |e| e.get_attribute('DabinDoorFit', 'leaf') }.max_by { |e| e.bounds.diagonal }
+          return nil unless frame
+          lb = Geom::BoundingBox.new
+          (0..7).each { |i| lb.add(frame.definition.bounds.corner(i).transform(frame.transformation)) }
+          cs = (0..7).map { |k| lb.corner(k).transform(tr) }
+          ztop = cs.map { |q| q.z.to_f }.min          # 문틀 밑면 높이 = 문턱 윗면
+          base = cs.select { |q| q.z.to_f < ztop + 1.0 * MM }
+          return nil unless base.size == 4
+          gx = base.sum { |q| q.x.to_f } / 4.0; gy = base.sum { |q| q.y.to_f } / 4.0
+          r = base.sort_by { |q| Math.atan2(q.y - gy, q.x - gx) }
+          r = [r[1], r[2], r[3], r[0]] if r[0].distance(r[1]) < r[1].distance(r[2])
+          wvec = r[0].vector_to(r[1]); dvec = r[0].vector_to(r[3])
+          wlen = wvec.length.to_f; dlen = dvec.length.to_f
+          return nil if wlen < 100.0 * MM || dlen < 1.0 * MM
+          wvec = Geom::Vector3d.new(wvec.x, wvec.y, 0).normalize; dvec = Geom::Vector3d.new(dvec.x, dvec.y, 0).normalize
+          riser(r[0], wvec, wlen, dvec, dlen, ztop, door)
+        rescue StandardError => e
+          Entry.log("문턱 자리 찾기 오류: #{e.class}: #{e.message}")
+          nil
+        end
+
+        def detect_open(ip)
+          if defined?(::DabinDoorFit) && ::DabinDoorFit.const_defined?(:Detector)
+            f = ::DabinDoorFit::Detector.detect(ip, @model)
+            return { o: f[:o], u: f[:u], n: f[:n], w: f[:w].to_f, t: f[:t].to_f } if f
+          end
+          own_detect(ip)
+        end
+
+        # 문틀이 없는 개구부: 문틀이 있었다면 차지했을 폭(개구부 폭 + 양쪽 5)으로 잡는다
+        def plan_open(fit)
+          return nil unless fit
+          wvec = Geom::Vector3d.new(fit[:u].x, fit[:u].y, 0).normalize
+          dvec = Geom::Vector3d.new(-fit[:n].x, -fit[:n].y, 0).normalize
+          return nil if fit[:w] < 300.0 * MM || fit[:t] < 30.0 * MM
+          p0 = fit[:o].offset(wvec, -INSET * MM)
+          riser(p0, wvec, fit[:w] + 2 * INSET * MM, dvec, fit[:t], nil, nil)
+        rescue StandardError => e
+          Entry.log("문턱 자리(문틀 없음) 찾기 오류: #{e.class}: #{e.message}")
+          nil
+        end
+
+        # 문 넣기 루비가 없을 때 쓰는 간단한 개구부 찾기: 마우스 밑의 세로 면을 벽 두께면으로 보고, 맞은편 벽까지를 폭으로 잰다
+        def own_detect(ip)
+          f = ip.face
+          return nil unless f
+          tr = ip.transformation
+          nrm = f.normal.transform(tr)
+          return nil if nrm.z.abs > 0.05
+          u = Geom::Vector3d.new(nrm.x, nrm.y, 0).normalize
+          tv = Z_AXIS * u
+          pts = f.outer_loop.vertices.map { |v| v.position.transform(tr) }
+          pos = ip.position
+          ts = pts.map { |q| (q - pos) % tv }
+          zs = pts.map { |q| q.z.to_f }
+          thick = ts.max - ts.min
+          return nil if thick < 30.0 * MM || thick > 600.0 * MM || zs.max - zs.min < 500.0 * MM
+          c = pos.offset(tv, (ts.max + ts.min) / 2.0)
+          c = Geom::Point3d.new(c.x, c.y, zs.min + (zs.max - zs.min) * 0.5)
+          r = @model.raytest([c.offset(u, 1.0 * MM), u], true)
+          return nil unless r
+          w = r[0].distance(c).to_f
+          return nil if w < 300.0 * MM || w > 3000.0 * MM
+          o = pos.offset(tv, ts.max)
+          { o: Geom::Point3d.new(o.x, o.y, zs.min), u: u, n: tv, w: w, t: thick }
+        end
+
+        # 그 자리의 바닥 높이 (문과 전에 만든 문턱은 지나친다. 타일 윗면은 바닥으로 본다)
+        def floor_under(pt, zref, door)
+          o = Geom::Point3d.new(pt.x, pt.y, zref + 300.0 * MM)
+          12.times do
+            r = @model.raytest([o, DOWN], true)
+            return nil unless r
+            return r[0].z.to_f unless (r[1] || []).any? { |e| skip?(e, door) }
+            o = r[0].offset(DOWN, 0.5 * MM)
+          end
+          nil
+        end
+
+        # 그 점에서 그 쪽으로 처음 닿는 곳 (문과 전에 만든 문턱은 지나친다)
+        def wall_hit(pt, dir, door)
+          o = pt
+          12.times do
+            r = @model.raytest([o, dir], true)
+            return nil unless r
+            return r[0] unless (r[1] || []).any? { |e| skip?(e, door) }
+            o = r[0].offset(dir, 0.5 * MM)
+          end
+          nil
+        end
+
+        # 문틀 밑 자리(p0 에서 폭 wvec·wlen, 깊이 dvec·dlen)에서 식기 모양을 구한다
+        def riser(p0, wvec, wlen, dvec, dlen, ztop, door)
+          zref = ztop || p0.z.to_f
+          mid = p0.offset(wvec, wlen / 2.0)
+          fa = floor_under(mid.offset(dvec, -80.0 * MM), zref, door)
+          fb = floor_under(mid.offset(dvec, dlen + 80.0 * MM), zref, door)
+          ztop ||= [fa, fb].compact.max
+          return nil unless ztop
+          low = [[fa, -1.0], [fb, 1.0]].select { |z, _s| z && z < ztop - 5.0 * MM }.min_by { |z, _s| z }
+          unless low
+            @msg = '문 한쪽(욕실 쪽) 바닥이 방바닥보다 낮아야 합니다'
+            return nil
+          end
+          zlow, side = low
+          bd = side > 0 ? dvec : dvec.reverse          # 욕실 쪽 방향
+          zm = (zlow + ztop) / 2.0
+          far = mid.offset(dvec, side > 0 ? dlen : 0.0).offset(bd, 150.0 * MM)
+          # 턱 면(방바닥이 끝나는 세로 면): 욕실 쪽에서 문 밑을 들여다봐서 닿는 곳
+          hw = wall_hit(Geom::Point3d.new(far.x, far.y, zm), bd.reverse, door)
+          unless hw
+            @msg = '문 밑의 턱 면을 찾지 못했습니다'
+            return nil
+          end
+          qw = (hw - p0) % bd
+          shape(p0.offset(bd, qw), wvec, wlen, bd, zlow, ztop, door)
+        end
+
+        # o: 턱 면 위의 시작점(폭 방향 0), bd: 욕실 쪽 방향. 벽 타일 두께를 재서 식기 모양(밑그림·윗그림)을 만든다
+        def shape(o, wvec, wlen, bd, zlow, ztop, door)
+          zm = (zlow + ztop) / 2.0
+          # 벽 타일 겉면: 문틀 바로 옆 벽을 같은 높이에서 본다 (타일이 없으면 0)
+          tt = 0.0
+          [-40.0, wlen / MM + 40.0].each do |sx|
+            st = o.offset(wvec, sx * MM).offset(bd, 150.0 * MM)
+            ht = wall_hit(Geom::Point3d.new(st.x, st.y, zm), bd.reverse, door)
+            next unless ht
+            d = (ht - o) % bd
+            tt = d if d > 0.5 * MM && d < 40.0 * MM && d > tt
+          end
+          pr = Entry.sill_t * MM
+          ins = INSET * MM
+          sq = if tt > 0
+                 [[ins, 0.0], [wlen - ins, 0.0], [wlen - ins, tt], [wlen, tt], [wlen, tt + pr], [0.0, tt + pr], [0.0, tt], [ins, tt]]
+               else
+                 [[0.0, 0.0], [wlen, 0.0], [wlen, pr], [0.0, pr]]
+               end
+          at = lambda { |sx, q, z| pt = o.offset(wvec, sx).offset(bd, q); Geom::Point3d.new(pt.x, pt.y, z) }
+          { lo: sq.map { |sx, q| at.call(sx, q, zlow) }, hi: sq.map { |sx, q| at.call(sx, q, ztop) }, zlow: zlow, ztop: ztop, w: wlen, tile: tt, open: door.nil? }
+        end
+
+        def label
+          "욕실 문턱#{@plan[:open] ? ' (문틀 없음)' : ''} · 길이 #{(@plan[:w] / MM).round} · 높이 #{((@plan[:ztop] - @plan[:zlow]) / MM).round} · 나오는 두께 #{Entry.sill_t.round}#{@plan[:tile] > 0 ? " (+벽 타일 #{(@plan[:tile] / MM).round})" : ''}"
+        end
+
+        def onMouseMove(_flags, x, y, view)
+          @last = [x, y]
+          UI.stop_timer(@timer) if @timer
+          @timer = UI.start_timer(0.1, false) do
+            @timer = nil
+            @plan = find(view, *@last)
+            view.tooltip = @plan ? label : (@msg || '문 밑에 보이는 턱 면(또는 문틀을 넣은 문)에 마우스를 올려 주세요')
+            help
+            view.invalidate
+          end
+        end
+
+        def getExtents
+          bb = Geom::BoundingBox.new
+          (@plan ? @plan[:lo] + @plan[:hi] : []).each { |q| bb.add(q) }
+          bb
+        end
+
+        def draw(view)
+          return unless @plan
+          hi = @plan[:hi]; lo = @plan[:lo]
+          view.line_stipple = ''
+          view.drawing_color = Sketchup::Color.new(230, 120, 40, 110)
+          view.draw(GL_POLYGON, hi)
+          view.drawing_color = Sketchup::Color.new(200, 90, 20)
+          view.line_width = 3
+          view.draw(GL_LINE_LOOP, hi)
+          view.draw(GL_LINE_LOOP, lo)
+          view.line_width = 1
+          view.draw(GL_LINES, hi.each_index.flat_map { |k| [hi[k], lo[k]] })
+          view.draw_text(Geom::Point3d.new(@last[0] + 16, @last[1] + 16, 0), label) if @last
+        end
+
+        def onLButtonDown(_flags, x, y, view)
+          @last = [x, y]
+          UI.stop_timer(@timer) if @timer
+          @timer = nil
+          plan = find(view, x, y)
+          return UI.beep unless plan
+          @model.start_operation('욕실 문턱 만들기', true)
+          begin
+            Entry.sill_solid(@model, plan)
+            @model.commit_operation
+            Entry.log("문턱: 길이 #{(plan[:w] / MM).round} 높이 #{((plan[:ztop] - plan[:zlow]) / MM).round(1)} 나오는 두께 #{Entry.sill_t.round} 벽 타일 #{(plan[:tile] / MM).round(1)}")
+            Sketchup.status_text = '욕실 문턱을 만들었습니다.'
+          rescue StandardError => e
+            @model.abort_operation
+            Entry.log("문턱 만들기 오류: #{e.class}: #{e.message}")
+            UI.messagebox("문턱을 만들지 못했습니다.\n#{e.message}")
+          end
+          @plan = nil
+          view.invalidate
+        end
+      end
+
+      # 문턱(식기)을 만든다: 밑그림(욕실 바닥 높이)을 방바닥 높이까지 세운 덩어리. 타일과 따로 된 '욕실 문턱' 그룹 하나
+      def sill_solid(model, plan)
+        g = model.entities.add_group
+        g.name = '욕실 문턱'
+        g.set_attribute(PREF, 'sill', true)
+        f = g.entities.add_face(plan[:lo])
+        raise '모양을 만들지 못했습니다.' unless f
+        f.reverse! if f.normal.z < 0
+        f.pushpull(plan[:ztop] - plan[:zlow])
+        stone = model.materials['인조대리석'] || mat(model, '인조대리석', [244, 242, 238])
+        # 밝은 대리석 무늬 (루비 폴더의 sill_marble.jpg). 이미 무늬가 있는 재질이면 그대로 둔다
+        if stone.texture.nil?
+          img = File.join(File.dirname(__FILE__), 'sill_marble.jpg')
+          if File.exist?(img)
+            begin
+              stone.texture = img
+              stone.texture.size = [800.0 * MM, 800.0 * MM]
+            rescue StandardError => e
+              log("문턱 무늬 입히기 실패: #{e.message}")
+            end
+          end
+        end
+        g.entities.grep(Sketchup::Face).each { |q| q.material = stone }
+        @last_sill = g
+        g
+      end
+
       def start(kind)
         m = Sketchup.active_model
         return UI.messagebox('그룹 편집을 종료하고 실행하세요.') if m.active_path
-        m.select_tool(kind == :skirt ? SkirtTool.new : StepTool.new)
+        m.select_tool(kind == :skirt ? SkirtTool.new : (kind == :sill ? SillTool.new : StepTool.new))
       end
 
       def commands
         st = UI::Command.new('현관 디딤판') { Entry.start(:step) }
         st.tooltip = '현관 디딤판'
-        st.status_bar_text = '현관 바닥 코너에 대면 ㄱ자, 가장자리 선에 대면 그 선 길이만큼 일자 디딤판이 생깁니다 | ↑↓: 폭'
+        st.status_bar_text = '현관 타일 바닥의 가장자리 선을 클릭하고 마우스를 움직이면 그쪽으로 디딤판이 늘어납니다. 원하는 자리를 클릭하면 생깁니다'
         sk = UI::Command.new('타일 걸레받이') { Entry.start(:skirt) }
         sk.tooltip = '타일 걸레받이'
         sk.status_bar_text = '현관 벽 아래쪽에 마우스를 올리고 클릭하면 바닥 위에 타일 걸레받이가 생깁니다'
-        [[st, 'step'], [sk, 'skirt']].each do |c, icon|
+        si = UI::Command.new('욕실 문턱') { Entry.start(:sill) }
+        si.tooltip = '욕실 문턱 (인조대리석)'
+        si.status_bar_text = '문틀을 넣은 문(문틀이 없으면 개구부 옆면)에 마우스를 올리고 클릭하면, 문틀 밑 욕실 쪽에 인조대리석 식기가 생깁니다 | 숫자: 나오는 두께'
+        [[st, 'step'], [sk, 'skirt'], [si, 'sill']].each do |c, icon|
           c.small_icon = File.join(File.dirname(__FILE__), "#{icon}24.png")
           c.large_icon = File.join(File.dirname(__FILE__), "#{icon}48.png")
         end
-        [st, sk]
+        [st, sk, si]
       end
     end
   end
