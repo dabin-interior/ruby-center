@@ -11,6 +11,17 @@ require 'sketchup.rb'
 module DabinBaseboard
   DICT = 'DabinBaseboard' unless defined?(DICT)
 
+  # 발자국 기록: 스케치업이 갑자기 꺼졌을 때 직전에 무엇을 하고 있었는지 알 수 있게, 굵직한 순간만 한 줄씩 적어 둔다 (마우스 이동마다 적지 않으므로 가볍다)
+  def self.crumb(msg)
+    dir = File.join(File.dirname(__FILE__), '_info')
+    Dir.mkdir(dir) unless File.directory?(dir)
+    pth = File.join(dir, 'crumb.txt')
+    File.delete(pth) if File.exist?(pth) && File.size(pth) > 200_000
+    File.open(pth, 'a:UTF-8') { |f| f.puts("#{Time.now.strftime('%m-%d %H:%M:%S')} #{msg}") }
+  rescue StandardError
+    nil
+  end
+
   def self.log(msg)
     dir = File.join(File.dirname(__FILE__), '_info')
     Dir.mkdir(dir) unless File.directory?(dir)
@@ -1009,11 +1020,14 @@ module DabinBaseboard
       @fit = nil
       @err = false
       @through = false
+      @lock = nil
       @lx = nil; @ly = nil
+      DabinBaseboard.crumb('도구 켬')
       show_help
     end
 
     def deactivate(view)
+      DabinBaseboard.crumb('도구 끔')
       view.invalidate
     end
 
@@ -1032,7 +1046,7 @@ module DabinBaseboard
 
     def show_help
       where = ty == 'base' ? '벽과 바닥이 만나는 선' : '벽과 천장이 만나는 선(천장이 없으면 벽 꼭대기 선)'
-      Sketchup.status_text = "#{DabinBaseboard.label}: #{where}에 마우스를 올리고 클릭하세요. Shift = 창·문 구멍을 지나 한 줄로. (숫자 입력 = 높이 변경)"
+      Sketchup.status_text = "#{DabinBaseboard.label}: #{where}에 마우스를 올리고 클릭하세요. Shift = 누른 채 마우스를 옮기면 그쪽(마우스가 가리키는 면·선·점)까지 늘어납니다. (숫자 입력 = 높이 변경)"
       Sketchup.vcb_label = '높이'
       Sketchup.vcb_value = DabinBaseboard.dims[0].round.to_s
     end
@@ -1064,8 +1078,9 @@ module DabinBaseboard
     end
 
     def probe(view, x, y)
+      return stretch(view, x, y) if @lock
       v, w = dims
-      Finder.find(view, x, y, v, w, kind, @through)
+      Finder.find(view, x, y, v, w, kind, false)
     rescue StandardError => e
       unless @err
         @err = true
@@ -1074,8 +1089,43 @@ module DabinBaseboard
       nil
     end
 
+    # Shift 를 누른 채: 그때 잡혀 있던 조각을 붙잡아 두고, 마우스가 가리키는 곳(스케치업이 잡아 주는 면·선·점)까지 그쪽 끝을 늘인다.
+    # 마우스가 조각 왼쪽 바깥에 있으면 왼쪽 끝이, 오른쪽 바깥에 있으면 오른쪽 끝이 늘어난다. 늘인 끝은 직각으로 마감한다.
+    def stretch(view, x, y)
+      lk = @lock
+      @ip ||= Sketchup::InputPoint.new
+      @ip.pick(view, x, y)
+      return lk unless @ip.valid?
+      pos = @ip.position
+      s = V.dot(V.sub([pos.x.to_f, pos.y.to_f, pos.z.to_f], lk[:a]), lk[:u])
+      tol = 1.0 / 25.4
+      fit = lk.dup
+      keep = nil
+      if s > lk[:s1] + tol
+        fit[:s1] = s; fit[:k1] = :flat; keep = lk[:s0]
+      elsif s < lk[:s0] - tol
+        fit[:s0] = s; fit[:k0] = :flat; keep = lk[:s1]
+      else
+        return lk
+      end
+      # 늘인 쪽 끝에 딸려 있던 턱 조각·상대 조각 다시 자르기는 뺀다 (반대쪽 끝 것은 그대로)
+      fit[:extra] = []
+      fit[:recut] = (lk[:recut] || []).select do |_g, pt, _k|
+        q = pt.respond_to?(:to_a) ? pt.to_a.map(&:to_f) : pt
+        (V.dot(V.sub(q, lk[:a]), lk[:u]) - keep).abs < 5.0 / 25.4
+      end
+      fit[:dbg] = "#{lk[:dbg]} | Shift 늘이기"
+      fit
+    end
+
     def onMouseMove(flags, x, y, view)
-      @through = (flags & CONSTRAIN_MODIFIER_MASK) != 0
+      shift = (flags & CONSTRAIN_MODIFIER_MASK) != 0
+      @through = false
+      if shift
+        @lock ||= @fit          # 누르는 순간 잡혀 있던 조각을 붙잡는다
+      else
+        @lock = nil
+      end
       @lx = x; @ly = y
       refresh(view)
     end
@@ -1083,21 +1133,24 @@ module DabinBaseboard
     def refresh(view)
       @fit = @lx ? probe(view, @lx, @ly) : nil
       tip = @fit ? "#{DabinBaseboard.type_name} 길이 #{((@fit[:s1] - @fit[:s0]) * 25.4).round}" : ''
-      tip += ' (통과)' if @fit && @through
+      tip += ' (늘이기)' if @fit && @lock
       view.tooltip = tip
       view.invalidate
     end
 
-    # Shift를 누르고 있는 동안: 창·문 구멍을 무시하고 방 모서리에서 모서리까지 한 줄로
-    def onKeyDown(key, _repeat, _flags, view)
+    # Shift를 누르고 있는 동안: 잡혀 있던 조각을 마우스 쪽으로 늘인다 (stretch)
+    def onKeyDown(key, repeat, _flags, view)
       return unless key == CONSTRAIN_MODIFIER_KEY
-      @through = true
+      DabinBaseboard.crumb("Shift 누름 (붙잡을 조각 #{@fit ? '있음' : '없음'})") unless repeat.to_i > 1
+      @lock ||= @fit
       refresh(view)
+      DabinBaseboard.crumb('Shift 누름 처리 끝') unless repeat.to_i > 1
     end
 
     def onKeyUp(key, _repeat, _flags, view)
       return unless key == CONSTRAIN_MODIFIER_KEY
-      @through = false
+      DabinBaseboard.crumb('Shift 뗌')
+      @lock = nil
       refresh(view)
     end
 
@@ -1189,7 +1242,7 @@ module DabinBaseboard
       anchor = front[2]
       sc = view.screen_coords(anchor)
       view.draw_text(Geom::Point3d.new(sc.x + 10, sc.y - 20, 0),
-                     "#{DabinBaseboard.label}  길이 #{((@fit[:s1] - @fit[:s0]) * 25.4).round}#{@through ? '  (통과)' : ''}  끝: #{END_NAMES[@fit[:k0]]}/#{END_NAMES[@fit[:k1]]}")
+                     "#{DabinBaseboard.label}  길이 #{((@fit[:s1] - @fit[:s0]) * 25.4).round}#{@lock ? '  (늘이기)' : ''}  끝: #{END_NAMES[@fit[:k0]]}/#{END_NAMES[@fit[:k1]]}")
     end
 
     def self.newell(pts)
@@ -1307,7 +1360,9 @@ module DabinBaseboard
     end
 
     def onLButtonDown(flags, x, y, view)
-      @through = (flags & CONSTRAIN_MODIFIER_MASK) != 0
+      @through = false
+      @lock = nil if (flags & CONSTRAIN_MODIFIER_MASK).zero?
+      DabinBaseboard.crumb("클릭 시작#{@lock ? ' (Shift 늘이기)' : ''}")
       fit = probe(view, x, y)
       unless fit
         UI.beep
@@ -1334,7 +1389,9 @@ module DabinBaseboard
         UI.messagebox("넣지 못했습니다.\n#{e.class}: #{e.message}")
       end
       @fit = nil
+      @lock = nil
       view.invalidate
+      DabinBaseboard.crumb('클릭 끝')
     end
   end
 
