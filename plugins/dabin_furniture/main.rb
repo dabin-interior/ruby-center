@@ -142,7 +142,8 @@ module DabinFurniture
 
     def self.box(ents, part, m, plain = false)
       name, _kind, x0, x1, d0, d1, z0, z1 = part
-      if !plain && %i[door ep].include?(_kind) && x1 - x0 > EDGE_R * 2 + 3.0 && z1 - z0 > EDGE_R * 2 + 3.0 && d1 - d0 > EDGE_R + 3.0
+      # 모서리 굴림(제로조인트 엣지)은 뺐다: 굴린 판은 밀기/끌기가 안 돼서, 모든 판을 그냥 네모 상자로 만든다
+      if false && !plain && %i[door ep].include?(_kind) && x1 - x0 > EDGE_R * 2 + 3.0 && z1 - z0 > EDGE_R * 2 + 3.0 && d1 - d0 > EDGE_R + 3.0
         return box_r(ents, part, m)
       end
       g = ents.add_group
@@ -304,8 +305,8 @@ module DabinFurniture
         later ? UI.start_timer(0, false) { go.call } : go.call
         return
       end
-      if mode == 'lower' || mode == 'tall' || mode == 'closet' || (mode == 'upper' && defined?(Upper::Tool))
-        go = lambda { Sketchup.active_model.select_tool(mode == 'lower' ? Lower::Tool.new(box) : (mode == 'closet' ? Closet::Tool.new(box) : (mode == 'upper' ? Upper::Tool.new(box) : Tall::Tool.new(box)))) }
+      if mode == 'lower' || mode == 'island' || mode == 'tall' || mode == 'closet' || mode == 'vanity' || mode == 'shoe' || (mode == 'upper' && defined?(Upper::Tool))
+        go = lambda { Sketchup.active_model.select_tool(mode == 'lower' || mode == 'island' ? Lower::Tool.new(box) : (mode == 'vanity' ? Closet::VTool.new(box) : mode == 'shoe' ? Closet::STool.new(box) : mode == 'closet' ? Closet::Tool.new(box) : (mode == 'upper' ? Upper::Tool.new(box) : Tall::Tool.new(box)))) }
         later ? UI.start_timer(0, false) { go.call } : go.call
         return
       end
@@ -330,6 +331,7 @@ module DabinFurniture
 
     def deactivate(view)
       @gone = true
+      DabinFurniture.log('박스 고르기: 도구 꺼짐')
       Hub.close_all unless Hub.ghost_up?      # 예시 설정창은 그대로 둔다 (닫았다 다시 띄우면 깜빡인다)
       Hub.leave(self)        # 선택 도구 등으로 나간 것이면 설정창을 다시 띄워 둔다
       view.invalidate
@@ -358,6 +360,43 @@ module DabinFurniture
       o
     end
 
+    # 진짜 네모 박스인가: 면이 6개(네모 상자)거나 8·10개(ㄱ자·ㄷ자 덩어리)이고, 안에 다른 그룹이 없어야 한다.
+    # 벽·바닥·집 전체처럼 박스가 아닌 것을 클릭했을 때 그것을 가구로 바꾸지 않게 한다
+    def self.boxy?(ents)
+      list = ents.to_a
+      return false if list.any? { |e| e.is_a?(Sketchup::Group) || e.is_a?(Sketchup::ComponentInstance) }
+      [6, 8, 10].include?(list.grep(Sketchup::Face).size)
+    rescue StandardError
+      false
+    end
+
+    # 선택 도구로 골라 둔 박스(그룹·컴포넌트 하나)를 박스로 읽는다. 앞면 = 화면을 보는 쪽에 가장 가까운 옆면. 못 읽으면 nil
+    def self.box_of(view, top)
+      return nil unless (top.is_a?(Sketchup::Group) || top.is_a?(Sketchup::ComponentInstance)) && top.valid? && top.get_attribute(DICT, 'kind').nil?
+      return nil unless boxy?(top.definition.entities)
+      eye = view.camera.direction.reverse
+      nrm = Geom::Vector3d.new(eye.x, eye.y, 0)
+      return nil if nrm.length.to_f < 1.0e-9
+      nrm.normalize!
+      t = DabinFurniture.et * top.transformation
+      bb = top.definition.bounds
+      pts = (0..7).map { |i| bb.corner(i).transform(t) }
+      cands = [t.xaxis, t.xaxis.reverse, t.yaxis, t.yaxis.reverse].map { |v| Geom::Vector3d.new(v.x, v.y, 0) }.select { |v| v.length.to_f > 1.0e-9 }
+      cands.each(&:normalize!)
+      out = cands.max_by { |v| v % nrm }
+      return nil unless out
+      right = Z_AXIS * out
+      base = pts.first
+      rs = pts.map { |q| (q - base) % right }; os = pts.map { |q| (q - base) % out }; zs = pts.map { |q| q.z.to_f }
+      w = (rs.max - rs.min) * 25.4; d = (os.max - os.min) * 25.4; h = (zs.max - zs.min) * 25.4
+      return nil if w < 150.0 || d < 100.0 || h < 150.0
+      origin = Geom::Point3d.new(base.x, base.y, zs.min).offset(right, rs.min).offset(out, os.min)
+      { ents: [top], plan: { origin: origin, right: right, out: out, w: w }, h: h, d: d }
+    rescue StandardError => e
+      DabinFurniture.log("고른 박스 읽기 오류: #{e.class}: #{e.message}")
+      nil
+    end
+
     # 마우스 아래의 박스를 읽는다. { ents: 지울 것들, plan:, h:, d: } 또는 nil
     def read_box(view, x, y)
       model = view.model
@@ -369,11 +408,16 @@ module DabinFurniture
       tr = ph.transformation_at(0)
       top = path.find { |e| e.is_a?(Sketchup::Group) || e.is_a?(Sketchup::ComponentInstance) }
       if top && top.get_attribute(DICT, 'kind')
-        # 이미 만든 가구: 하부장이면 클릭해서 고칠 수 있다 (나머지는 전처럼 박스로 보지 않는다)
+        # 이미 만든 가구: 클릭해서 고칠 수 있다 (붙박이장·화장대·키큰장·상부장 = 만들 때 적어 둔 설정을 불러온다, 하부장 = 아래)
+        if path.first.equal?(top) && top.get_attribute(DICT, 'tab') && DabinFurniture.respond_to?(:read_snap)
+          sb = DabinFurniture.read_snap(top)
+          return sb if sb
+        end
         return nil unless path.first.equal?(top) && defined?(Lower) && Lower.respond_to?(:read_made)
         if top.get_attribute(DICT, 'kind') == 'set'      # 코너로 이어진 세트(한 덩어리): 마우스가 올라간 쪽 다리를 고친다
           ip = view.inputpoint(x, y)
-          return ip && ip.valid? ? Lower.read_leg(model, top, ip.position) : nil
+          lb = ip && ip.valid? ? Lower.read_leg(model, top, ip.position) : nil
+          return lb && lb[:pendleg] ? trim_made(model, lb) : lb      # 아직 안 만든 다리: 먼저 만든 다리가 앞을 가린 쪽은 그 앞에서부터만 표시
         end
         return Lower.read_made(model, top)
       end
@@ -388,6 +432,7 @@ module DabinFurniture
       return nil if nrm.length.to_f < 1.0e-9
       nrm.normalize!
       if top
+        return nil unless BoxTool.boxy?(top.definition.entities)      # 벽·집 전체 같은 것은 박스가 아니다
         t = top.transformation
         bb = top.definition.bounds
         pts = (0..7).map { |i| bb.corner(i).transform(t) }
@@ -398,6 +443,7 @@ module DabinFurniture
       else
         return nil unless face.is_a?(Sketchup::Face)
         all = face.all_connected
+        return nil unless BoxTool.boxy?(all)                          # 그냥 그린 것도 네모 상자(또는 ㄱ·ㄷ자) 하나일 때만
         pts = all.grep(Sketchup::Edge).flat_map { |e| [e.start.position, e.end.position] }
         return nil if pts.size < 8
         out = nrm
@@ -407,7 +453,7 @@ module DabinFurniture
       # ㄱ자·ㄷ자로 한 덩어리로 그린 박스: 클릭한 면이 있는 다리 하나를 박스로 읽는다 (클릭하면 다리별 박스로 나눈다)
       fs = top ? top.definition.entities.grep(Sketchup::Face) : all.grep(Sketchup::Face)
       bent = bent_box(fs, top ? top.transformation : Geom::Transformation.new, face, tr, out, ents)
-      return bent if bent.is_a?(Hash)
+      return trim_made(model, bent) if bent.is_a?(Hash)            # ㄱ·ㄷ자 덩어리의 다리도, 먼저 만든 가구가 앞을 가린 쪽은 그 앞까지만
       return nil if bent == :no
       right = Z_AXIS * out
       base = pts.first
@@ -415,10 +461,59 @@ module DabinFurniture
       w = (rs.max - rs.min) * 25.4; d = (os.max - os.min) * 25.4; h = (zs.max - zs.min) * 25.4
       return nil if w < 150.0 || d < 100.0 || h < 150.0
       origin = Geom::Point3d.new(base.x, base.y, zs.min).offset(right, rs.min).offset(out, os.min)
-      { ents: ents, plan: { origin: origin, right: right, out: out, w: w }, h: h, d: d }
+      trim_made(model, { ents: ents, plan: { origin: origin, right: right, out: out, w: w }, h: h, d: d })
     rescue StandardError => e
       DabinFurniture.log("박스 읽기 오류: #{e.class}: #{e.message}")
       nil
+    end
+
+    # ㄱ자의 다음 다리: 박스 끝의 앞을 먼저 만든 가구가 가리고 있으면, 그 가구의 문 면(휠라 자리)까지만 박스로 본다.
+    #   가려진 구석까지 통을 넣지 않고, 먼저 만든 가구 앞에서 시작해 코너(휠라)로 만난다. 하부장은 자기 방식대로 하므로 건드리지 않는다
+    def trim_made(model, box)
+      return box if Hub.mode == 'island'                          # 아일랜드는 혼자 서 있는 가구라 옆 가구에 맞춰 줄이지 않는다
+      low = Hub.mode == 'lower'                                   # 하부장: 통은 자기 방식(멍장·세트)대로 두고, 인식 표시만 먼저 만든 가구 앞에서 시작하게 한다
+      pl = box[:plan]; w = pl[:w]; dd = box[:d]; h = box[:h]; mm = 1.0 / 25.4
+      at = lambda { |p| v = p - pl[:origin]; [(v % pl[:right]) / mm, (v % pl[:out]) / mm, v.z.to_f / mm] }
+      et = DabinFurniture.et
+      cut = { l: 0.0, r: 0.0 }
+      recs = []                                                    # [변환, 크기] — 맨 위의 만든 가구들 + 하부장 세트 안의 만든 다리들
+      model.active_entities.grep(Sketchup::Group).each do |g|
+        next if !g.valid? || g.get_attribute(DICT, 'kind').nil?
+        if g.get_attribute(DICT, 'kind') == 'set' && defined?(Lower) && Lower.respond_to?(:legs_of)
+          Lower.legs_of(g).each { |lg| recs << [et * g.transformation * Geom::Transformation.new(lg['t']), lg['dim'], nil] unless lg['pend'] }
+          next
+        end
+        next if box[:ents].include?(g)
+        dim = g.get_attribute(DICT, 'dim')
+        dim = [g.get_attribute(DICT, 'w'), g.get_attribute(DICT, 'h'), g.get_attribute(DICT, 'd')] unless dim.is_a?(Array) && dim.size == 3
+        recs << [et * g.transformation, dim, g]
+      end
+      recs.each do |tw, dim, g|
+        next if (tw.xaxis.normalize % pl[:right]).abs > 0.2 || tw.zaxis.normalize.z < 0.9
+        pts = if dim.is_a?(Array) && dim.size == 3 && dim.all? { |v| v.is_a?(Numeric) }
+                [0.0, dim[0].to_f].flat_map { |x| [0.0, -dim[2].to_f].flat_map { |y| [0.0, dim[1].to_f].map { |z| Geom::Point3d.new(x * mm, y * mm, z * mm).transform(tw) } } }
+              elsif g
+                bb = g.definition.bounds; (0..7).map { |i| bb.corner(i).transform(tw) }
+              end
+        next unless pts
+        q = pts.map { |p| at.call(p) }
+        xs = q.map { |v| v[0] }.minmax; ds = q.map { |v| v[1] }.minmax; zs = q.map { |v| v[2] }.minmax
+        next if [zs[1], h].min - [zs[0], 0.0].max < 100.0
+        next unless ds[0] >= dd - 60.0 && ds[0] <= dd + 100.0      # 내 앞면 바로 앞에 서 있는 가구만
+        [[:l, xs[0], xs[1]], [:r, w - xs[1], w - xs[0]]].each do |side, a, b|
+          cut[side] = [cut[side], b].max if a <= 120.0 && b >= 150.0 && b <= 900.0 && b < w - 250.0
+        end
+      end
+      return box if cut[:l] <= 0.0 && cut[:r] <= 0.0
+      return box.merge(show: [cut[:l], w - cut[:r]]) if low
+      npl = pl.merge(origin: pl[:origin].offset(pl[:right], cut[:l] * mm), w: w - cut[:l] - cut[:r])
+      pre = (box[:pre] || {}).dup
+      pre[:l] = { t: :butt, x: 0.0 } if cut[:l].positive?
+      pre[:r] = { t: :butt, x: 0.0 } if cut[:r].positive?
+      box.merge(plan: npl, pre: pre, trim: cut)
+    rescue StandardError => e
+      DabinFurniture.log("먼저 만든 가구까지 줄이기 오류: #{e.class}: #{e.message}")
+      box
     end
 
     # 바닥 모양이 ㄱ자(꼭짓점 6)·ㄷ자(8)인 덩어리에서, 클릭한 면이 앞면인 다리를 읽는다.
@@ -520,7 +615,7 @@ module DabinFurniture
       @hover = read_box(view, x, y)
       view.tooltip = if !@hover then ''
                      elsif @hover[:split] then "ㄱ자 박스의 이쪽 다리 #{@hover[:plan][:w].round}×#{@hover[:h].round}×#{@hover[:d].round} — 이 면이 앞"
-                     elsif @hover[:edit] then "하부장 #{@hover[:plan][:w].round}×#{@hover[:h].round}×#{@hover[:d].round} — 클릭하면 고칩니다"
+                     elsif @hover[:edit] then "#{{ 'closet' => '붙박이장', 'shoe' => '신발장', 'vanity' => '화장대', 'tall' => '키큰장', 'upper' => '상부장' }[@hover[:tab]] || '하부장'} #{@hover[:plan][:w].round}×#{@hover[:h].round}×#{@hover[:d].round} — 클릭하면 고칩니다"
                      else "박스 #{@hover[:plan][:w].round}×#{@hover[:h].round}×#{@hover[:d].round} — 이 면이 앞"
                      end
       view.invalidate
@@ -552,11 +647,12 @@ module DabinFurniture
       end
       box = read_box(view, x, y)
       unless box
+        DabinFurniture.log("박스 고르기: 클릭했지만 박스를 못 읽음 (탭 #{Hub.mode})")
         UI.beep
         Sketchup.status_text = '네모 박스(그룹이나 그냥 그린 상자)의 앞면을 클릭해 주세요. 가로·높이 150, 깊이 100 이상이어야 합니다.'
         return
       end
-      if box[:split] && Hub.mode != 'lower'    # ㄱ자·ㄷ자 덩어리: 하부장은 클릭만으로는 나누지 않는다 (만들기를 누를 때 한 번에 만든다). 다른 탭은 다리별 박스로 나누고 클릭한 다리를 가구로 바꾼다
+      if false && box[:split] && Hub.mode != 'lower'    # (이제 클릭만으로는 어느 탭도 나누지 않는다 — 만들기를 누를 때 나눈다. 클릭만 하고 그만두면 박스가 그대로 남게)  예전: ㄱ자·ㄷ자 덩어리: 하부장은 클릭만으로는 나누지 않는다 (만들기를 누를 때 한 번에 만든다). 다른 탭은 다리별 박스로 나누고 클릭한 다리를 가구로 바꾼다
         box = split_box(view.model, box)
         unless box
           UI.beep
@@ -565,9 +661,11 @@ module DabinFurniture
         end
       end
       Sketchup.write_default(DICT, 'hub_tab', 'lower') if box[:pendleg]      # 하부장 세트 안의 아직 안 만든 다리: 하부장 탭으로 만든다
-      if box[:edit]            # 만들어 둔 하부장을 클릭했다: 그 하부장의 설정을 불러와 하부장 탭으로 연다
+      if box[:edit] && box[:tab]      # 만들어 둔 붙박이장·화장대·키큰장·상부장을 클릭했다: 만들 때의 설정을 불러와 그 탭으로 연다
+        DabinFurniture.load_snap(box)
+      elsif box[:edit]         # 만들어 둔 하부장을 클릭했다: 그 하부장의 설정을 불러와 하부장 탭으로 연다
         Lower.load_cfg(box[:cfg])
-        Sketchup.write_default(DICT, 'hub_tab', 'lower')
+        Sketchup.write_default(DICT, 'hub_tab', box[:cfg].is_a?(Hash) && box[:cfg]['isl'].is_a?(Hash) ? 'island' : 'lower')
         Sketchup.status_text = '하부장 고치기: 이 하부장은 설정이 저장되기 전에 만든 것이라 칸 종류만 불러왔습니다 (칸 폭·싱크볼 등은 다시 정해 주세요).' if box[:old]
       end
       route(box, view)
@@ -627,7 +725,8 @@ module DabinFurniture
       commit if @box
     end
 
-    def onCancel(_reason, view)
+    def onCancel(reason, view)
+      DabinFurniture.log("박스 고르기: 취소 신호 #{reason} (0 = Esc · 1 = 도구 다시 · 2 = 되돌리기)")
       cancel
     end
 
@@ -688,7 +787,8 @@ module DabinFurniture
       elsif @hover
         # 올려놓은 박스: 테두리와, 앞으로 볼 면을 파랗게 표시
         pl = @hover[:plan]; w = pl[:w]; d = @hover[:d]; h = @hover[:h]
-        front = [[0, 0], [w, 0], [w, h], [0, h]].map { |x, z| Preview.world(pl, x, d, z) }
+        fx0, fx1 = @hover[:show] || [0.0, w]                        # 먼저 만든 가구가 앞을 가린 쪽은 그 가구 앞에서부터만 표시한다
+        front = [[fx0, 0], [fx1, 0], [fx1, h], [fx0, h]].map { |x, z| Preview.world(pl, x, d, z) }
         view.drawing_color = Sketchup::Color.new(40, 110, 230, 70)
         view.draw(GL_POLYGON, front)
         view.line_width = 3
@@ -1053,7 +1153,7 @@ load();
 
     def self.close
       Hub.keep(@dlg) if defined?(Hub)
-      @dlg.close if @dlg && @dlg.visible?
+      DabinFurniture::Hub.shut(@dlg)
     rescue StandardError
       nil
     end
@@ -1068,7 +1168,7 @@ load();
     # tool 이 있으면 박스 모드: 바꿀 때마다 tool 에 알리고, 만들기를 누르면 tool 이 박스를 가구로 바꾼다
     def self.show(tool = nil, bw = 1200.0, bh = nil, bd = nil)
       close
-      @dlg = UI::HtmlDialog.new(dialog_title: '가구', preferences_key: 'DabinFurniturePanel3',
+      @dlg = DabinFurniture::Hub.dialog(dialog_title: '가구', preferences_key: 'DabinFurniturePanel3',
                                 width: 720, height: 760, resizable: true, style: UI::HtmlDialog::STYLE_UTILITY)
       dlg = @dlg
       dlg.add_action_callback('change') do |_ctx, json, mould, ep, epl, epr, hood|
@@ -1093,8 +1193,7 @@ load();
       end
       dlg.set_html(tool ? html(true, bw, bh, bd) : html)
       dlg.set_on_closed { tool.closed } if tool      # 창을 X 로 닫으면 고르기를 취소한다
-      Hub.place(dlg)
-      dlg.show
+      DabinFurniture::Hub.present(dlg)
     end
   end
 
@@ -1119,7 +1218,10 @@ load();
   unless file_loaded?(__FILE__)
     file_loaded(__FILE__)
     menu = UI.menu('Extensions').add_submenu('가구')
-    cmd = UI::Command.new('가구 넣기') { Sketchup.active_model.select_tool(DabinFurniture::BoxTool.new) }
+    cmd = UI::Command.new('가구 넣기') do
+      DabinFurniture::Closet.reset! if defined?(DabinFurniture::Closet) && DabinFurniture::Closet.respond_to?(:reset!)      # 가구 버튼을 다시 누르면 붙박이장은 빈 화면에서 시작
+      Sketchup.active_model.select_tool(DabinFurniture::BoxTool.new)
+    end
     icon = File.join(File.dirname(__FILE__), 'icon.png')
     if File.exist?(icon)
       cmd.small_icon = icon
