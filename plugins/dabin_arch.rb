@@ -14,7 +14,7 @@ require 'extensions.rb'
 
 module DabinArch
   unless file_loaded?(__FILE__)
-    ext = SketchupExtension.new('[도어·창] 아치게이트', 'dabin_arch/main')
+    ext = SketchupExtension.new('아치게이트', 'dabin_arch/main')
     ext.description = '위가 뚫린 개구부의 안쪽 옆면을 클릭하면 아치게이트(9mm 문선, 앞뒤 12mm)를 만들고 위 인방을 막는 도구'
     ext.version = '1.0.0'
     ext.creator = '다빈인테리어'
