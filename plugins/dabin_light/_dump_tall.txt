@@ -1,2 +1,5 @@
-loaded windows=1
+published=2026-12-24 17:18 plugins=23
+dabin_center update dabin_center/main.rb
+dabin_light update dabin_light/main.rb
+ok=21
 DONE
