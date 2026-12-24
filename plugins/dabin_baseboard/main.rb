@@ -1541,11 +1541,11 @@ label{display:block;font-size:12px;color:#5d6877;margin-bottom:5px;font-weight:b
 .seg button{flex:1;border:0;background:transparent;border-radius:7px;padding:7px 0;font-size:13px;font-family:inherit;color:#4a5564;cursor:pointer;white-space:nowrap}
 .seg button.on{background:#fff;color:#1857c2;font-weight:bold;box-shadow:0 1px 2px rgba(20,40,80,.18)}
 .num{position:relative}
-.num input{width:100%;font-size:15px;font-family:inherit;padding:8px 40px 8px 11px;border:1px solid #cfd5df;border-radius:9px;background:#fff;color:#1f2733;outline:none}
+.num input{width:100%;min-width:0;font-size:15px;font-family:inherit;padding:8px 40px 8px 11px;border:1px solid #cfd5df;border-radius:9px;background:#fff;color:#1f2733;outline:none}
 .num input:focus{border-color:#2f7be5;box-shadow:0 0 0 3px rgba(47,123,229,.18)}
 .num i{position:absolute;right:11px;top:9px;font-style:normal;font-size:12px;color:#8a93a1}
 .two{display:flex;gap:10px}
-.two .row{flex:1}
+.two .row{flex:1 1 0;min-width:0}
 .view{flex:1;background:#fff;border:1px solid #dde2ea;border-radius:12px;text-align:center;padding-bottom:8px}
 .cap{font-size:12px;color:#7a8494;margin:9px 0 0}
 #svg{cursor:pointer}
@@ -1631,7 +1631,7 @@ function draw(){
   vals[t]=[v,w];
   var ox=64,pts,k,wall='#dfe3e9',line='#8f98a6',fill='#cfe1fb',edge='#1f66d1';
   if(t=='base'){
-    var oy=204;k=Math.min(170/v,120/w);
+    var oy=204;k=Math.min(170/Math.max(v,120),120/Math.max(w,40));      // 보통 크기(높이 120·두께 40 이하)에서는 그림 배율을 고정한다 → 높이를 바꾸면 세로만, 두께를 바꾸면 가로만 늘고 준다
     pts=prof(t,bshape,v,w).map(function(q){return (ox+q[0]*k).toFixed(1)+','+(oy-q[1]*k).toFixed(1);}).join(' ');
     var top=oy-v*k,right=ox+w*k,dx=Math.min(right+16,214);
     o+='<rect x="30" y="12" width="34" height="'+(oy-12)+'" fill="'+wall+'"/>';
@@ -1642,7 +1642,7 @@ function draw(){
     o+=dim(dx,top,dx,oy,dx+5,(top+oy)/2+4,v);
     o+=dim(ox,top-8,right,top-8,ox,top-13,w);
   }else{
-    var cy=44,tall=(ori[t]||0)>=2,ev=tall?w:v,eh=tall?v:w;k=Math.min(125/ev,125/eh,5);
+    var cy=44,tall=(ori[t]||0)>=2,ev=tall?w:v,eh=tall?v:w;k=Math.min(125/Math.max(ev,60),125/Math.max(eh,60));
     o+='<rect x="30" y="12" width="206" height="'+(cy-12)+'" fill="'+wall+'"/>';
     o+='<rect x="30" y="12" width="34" height="204" fill="#d3d8e0"/>';
     o+='<line x1="'+ox+'" y1="'+cy+'" x2="'+ox+'" y2="216" stroke="'+line+'" stroke-width="1.5"/>';
