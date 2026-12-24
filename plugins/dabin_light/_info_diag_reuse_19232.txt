@@ -1,0 +1,13 @@
+model=C:\Users\chltl\Desktop\성아진 고객님.skp
+d1 name=[바닥-재사용] def=[그룹3#1] tag=[바닥] hidden=false vis=true size=14040x200x9874 at=8196,7430,100 dicts=[DabinSlab] in=[바닥 모음] kids=[]
+d2 name=[] def=[재사용] tag=[Layer0] hidden=false vis=true size=47x327x60 at=-796,-22,865 dicts=[SU_InstanceSet,temp,GeoReference,GSU_ContributorsInfo,pid_path_key_map,TempShadowInfo,SU_DefinitionSet] in=[Group#367] kids=[그룹#29]
+d2 name=[재사용] def=[재사용] tag=[Layer0] hidden=false vis=true size=47x327x60 at=1721,35,865 dicts=[SU_InstanceSet,temp,GeoReference,GSU_ContributorsInfo,pid_path_key_map,TempShadowInfo,SU_DefinitionSet] in=[Group#367] kids=[그룹#29]
+d2 name=[] def=[재사용] tag=[Layer0] hidden=false vis=true size=47x327x60 at=-217,-22,670 dicts=[SU_InstanceSet,temp,GeoReference,GSU_ContributorsInfo,pid_path_key_map,TempShadowInfo,SU_DefinitionSet] in=[Group#369] kids=[그룹#29]
+d2 name=[] def=[재사용] tag=[Layer0] hidden=false vis=true size=47x327x60 at=1721,35,670 dicts=[SU_InstanceSet,temp,GeoReference,GSU_ContributorsInfo,pid_path_key_map,TempShadowInfo,SU_DefinitionSet] in=[Group#369] kids=[그룹#29]
+d2 name=[] def=[재사용] tag=[Layer0] hidden=false vis=true size=47x327x60 at=-198,-22,670 dicts=[SU_InstanceSet,temp,GeoReference,GSU_ContributorsInfo,pid_path_key_map,TempShadowInfo,SU_DefinitionSet] in=[Group#370] kids=[그룹#29]
+d2 name=[] def=[재사용] tag=[Layer0] hidden=false vis=true size=47x327x60 at=1721,35,670 dicts=[SU_InstanceSet,temp,GeoReference,GSU_ContributorsInfo,pid_path_key_map,TempShadowInfo,SU_DefinitionSet] in=[Group#370] kids=[그룹#29]
+d2 name=[] def=[재사용] tag=[Layer0] hidden=false vis=true size=47x327x60 at=985,-22,514 dicts=[SU_InstanceSet,temp,GeoReference,GSU_ContributorsInfo,pid_path_key_map,TempShadowInfo,SU_DefinitionSet] in=[Group#371] kids=[그룹#29]
+d2 name=[] def=[재사용] tag=[Layer0] hidden=false vis=true size=47x327x60 at=1721,35,514 dicts=[SU_InstanceSet,temp,GeoReference,GSU_ContributorsInfo,pid_path_key_map,TempShadowInfo,SU_DefinitionSet] in=[Group#371] kids=[그룹#29]
+d0 name=[타일-주방벽 재사용] def=[그룹664#1] tag=[타일] hidden=false vis=true size=767x2400x3749 at=7608,10397,1400 dicts=[DABIN_TileFinish_v1] in=[] kids=[벽 타일]
+d0 name=[재사용] def=[그룹890#1] tag=[가구] hidden=false vis=true size=344x739x3729 at=7406,10397,2231 dicts=[DabinFurniture] in=[] kids=[EP(왼쪽) / EP(오른쪽) / 속몰딩 / 윗면 막음 / 1통 옆판(왼쪽) / 1통 옆판(오른쪽)]
+d0 name=[재사용] def=[그룹#50] tag=[가구] hidden=false vis=true size=724x1325x3729 at=7596,10397,863 dicts=[DabinFurniture] in=[] kids=[1번 문장 옆판(왼쪽) 1 / 1번 문장 옆판(왼쪽) 따냄 1 / 1번 문장 옆판(오른쪽) 1 / 1번 문장 옆판(오른쪽) 따냄 1 / 1번 문장 밑판 / 1번 문장 뒤 보강목]
