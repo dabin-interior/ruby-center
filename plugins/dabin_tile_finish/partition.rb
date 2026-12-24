@@ -33,6 +33,14 @@ module Dabin
         def status
           Sketchup.set_status_text("조적파티션 | 클릭: 생성 / Tab: 좌우(#{@side}) / M: #{@cursor ? '마우스 위치' : '벽 끝 기준'} / H: #{@ps[:height_mode]} / J: 졸리컷(#{@jolly ? 'ON' : 'OFF'}) / B: 바닥 지정 / Esc: 취소",SB_PROMPT)
         end
+        # 졸리컷 젠다이의 앞면은 모서리를 2mm 깎아서 바닥에서 2mm 떠 있다.
+        # 그 면에서는 바닥이 '면 아래 끝보다 밑'이라 못 찾았다 → 면 아래 끝을 깎은 만큼 내려 보고 다시 찾는다
+        def detect_floor(p)
+          z=super
+          return z if z
+          lo,hi=p[:bounds]
+          super(p.merge(bounds:[[lo[0],lo[1],lo[2]-5.mm.to_f],hi]))
+        end
         def build(p)
           return nil unless p && p[:kind]==:wall
           base=@datum || detect_floor(p); return nil unless base
