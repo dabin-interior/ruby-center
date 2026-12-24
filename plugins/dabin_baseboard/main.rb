@@ -43,6 +43,12 @@ module DabinBaseboard
     { 'base' => [80.0, 9.0], 'flat' => [12.0, 40.0], 'minus' => [15.0, 30.0] }
   end
 
+  # 몰딩 높이: 천장이 따로 없는 모델에서, 벽 꼭대기에서 이만큼(mm) 내려온 줄에 몰딩을 단다 (0 = 벽 꼭대기 줄)
+  def self.drop
+    v = Sketchup.read_default(DICT, 'drop', 0).to_f
+    v.negative? ? 0.0 : v
+  end
+
   def self.labels
     { 'base' => ['높이 (mm)', '두께 (mm)'],
       'flat' => ['두께 (아래로, mm)', '폭 (천장 쪽, mm)'],
@@ -853,6 +859,10 @@ module DabinBaseboard
           uz = upv ? own_z(upv, false) : nil
           ceil = !uz.nil? && uz <= zs.max + 1.0 * MM
           z0 = ceil ? uz : zs.max
+          # 천장이 없으면: 벽 꼭대기에서 정해 둔 만큼 내려온 줄(= 천장이 올 자리)에 단다
+          if !ceil && (dz = DabinBaseboard.drop * MM) > 0 && zs.max - dz > zs.min + 50.0 * MM
+            z0 = zs.max - dz
+          end
           # 짚은 면이 벽이 아니라 '천장 턱'(커튼박스 안쪽 면)인지: 면 아래가 비어 있고, 면 뒤쪽 아래에 천장이 있다
           bz = zs.min
           dn = hit(model, V.pt(first[:pt], n, 2.0 * MM), [0.0, 0.0, -1.0], false)
@@ -899,6 +909,10 @@ module DabinBaseboard
           return nil unless r
           wall, n, base = r
           z0 = base.z.to_f
+          if (dz = DabinBaseboard.drop * MM) > 0
+            z0 -= dz
+            base = Geom::Point3d.new(base.x.to_f, base.y.to_f, z0)
+          end
         end
       else
         return nil
@@ -1551,6 +1565,8 @@ label{display:block;font-size:12px;color:#5d6877;margin-bottom:5px;font-weight:b
       <div class="row"><label id="lv"></label><div class="num"><input id="v" type="number" min="1" max="500"><i>mm</i></div></div>
       <div class="row"><label id="lw"></label><div class="num"><input id="w" type="number" min="1" max="500"><i>mm</i></div></div>
     </div>
+    <div class="row" id="dr"><label>몰딩 높이 · 벽 꼭대기에서 아래로</label><div class="num"><input id="d" type="number" min="0" max="2000" value="#{num(DabinBaseboard.drop)}"><i>mm</i></div>
+      <div style="font-size:11px;color:#7a8494;margin-top:4px">천장을 아직 안 만든 벽에 쓸 때: 천장이 올 줄까지의 거리 (0 = 벽 꼭대기). 천장이 있으면 천장에 답니다.</div></div>
   </div>
   <div class="view">
     <div class="cap" id="cap"></div>
@@ -1558,7 +1574,7 @@ label{display:block;font-size:12px;color:#5d6877;margin-bottom:5px;font-weight:b
     <div id="rb"><button class="turn" onclick="turn()">방향 바꾸기 (그림을 눌러도 됩니다)</button></div>
   </div>
 </div>
-<div class="foot"><button onclick="sketchup.cancel()">취소</button><button class="ok" onclick="ok()">확인</button></div>
+<div class="foot"><button onclick="sketchup.cancel()">닫기</button><button class="ok" onclick="ok()">확인</button></div>
 <script>
 var vals={#{vals}},ori={#{oris}},cyc={flat:[0,2],minus:[0,1,2,3]};
 var labs={base:['높이','두께'],flat:['두께 (아래로)','폭 (천장 쪽)'],minus:['턱 두께','긴 면 (천장 쪽)']};
@@ -1601,6 +1617,7 @@ function load(){
   el('lv').textContent=labs[t][0];el('lw').textContent=labs[t][1];
   el('v').value=vals[t][0];el('w').value=vals[t][1];
   el('rb').style.visibility=t=='base'?'hidden':'visible';
+  el('dr').style.display=t=='base'?'none':'block';
   el('cap').textContent=t=='base'?'단면 · 왼쪽이 벽, 아래가 바닥':'단면 · 왼쪽이 벽, 위가 천장';
   draw();
 }
@@ -1638,7 +1655,7 @@ function draw(){
   }
   svg.innerHTML=o;
 }
-function ok(){var t=cur();sketchup.apply(t,el('v').value,el('w').value,bshape,ori[t]||0);}
+function ok(){var t=cur();sketchup.apply(t,el('v').value,el('w').value,bshape,ori[t]||0,el('d').value);}
 el('svg').addEventListener('click',turn);
 ['v','w'].forEach(function(id){el(id).addEventListener('input',draw);el(id).addEventListener('change',draw);});
 document.addEventListener('keydown',function(e){if(e.key=='Enter'){ok();}if(e.key=='Escape'){sketchup.cancel();}});
@@ -1648,13 +1665,18 @@ load();
     end
 
     def self.show
-      @dlg.close if @dlg && @dlg.visible?
-      @dlg = UI::HtmlDialog.new(dialog_title: '걸레받이·몰딩', preferences_key: 'DabinBaseboardPanel3',
-                                width: 590, height: 520, resizable: true,
+      # 이미 떠 있으면 다시 만들지 않는다 (깜빡이지 않게)
+      if @dlg && @dlg.visible?
+        @dlg.bring_to_front
+        return
+      end
+      @dlg = UI::HtmlDialog.new(dialog_title: '걸레받이·몰딩', preferences_key: 'DabinBaseboardPanel4',
+                                width: 590, height: 590, resizable: true,
                                 style: UI::HtmlDialog::STYLE_UTILITY)
       dlg = @dlg
-      dlg.add_action_callback('apply') do |_ctx, tyv, vv, wv, sv, ov|
+      dlg.add_action_callback('apply') do |_ctx, tyv, vv, wv, sv, ov, dv|
         v = vv.to_f; w = wv.to_f; t = tyv.to_s
+        d = dv.to_f
         if DabinBaseboard.types.none? { |a| a[0] == t }
           UI.messagebox('종류를 골라 주세요.')
         elsif v < 1 || v > 500 || w < 1 || w > 500
@@ -1667,8 +1689,10 @@ load();
           Sketchup.write_default(DICT, kw, w)
           Sketchup.write_default(DICT, 'shape', sv.to_s) if DabinBaseboard.shapes.include?(sv.to_s)
           Sketchup.write_default(DICT, "o_#{t}", ov.to_i) if t != 'base' && (0..3).cover?(ov.to_i)
-          dlg.close
+          Sketchup.write_default(DICT, 'drop', d) if t != 'base' && d >= 0 && d <= 2000
+          # 창은 닫지 않는다: 치수를 바꿔 확인을 누르면 그 설정으로 바로 이어서 넣는다
           Sketchup.active_model.select_tool(BaseTool.new)
+          Sketchup.focus if Sketchup.respond_to?(:focus)
         end
       end
       dlg.add_action_callback('cancel') { |_ctx| dlg.close }
