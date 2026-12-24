@@ -14,7 +14,7 @@ require 'extensions.rb'
 
 module DabinDoorFit
   unless file_loaded?(__FILE__)
-    ext = SketchupExtension.new('[도어·창] 문 넣기', 'dabin_doorfit/main')
+    ext = SketchupExtension.new('문 넣기', 'dabin_doorfit/main')
     ext.description = '벽 개구부의 경첩 쪽 꼭지점을 클릭하면 문·문틀 소스를 벽두께와 개구부 크기에 맞춰 넣습니다.'
     ext.version     = '0.1.0'
     ext.creator     = '다빈인테리어'
