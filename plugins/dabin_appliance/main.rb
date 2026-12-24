@@ -199,10 +199,11 @@ module DabinAppliance
     def self.cabinet(model, ents, us, lay, cab, tr)
       hh = [cab[:h], lay[:gh] + 120.0].max
       g = ents.add_group
-      Parts.cabinet(us, lay[:xs], lay[:gw], lay[:gh], lay[:gd], hh, cab[:mould], lay[:hmax], cab[:gap]).each { |q| box(g.entities, q, mat(model, q[1])) }
+      Parts.cabinet(us, lay[:xs], lay[:gw], lay[:gh], lay[:gd], hh, cab[:mould], lay[:hmax], cab[:gap]).each { |q| box(g.entities, q, nil) }      # 냉장고장은 색 없이 만든다 → 묶음에 한 번 칠하면 다 칠해진다 (마감은 현장에서 정하는 것)
       g.name = "냉장고장 안쪽 #{lay[:gw].round} × 높이 #{hh.round} × 깊이 #{lay[:gd].round}"
       g.transformation = tr
       g.set_attribute(DICT, 'item', 'fridge_cab')
+      g.layer = model.layers['가구'] || model.layers.add('가구')      # 냉장고장도 가구다: 가구 루비와 같은 '가구' 태그에 넣는다
       g
     end
 
@@ -259,7 +260,7 @@ module DabinAppliance
     end
 
     def help
-      Sketchup.status_text = "#{title}: 바닥에 마우스를 올리고 클릭하세요. 기준점(빨간 점)은 냉장고장 안쪽 뒤 왼쪽 구석, 주황 선이 앞(문)입니다. Tab = 90도씩 돌리기. 이미 넣은 가전에 마우스를 올리면 그 옆에 나란히 붙습니다."
+      Sketchup.status_text = "#{title}: 바닥에 마우스를 올리고 클릭하세요. 기준점(빨간 점)은 #{@cab && @cab[:on] ? '왼쪽 EP 바깥 뒤 모서리' : '냉장고장 안쪽 뒤 왼쪽 구석'}, 주황 선이 앞(문)입니다. Tab = 90도씩 돌리기. 이미 넣은 가전에 마우스를 올리면 그 옆에 나란히 붙습니다."
     end
 
     def resume(view)
@@ -306,6 +307,11 @@ module DabinAppliance
       nil
     end
 
+    # 냉장고장을 같이 만들 때 찍은 점에서 안쪽으로 들어가는 양 = EP 두께 (안 만들면 0)
+    def ep_shift
+      @cab && @cab[:on] ? Parts::CAB_T.to_f : 0.0
+    end
+
     def find
       return nil unless @ip && @ip.valid?
       f = @ip.face
@@ -316,7 +322,9 @@ module DabinAppliance
         n.normalize!
         return nil if n.z.abs < 0.8
       end
-      Geom::Transformation.new(pt) * Geom::Transformation.rotation(ORIGIN, Z_AXIS, DabinAppliance.rot * Math::PI / 180.0)
+      # 냉장고장을 같이 만들 때는 찍은 점에 왼쪽 EP 의 바깥 뒤 모서리가 붙는다 (EP 가 찍은 점을 넘어가지 않게 EP 두께만큼 안으로)
+      Geom::Transformation.new(pt) * Geom::Transformation.rotation(ORIGIN, Z_AXIS, DabinAppliance.rot * Math::PI / 180.0) *
+        Geom::Transformation.new(Geom::Point3d.new(ep_shift * MM, 0, 0))
     rescue StandardError => e
       DabinAppliance.log("자리 찾기 오류: #{e.class}: #{e.message}")
       nil
@@ -400,7 +408,7 @@ module DabinAppliance
       view.drawing_color = orange
       a1 = at.call(gw / 2.0, -gd - 300.0, 0)
       view.draw(GL_LINES, [at.call(gw / 2.0, -gd, 0), a1, a1, at.call(gw / 2.0 - 70.0, -gd - 200.0, 0), a1, at.call(gw / 2.0 + 70.0, -gd - 200.0, 0)])
-      view.draw_points([at.call(0, 0, 0)], 10, 2, Sketchup::Color.new(220, 40, 40))
+      view.draw_points([at.call(@side ? 0 : -ep_shift, 0, 0)], 10, 2, Sketchup::Color.new(220, 40, 40))
       text = lambda do |pt, str, col, dy|
         sc = view.screen_coords(pt)
         begin
