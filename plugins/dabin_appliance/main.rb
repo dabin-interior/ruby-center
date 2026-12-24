@@ -199,7 +199,9 @@ module DabinAppliance
     def self.cabinet(model, ents, us, lay, cab, tr)
       hh = [cab[:h], lay[:gh] + 120.0].max
       g = ents.add_group
-      Parts.cabinet(us, lay[:xs], lay[:gw], lay[:gh], lay[:gd], hh, cab[:mould], lay[:hmax], cab[:gap]).each { |q| box(g.entities, q, nil) }      # 냉장고장은 색 없이 만든다 → 묶음에 한 번 칠하면 다 칠해진다 (마감은 현장에서 정하는 것)
+      # 위 장 몸통(안쪽 목대)은 다른 가구의 안쪽과 같은 색(가구 루비의 한솔 페즈크림)으로 통일한다. EP·문·몰딩은 색 없이 둔다
+      inner = defined?(::DabinFurniture::Closet::Build) && ::DabinFurniture::Closet::Build.respond_to?(:inner) ? ::DabinFurniture::Closet::Build.inner(model) : nil
+      Parts.cabinet(us, lay[:xs], lay[:gw], lay[:gh], lay[:gd], hh, cab[:mould], lay[:hmax], cab[:gap]).each { |q| box(g.entities, q, q[1] == :cbody ? inner : nil) }      # 냉장고장은 색 없이 만든다 → 묶음에 한 번 칠하면 다 칠해진다 (마감은 현장에서 정하는 것)
       g.name = "냉장고장 안쪽 #{lay[:gw].round} × 높이 #{hh.round} × 깊이 #{lay[:gd].round}"
       g.transformation = tr
       g.set_attribute(DICT, 'item', 'fridge_cab')
