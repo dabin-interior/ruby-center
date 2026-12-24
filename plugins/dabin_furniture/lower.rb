@@ -1259,6 +1259,8 @@ module DabinFurniture
 
     module Build
       def self.mat(model, kind)
+        # 안쪽(통·뒷판·선반)은 모든 가구가 붙박이장 안쪽과 같은 색(한솔 페즈크림)으로 통일. 겉은 색 없이 둬서 직접 칠한다
+        return Closet::Build.inner(model) if %i[body back shelf].include?(kind) && defined?(Closet::Build) && Closet::Build.respond_to?(:inner)
         name = "다빈_가구_#{NAMES[kind]}"
         m = model.materials[name]
         if m.nil?
