@@ -1,5 +1,5 @@
 {
-  "published": "2026-12-24 23:33",
+  "published": "2026-12-25 03:35",
   "plugins": [
     {
       "id": "dabin_appliance",
@@ -53,8 +53,8 @@
         ],
         [
           "dabin_appliance/tv.rb",
-          "18fbcbb4216d6cafdb9c3180a3431154836d9bc0",
-          26152
+          "78ffc8be7611bb55de60c671a7f918239413ef28",
+          25842
         ],
         [
           "dabin_appliance/tv_screen.jpg",
@@ -124,8 +124,8 @@
         ],
         [
           "dabin_baseboard/main.rb",
-          "7bab959bd35446d0681314a09a187dad974673fa",
-          74444
+          "264957aee5a2fa186404868e6aa2dadc78c7a221",
+          74693
         ]
       ],
       "log": [
@@ -583,8 +583,8 @@
         ],
         [
           "dabin_furniture/closet.rb",
-          "e3563aaf6122bcaddc7bf4cbda3a3cd30c123ee3",
-          165495
+          "b5ce054f0bd46649e62dcbfe8cb1c2c1f2ac24a0",
+          169088
         ],
         [
           "dabin_furniture/cursor.png",
@@ -613,8 +613,8 @@
         ],
         [
           "dabin_furniture/main.rb",
-          "d854ad222f7eb31d97214d7e83daeda6b784a86a",
-          66107
+          "3810e897d0f48821b93c437aa86e9cebe9c6ae35",
+          66280
         ],
         [
           "dabin_furniture/parts.rb",
@@ -668,8 +668,8 @@
         ],
         [
           "dabin_furniture/tall.rb",
-          "e03a5d90e17e94d0ea29b2fd9f1a21c37891004b",
-          93328
+          "61c636b6953e0b887249ec73586364273953a4ae",
+          97438
         ],
         [
           "dabin_furniture/tex/alu_hairline.png",
@@ -693,8 +693,8 @@
         ],
         [
           "dabin_furniture/upper.rb",
-          "abd7cba5daf937069d3a6336675369c326e8bea3",
-          47354
+          "a85fec59a6851aff6a118e4795d5c30edbbb868e",
+          57202
         ]
       ],
       "log": [
@@ -835,8 +835,8 @@
         ],
         [
           "dabin_library/main.rb",
-          "12266b2b919fca5b8af92e8cdb7eac4c1f168f49",
-          71396
+          "85e9def197407fc399e15e51429b8fcb50f027b8",
+          74873
         ],
         [
           "dabin_library/sources/_renamed.json",
@@ -844,19 +844,124 @@
           22
         ],
         [
-          "dabin_library/sources/다운라이트/2인치 다운라이트.json",
-          "fa139ed5ec7453b76b89ff44f2b010aa61a8a6e1",
+          "dabin_library/sources/다운라이트/호른형 다운라이트 2인치 집중형 화이트.json",
+          "d424f2d890eb286b541614595ffd1e454a4f0bb1",
           24
         ],
         [
-          "dabin_library/sources/다운라이트/2인치 다운라이트.png",
-          "4af2a35a0ac75d0380adc6522119ad5473f218c1",
-          36395
+          "dabin_library/sources/다운라이트/호른형 다운라이트 2인치 집중형 화이트.png",
+          "d30d54e5822d46d8e9c2500a1c60cafc3760a420",
+          28610
         ],
         [
-          "dabin_library/sources/다운라이트/2인치 다운라이트.skp",
-          "c53735883562f2c501fbc530e3fb7cb63cc4c54a",
-          184402
+          "dabin_library/sources/다운라이트/호른형 다운라이트 2인치 집중형 화이트.skp",
+          "2d93d653499049afb5e3fd29fd170d5e1a98a5d5",
+          114977
+        ],
+        [
+          "dabin_library/sources/다운라이트/호른형 다운라이트 2인치 확산형 화이트.json",
+          "d424f2d890eb286b541614595ffd1e454a4f0bb1",
+          24
+        ],
+        [
+          "dabin_library/sources/다운라이트/호른형 다운라이트 2인치 확산형 화이트.png",
+          "2ed13dd08ab353166b5ca971ea3eb72fa9575b90",
+          28740
+        ],
+        [
+          "dabin_library/sources/다운라이트/호른형 다운라이트 2인치 확산형 화이트.skp",
+          "53a84e0cbf0f02c4ad2972f0330138815b395701",
+          127954
+        ],
+        [
+          "dabin_library/sources/다운라이트/호른형 다운라이트 3인치 집중형 화이트.json",
+          "d424f2d890eb286b541614595ffd1e454a4f0bb1",
+          24
+        ],
+        [
+          "dabin_library/sources/다운라이트/호른형 다운라이트 3인치 집중형 화이트.png",
+          "a0d699b952008b4bfbf769685aaeab05edab9592",
+          29112
+        ],
+        [
+          "dabin_library/sources/다운라이트/호른형 다운라이트 3인치 집중형 화이트.skp",
+          "9fdb9eb95c0e456240ac52f77bcba136f72c9c74",
+          115559
+        ],
+        [
+          "dabin_library/sources/다운라이트/호른형 다운라이트 3인치 확산형 화이트.json",
+          "d424f2d890eb286b541614595ffd1e454a4f0bb1",
+          24
+        ],
+        [
+          "dabin_library/sources/다운라이트/호른형 다운라이트 3인치 확산형 화이트.png",
+          "6b1c06de71bd34d0dce4ccb83ecc1aadb3e41e22",
+          29264
+        ],
+        [
+          "dabin_library/sources/다운라이트/호른형 다운라이트 3인치 확산형 화이트.skp",
+          "2a923df947c336f7c253b7c0f209b81d8eedeeb3",
+          129409
+        ],
+        [
+          "dabin_library/sources/다운라이트/호른형 다운라이트 4인치 집중형 화이트.json",
+          "d424f2d890eb286b541614595ffd1e454a4f0bb1",
+          24
+        ],
+        [
+          "dabin_library/sources/다운라이트/호른형 다운라이트 4인치 집중형 화이트.png",
+          "e2fc5e1ad1e6d2f9fcf5013c9094ea7cbe356dcc",
+          28158
+        ],
+        [
+          "dabin_library/sources/다운라이트/호른형 다운라이트 4인치 집중형 화이트.skp",
+          "e37b8715bc1ad388d855fb2caf4a5dd640e7fb16",
+          116898
+        ],
+        [
+          "dabin_library/sources/다운라이트/호른형 다운라이트 4인치 확산형 화이트.json",
+          "d424f2d890eb286b541614595ffd1e454a4f0bb1",
+          24
+        ],
+        [
+          "dabin_library/sources/다운라이트/호른형 다운라이트 4인치 확산형 화이트.png",
+          "5405607572c596aeccc71182aea1756d71fea214",
+          28188
+        ],
+        [
+          "dabin_library/sources/다운라이트/호른형 다운라이트 4인치 확산형 화이트.skp",
+          "9674c70ac3f49f324295b1f7d44cc6fdc5b8fdda",
+          128772
+        ],
+        [
+          "dabin_library/sources/다운라이트/호른형 다운라이트 6인치 집중형 화이트.json",
+          "d424f2d890eb286b541614595ffd1e454a4f0bb1",
+          24
+        ],
+        [
+          "dabin_library/sources/다운라이트/호른형 다운라이트 6인치 집중형 화이트.png",
+          "b062631b4801f83318d99c1cba154b34a7946a2c",
+          27472
+        ],
+        [
+          "dabin_library/sources/다운라이트/호른형 다운라이트 6인치 집중형 화이트.skp",
+          "7a4afe1069ff7701c877bde63fc20da32a8ac7fe",
+          117180
+        ],
+        [
+          "dabin_library/sources/다운라이트/호른형 다운라이트 6인치 확산형 화이트.json",
+          "d424f2d890eb286b541614595ffd1e454a4f0bb1",
+          24
+        ],
+        [
+          "dabin_library/sources/다운라이트/호른형 다운라이트 6인치 확산형 화이트.png",
+          "09ef8dfef02ac896c277c3392a84fa96800c966a",
+          27341
+        ],
+        [
+          "dabin_library/sources/다운라이트/호른형 다운라이트 6인치 확산형 화이트.skp",
+          "85639171687c29a0febc659848d3745da7de4f79",
+          128353
         ],
         [
           "dabin_library/sources/매입가구 콘센트/쿠스코 ZC-C90 3구 빌트인콘센트 (브라운).json",
@@ -872,6 +977,51 @@
           "dabin_library/sources/매입가구 콘센트/쿠스코 ZC-C90 3구 빌트인콘센트 (브라운).skp",
           "01633b23b38ad4e0c722448bb4859b822d7b24f4",
           36804
+        ],
+        [
+          "dabin_library/sources/멀티 매입등/사각 멀티 매입등 10구.json",
+          "d424f2d890eb286b541614595ffd1e454a4f0bb1",
+          24
+        ],
+        [
+          "dabin_library/sources/멀티 매입등/사각 멀티 매입등 10구.png",
+          "8824b5533019ffb05aff4152149b2b6ee82dc41a",
+          7153
+        ],
+        [
+          "dabin_library/sources/멀티 매입등/사각 멀티 매입등 10구.skp",
+          "f3af8667d6a2337002f51199324b47d4b50049e1",
+          59196
+        ],
+        [
+          "dabin_library/sources/멀티 매입등/사각 멀티 매입등 6구.json",
+          "d424f2d890eb286b541614595ffd1e454a4f0bb1",
+          24
+        ],
+        [
+          "dabin_library/sources/멀티 매입등/사각 멀티 매입등 6구.png",
+          "156d7c9f2b5bbaa17b08ce0622dccebb6b0d091e",
+          8993
+        ],
+        [
+          "dabin_library/sources/멀티 매입등/사각 멀티 매입등 6구.skp",
+          "b473573f4ef21f80005b4899dfb7ecdfea32e51f",
+          45447
+        ],
+        [
+          "dabin_library/sources/벽등/아이렌 LED 시계 벽등.json",
+          "27fc704fe024046b538c166267557b76bf0b18dd",
+          11
+        ],
+        [
+          "dabin_library/sources/벽등/아이렌 LED 시계 벽등.png",
+          "be7ce021475aeaf5722d7326b2fa8c97391aab1a",
+          82901
+        ],
+        [
+          "dabin_library/sources/벽등/아이렌 LED 시계 벽등.skp",
+          "00bd695fc9bc4f2093aca454b288696971de879c",
+          230581
         ],
         [
           "dabin_library/sources/세면대/아메리칸스탠다드 플랫라운드 일체형 반다리세면기 CCASF515.json",
@@ -964,6 +1114,111 @@
           193117
         ],
         [
+          "dabin_library/sources/식탁등/멜린우드 1등 펜던트 B타입.json",
+          "d424f2d890eb286b541614595ffd1e454a4f0bb1",
+          24
+        ],
+        [
+          "dabin_library/sources/식탁등/멜린우드 1등 펜던트 B타입.png",
+          "624607a6e9b7b739630eb0efeccae12cdacbca58",
+          13012
+        ],
+        [
+          "dabin_library/sources/식탁등/멜린우드 1등 펜던트 B타입.skp",
+          "2578482aae332d8b6476614ac6233dfe60ea8061",
+          264522
+        ],
+        [
+          "dabin_library/sources/식탁등/우드 벤다 900 펜던트 식탁등 오크.json",
+          "d424f2d890eb286b541614595ffd1e454a4f0bb1",
+          24
+        ],
+        [
+          "dabin_library/sources/식탁등/우드 벤다 900 펜던트 식탁등 오크.png",
+          "8b6b323bfc01c05fd82ee802e08d0dda950b5c2e",
+          15010
+        ],
+        [
+          "dabin_library/sources/식탁등/우드 벤다 900 펜던트 식탁등 오크.skp",
+          "47a5f4a51b0c22356b402a84d805e31ad05af059",
+          814417
+        ],
+        [
+          "dabin_library/sources/식탁등/우드 벤다 900 펜던트 식탁등 월넛.json",
+          "d424f2d890eb286b541614595ffd1e454a4f0bb1",
+          24
+        ],
+        [
+          "dabin_library/sources/식탁등/우드 벤다 900 펜던트 식탁등 월넛.png",
+          "721bfd7fe2250711418da26f66ffa18efb4656a4",
+          14785
+        ],
+        [
+          "dabin_library/sources/식탁등/우드 벤다 900 펜던트 식탁등 월넛.skp",
+          "0a773d0f7e8e51836ea1f17b7f4112ac816a1c3e",
+          869383
+        ],
+        [
+          "dabin_library/sources/식탁등/코티 LED 펜던트 30W.json",
+          "d424f2d890eb286b541614595ffd1e454a4f0bb1",
+          24
+        ],
+        [
+          "dabin_library/sources/식탁등/코티 LED 펜던트 30W.png",
+          "4b3b93ee534acba48d2b9513e2292f2bfb29b16f",
+          18678
+        ],
+        [
+          "dabin_library/sources/식탁등/코티 LED 펜던트 30W.skp",
+          "315a053237e0f366adb0167f2f0df5e1b9e37a89",
+          365302
+        ],
+        [
+          "dabin_library/sources/실링팬/실링팬 거실용 52인치 블랙-블랙.json",
+          "d424f2d890eb286b541614595ffd1e454a4f0bb1",
+          24
+        ],
+        [
+          "dabin_library/sources/실링팬/실링팬 거실용 52인치 블랙-블랙.png",
+          "2b2e36a5329e3c3033205115e007eaf0b8b81ee2",
+          9187
+        ],
+        [
+          "dabin_library/sources/실링팬/실링팬 거실용 52인치 블랙-블랙.skp",
+          "14562ba623d231656ccadff59872a28693914c30",
+          81716
+        ],
+        [
+          "dabin_library/sources/실링팬/실링팬 거실용 52인치 화이트-애쉬.json",
+          "d424f2d890eb286b541614595ffd1e454a4f0bb1",
+          24
+        ],
+        [
+          "dabin_library/sources/실링팬/실링팬 거실용 52인치 화이트-애쉬.png",
+          "7aa1f321affd48de79bbd83741e9c23f7aed0fcf",
+          13809
+        ],
+        [
+          "dabin_library/sources/실링팬/실링팬 거실용 52인치 화이트-애쉬.skp",
+          "9ac09f61994aeb5268a5b065568501d816f43db6",
+          82262
+        ],
+        [
+          "dabin_library/sources/실링팬/실링팬 거실용 52인치 화이트-월넛.json",
+          "d424f2d890eb286b541614595ffd1e454a4f0bb1",
+          24
+        ],
+        [
+          "dabin_library/sources/실링팬/실링팬 거실용 52인치 화이트-월넛.png",
+          "3cf35d617708e99ee0587b7b7bcc85017a4b11ff",
+          12458
+        ],
+        [
+          "dabin_library/sources/실링팬/실링팬 거실용 52인치 화이트-월넛.skp",
+          "b34789b65b3343f9f0b80dec1ebbf341d5821e4b",
+          82718
+        ],
+        [
           "dabin_library/sources/실링팬/실링팬 거실용 52인치 화이트-화이트.json",
           "fa139ed5ec7453b76b89ff44f2b010aa61a8a6e1",
           24
@@ -977,6 +1232,51 @@
           "dabin_library/sources/실링팬/실링팬 거실용 52인치 화이트-화이트.skp",
           "feb8e4c0bdc9ffee02c36ffbd3b6ab5f716bd075",
           87924
+        ],
+        [
+          "dabin_library/sources/실링팬/실링팬 방용 42인치 블랙-블랙.json",
+          "d424f2d890eb286b541614595ffd1e454a4f0bb1",
+          24
+        ],
+        [
+          "dabin_library/sources/실링팬/실링팬 방용 42인치 블랙-블랙.png",
+          "5fb49c83d55604f4ebfc698e56f9cf42dc8b47ca",
+          9966
+        ],
+        [
+          "dabin_library/sources/실링팬/실링팬 방용 42인치 블랙-블랙.skp",
+          "46050e1829085a3564245bfb9e5ceefee38b5cdc",
+          81924
+        ],
+        [
+          "dabin_library/sources/실링팬/실링팬 방용 42인치 화이트-애쉬.json",
+          "d424f2d890eb286b541614595ffd1e454a4f0bb1",
+          24
+        ],
+        [
+          "dabin_library/sources/실링팬/실링팬 방용 42인치 화이트-애쉬.png",
+          "4f1d1ac74142e9ed509b50d4534adea95a6fa97f",
+          15223
+        ],
+        [
+          "dabin_library/sources/실링팬/실링팬 방용 42인치 화이트-애쉬.skp",
+          "c9b7578261660a81aadbf77d15e61aa787f68d55",
+          82812
+        ],
+        [
+          "dabin_library/sources/실링팬/실링팬 방용 42인치 화이트-월넛.json",
+          "d424f2d890eb286b541614595ffd1e454a4f0bb1",
+          24
+        ],
+        [
+          "dabin_library/sources/실링팬/실링팬 방용 42인치 화이트-월넛.png",
+          "6fdc9c3cee37cf94fdeab2bfc7983b8e4ea6d978",
+          13818
+        ],
+        [
+          "dabin_library/sources/실링팬/실링팬 방용 42인치 화이트-월넛.skp",
+          "93d6df01635fc545bdccf3416c9be19ba41785e6",
+          82981
         ],
         [
           "dabin_library/sources/실링팬/실링팬 방용 42인치 화이트-화이트.json",
@@ -1007,6 +1307,66 @@
           "dabin_library/sources/양변기/아메리칸스탠다드 웨이브R 라운드 투피스 양변기 C319500A.skp",
           "6671c6b8a03bb3fbd0df47fa41cda7e9635c7ff8",
           676214
+        ],
+        [
+          "dabin_library/sources/엣지등/10인치 원형 발코니등.json",
+          "d424f2d890eb286b541614595ffd1e454a4f0bb1",
+          24
+        ],
+        [
+          "dabin_library/sources/엣지등/10인치 원형 발코니등.png",
+          "16a81d210b768ae3534e6e90d144159e9458800e",
+          28012
+        ],
+        [
+          "dabin_library/sources/엣지등/10인치 원형 발코니등.skp",
+          "c8d38a13ff44b6c6bb8fb19b5eaeb297e02258eb",
+          113618
+        ],
+        [
+          "dabin_library/sources/엣지등/8인치 원형 발코니등.json",
+          "d424f2d890eb286b541614595ffd1e454a4f0bb1",
+          24
+        ],
+        [
+          "dabin_library/sources/엣지등/8인치 원형 발코니등.png",
+          "d331349dc35e6c1807fdb454dd8ff124068fb7d5",
+          29490
+        ],
+        [
+          "dabin_library/sources/엣지등/8인치 원형 발코니등.skp",
+          "a4797bfd64f0884b6d9bf95c5305c7c6f7044a39",
+          114148
+        ],
+        [
+          "dabin_library/sources/엣지등/슬림 엣지 방등 540.json",
+          "d424f2d890eb286b541614595ffd1e454a4f0bb1",
+          24
+        ],
+        [
+          "dabin_library/sources/엣지등/슬림 엣지 방등 540.png",
+          "25164ed23e5d51eb878982687385f684684a5f57",
+          14050
+        ],
+        [
+          "dabin_library/sources/엣지등/슬림 엣지 방등 540.skp",
+          "c1649d69afcf1109c88bda32a7acad9890aa0617",
+          66308
+        ],
+        [
+          "dabin_library/sources/엣지등/직사각 3등 거실등 1300.json",
+          "d424f2d890eb286b541614595ffd1e454a4f0bb1",
+          24
+        ],
+        [
+          "dabin_library/sources/엣지등/직사각 3등 거실등 1300.png",
+          "4ecd3a0e4f8238abe4c8fe0d4ef383c6303a776a",
+          12582
+        ],
+        [
+          "dabin_library/sources/엣지등/직사각 3등 거실등 1300.skp",
+          "e169dd88cea4ed97bad6fcb232ca8d96856f80a7",
+          180288
         ],
         [
           "dabin_library/sources/욕실장/복합 플랩장.json",
@@ -1187,6 +1547,36 @@
           "dabin_library/sources/욕조수전/젠다이 에떼르노 각도 조절 샤워 욕조 수전 샤워기수전 세트 E6-1005 ESSB-100 NB 슬라이드바.skp",
           "9f1888db6cf00ce68afbebaf815a49ee9ebfdcda",
           2694176
+        ],
+        [
+          "dabin_library/sources/월패드/COMMAX 월패드 CAV-1001YD 블랙.json",
+          "27fc704fe024046b538c166267557b76bf0b18dd",
+          11
+        ],
+        [
+          "dabin_library/sources/월패드/COMMAX 월패드 CAV-1001YD 블랙.png",
+          "808fdea680ac553810b4e2af4967942deecdeb18",
+          19551
+        ],
+        [
+          "dabin_library/sources/월패드/COMMAX 월패드 CAV-1001YD 블랙.skp",
+          "d054f34328cf973cb36c67a3a17c8c31da873b12",
+          127457
+        ],
+        [
+          "dabin_library/sources/월패드/COMMAX 월패드 CAV-1001YD.json",
+          "27fc704fe024046b538c166267557b76bf0b18dd",
+          11
+        ],
+        [
+          "dabin_library/sources/월패드/COMMAX 월패드 CAV-1001YD.png",
+          "5904b0b6cce4e16d3187c3ad21c6c5560709089a",
+          20088
+        ],
+        [
+          "dabin_library/sources/월패드/COMMAX 월패드 CAV-1001YD.skp",
+          "148d2ae2ac13c3045a15f0d58d19897a6230f72b",
+          128989
         ],
         [
           "dabin_library/sources/유가/라인유가.json",
@@ -1462,8 +1852,8 @@
         ],
         [
           "dabin_light/main.rb",
-          "9cca5b1eaef8f478f5329ffe2b555026bf146c9b",
-          207846
+          "678b0363d84bca414b7c4397a01ea8eee11d260f",
+          212290
         ],
         [
           "dabin_light/multi_m10.json",
@@ -1787,8 +2177,8 @@
         ],
         [
           "dabin_slab/main.rb",
-          "441a454cc3a2cfa25ce3209f075cffa394e2e0e4",
-          52549
+          "314df6c7ba34ea78e2c58d84eefb57a05ba1ec1b",
+          53816
         ],
         [
           "dabin_slab/tracer.rb",
@@ -2201,8 +2591,8 @@
         ],
         [
           "dabin_well/main.rb",
-          "a7c488c341959d91b0a9b3bedbf4c9452c747e32",
-          42450
+          "712181ddd31cee8ee37f8e8ba501a10558b4cf8c",
+          46378
         ]
       ]
     }
