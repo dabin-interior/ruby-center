@@ -27,7 +27,7 @@ module DabinFurniture
     HANG = 1000.0      # 옷봉 아래로 비워 두는 옷 길이
     # 손잡이 3가지: 플랩 손잡이 2종 (문 옆날에 붙는 흰색) + 일체형 알루미늄 (두 짝이면 오른쪽 문에만)
     #   len = 길이, rr = 휘는 반지름, sweep = 휘는 각도(도), tail = 끝 곧은 길이, cr = 끝 모서리 반지름
-    HANDLES = { 'ikea' => '이케아 빌스브로 120', 'f7717' => '젤라 7717 140' }.freeze     # 손잡이는 이 두 가지만 (긴 손잡이·알루미늄 손잡이는 뺐다)
+    HANDLES = { 'ikea' => '이케아 빌스브로 120', 'f7717' => '젤라 7717 140', 'none' => '손잡이 없음' }.freeze     # 손잡이는 이 두 가지만 (긴 손잡이·알루미늄 손잡이는 뺐다)
     HALVES = { 'none' => '없음', 'l' => '왼쪽 끝', 'r' => '오른쪽 끝' }.freeze
     SHAPES = {
       'ikea' => { name: '이케아 빌스브로 120 화이트 (703.343.02)', len: 120.0, rr: 15.0, sweep: 90.0, tail: 3.0, cr: 12.0, mat: '다빈_가구_이케아 빌스브로 (화이트)' },
@@ -171,18 +171,25 @@ module DabinFurniture
 
     # ㄱ자·ㄷ자 코너 찾기 (상부장과 같은 방식): 이 박스의 왼쪽·오른쪽 끝에 직각으로 만나는 옆 신발장(또는 ㄱ자 박스에서 나눠 둔 아직 안 만든 다리)이 있는가.
     #   { t: :blind, bw: } = 내 통이 벽까지 가고, 옆 장이 내 앞을 bw 만큼 가린다 (멍장)  /  { t: :butt, x: } = 내 통이 옆 장 앞에 바로 붙는다
-    def self.sense_corner(model, plan, h, dd, skip = [])
+    def self.sense_corner(model, plan, h, dd, skip = [], skip_uid = nil)
       res = { l: nil, r: nil }
       w = plan[:w]
       at = lambda { |p| v = p - plan[:origin]; [(v % plan[:right]) / MM, (v % plan[:out]) / MM, v.z.to_f / MM] }
       et = DabinFurniture.et
+      cands = []                                   # [만든 신발장인가, 변환, 크기, 묶음] — 맨 위의 신발장·박스 + 신발장 세트 안의 다리들
       model.active_entities.grep(Sketchup::Group).each do |g|
-        next if !g.valid? || skip.include?(g)
+        next unless g.valid?
+        if g.get_attribute(DICT, 'kind') == SSET   # 세트: 고치는 다리(skip_uid)만 빼고 나머지 다리는 옆 장으로 본다
+          shoe_legs_of(g).each { |lg| cands << [true, et * g.transformation * Geom::Transformation.new(lg['t']), lg['dim'], g] unless skip_uid && lg['uid'] == skip_uid }
+          next
+        end
+        next if skip.include?(g)
         made = g.get_attribute(DICT, 'tab').to_s == 'shoe'
         next unless made || (g.get_attribute(DICT, 'leg') && g.get_attribute(DICT, 'kind').nil?)
-        tw = et * g.transformation
+        cands << [made, et * g.transformation, g.get_attribute(DICT, 'dim'), g]
+      end
+      cands.each do |made, tw, dim, g|
         next if (tw.xaxis.normalize % plan[:right]).abs > 0.2 || tw.zaxis.normalize.z < 0.9      # 직각으로 만나는 것만
-        dim = g.get_attribute(DICT, 'dim')
         pts = if made && dim.is_a?(Array) && dim.size == 3
                 [0.0, dim[0].to_f].flat_map { |x| [0.0, -dim[2].to_f].flat_map { |y| [0.0, dim[1].to_f].map { |z| Geom::Point3d.new(x * MM, y * MM, z * MM).transform(tw) } } }
               else
@@ -199,19 +206,218 @@ module DabinFurniture
             c = { t: :butt, x: [b, 0.0].max.round(1) }
           end
           res[side] ||= c if c
+          # 모서리만 맞닿는 ㄱ자 (내 박스는 옆 장 앞면에서 시작하고, 옆 장은 내 앞면에서 시작): 두 장 사이 구석(깊이 × 깊이)이 어느 박스에도 안 들어가 위에서 보면 뚫려 보인다.
+          #   두 장 가운데 한쪽(가로 방향이 X 축에 가까운 쪽)만 그 구석 윗면을 판으로 덮는다
+          if c.nil? && b.abs <= 60.0 && b - a >= 150.0 && b - a <= 900.0 && ds[0] >= dd - 60.0 && ds[0] <= dd + 100.0 && plan[:right].x.abs >= plan[:right].y.abs
+            res[side == :l ? :dl : :dr] ||= { g: (b - a).round(1), d: ds[0].round(1) }
+          end
         end
       end
-      DabinFurniture.log("신발장 코너 찾기: 왼쪽 #{res[:l].inspect} · 오른쪽 #{res[:r].inspect}")
+      DabinFurniture.log("신발장 코너 찾기: 왼쪽 #{res[:l].inspect} · 오른쪽 #{res[:r].inspect} · 구석 #{res[:dl].inspect} #{res[:dr].inspect}")
       res
     rescue StandardError => er
       DabinFurniture.log("신발장 코너 찾기 오류: #{er.class}: #{er.message}")
       { l: nil, r: nil }
     end
 
+    # ── 신발장 세트 (하부장 세트와 같은 방식) ──
+    #   ㄱ자·ㄷ자로 만나는 신발장들을 한 덩어리 묶음으로 합친다. 안에는 부재가 바로 들어 있고(다리별 묶음 없음), 부재마다 어느 다리 것인지 적어 둔다.
+    #   다리마다의 크기·설정·자리는 세트에 적어 둔다 → 고칠 때는 그 기록대로 다리별 신발장으로 풀었다가(unwrap) 끝나면 다시 합친다(wrap).
+    SSET = 'shoeset'
+    SET_TABS = %w[shoe upper closet tall vanity].freeze
+    SET_TITLE = { 'shoe' => '신발장', 'upper' => '상부장', 'closet' => '붙박이장', 'tall' => '키큰장', 'vanity' => '화장대' }.freeze
+
+    # 이 묶음이 가구 세트(ㄱ자·ㄴ자·ㄷ자로 이어진 가구를 한 덩어리로 합친 것)면 그 가구 종류('shoe'·'upper'…), 아니면 nil. (하부장 세트는 하부장 쪽에서 따로 다룬다)
+    def self.set_tab(g)
+      m = g.get_attribute(DICT, 'kind').to_s.match(/\A([a-z]+)set\z/)
+      m && SET_TABS.include?(m[1]) ? m[1] : nil
+    end
+
+    def self.shoe_legs_of(set)
+      v = JSON.parse(set.get_attribute(DICT, 'legs').to_s)
+      v.is_a?(Array) ? v.select { |q| q.is_a?(Hash) && q['dim'].is_a?(Array) && q['dim'].size == 3 && q['t'].is_a?(Array) && q['t'].size == 16 } : []
+    rescue StandardError
+      []
+    end
+
+    # 세트 안에서 그 점이 놓인(가장 가까운) 다리를 '고칠 신발장'으로 읽는다
+    def self.read_set_leg(set, pt)
+      tab = set_tab(set) || 'shoe'
+      host = DabinFurniture.et * set.transformation
+      best = nil; bd = nil
+      shoe_legs_of(set).each do |lg|
+        tw = host * Geom::Transformation.new(lg['t'])
+        q = pt.transform(tw.inverse)
+        x = q.x.to_f / MM; y = -q.y.to_f / MM
+        w, h, d = lg['dim'].map(&:to_f)
+        at0 = lg['attrs'].is_a?(Hash) ? lg['attrs'] : {}
+        pf = begin
+          JSON.parse((lg['prefs'] || at0['prefs']).to_s)
+        rescue StandardError
+          nil
+        end
+        next unless pf.is_a?(Hash)
+        right = Geom::Vector3d.new(tw.xaxis.x, tw.xaxis.y, 0); out = Geom::Vector3d.new(-tw.yaxis.x, -tw.yaxis.y, 0)
+        next if right.length.to_f < 1.0e-9 || out.length.to_f < 1.0e-9
+        right.normalize!; out.normalize!
+        st = begin
+          JSON.parse((lg['steps'] || at0['steps']).to_s)
+        rescue StandardError
+          nil
+        end
+        dist = [[-x, x - w, 0.0].max, [-y, y - d, 0.0].max].max      # 그 다리 자리에서 벗어난 거리 (안이면 0)
+        next unless bd.nil? || dist < bd
+        bd = dist
+        best = { ents: [set], plan: { origin: tw.origin, right: right, out: out, w: w }, h: h, d: d, edit: true, tab: tab, prefs: pf, steps: st, sset: true, uid: lg['uid'] }
+      end
+      best
+    rescue StandardError => er
+      DabinFurniture.log("신발장 세트 다리 읽기 오류: #{er.class}: #{er.message}")
+      nil
+    end
+
+    # 새로 만들거나 고칠 자리 근처의 신발장 세트들 (+ 지금 고치는 세트)
+    def self.sets_near(model, plan, h, dd, own = [], tab = 'shoe')
+      et = DabinFurniture.et
+      near = Geom::BoundingBox.new
+      [[-150.0, -150.0], [plan[:w] + 150.0, -150.0], [plan[:w] + 150.0, dd + 150.0], [-150.0, dd + 150.0]].each do |x, d|
+        [-50.0, h + 50.0].each { |z| q = plan[:origin].offset(plan[:right], x * MM).offset(plan[:out], d * MM); near.add(et.inverse * Geom::Point3d.new(q.x, q.y, q.z + z * MM)) }
+      end
+      model.active_entities.grep(Sketchup::Group).select { |g| g.valid? && g.get_attribute(DICT, 'kind') == "#{tab}set" && (own.include?(g) || !g.bounds.intersect(near).empty?) }
+    end
+
+    # 세트 풀기: 부재들을 다리별 신발장 묶음으로 다시 나눈다 (다시 짓지 않고 그대로 나누기만 한다). { 다리 표 => 그 다리 묶음 }
+    def self.unwrap_set(model, set)
+      legs = shoe_legs_of(set)
+      return {} if legs.empty?
+      ae = model.active_entities
+      base = set.transformation; m = set.material; ly = set.layer
+      set.material = nil                           # (풀 때 세트 색이 부재마다 박히지 않게)
+      items = (set.explode || []).select { |x| x.is_a?(Sketchup::Drawingelement) && x.valid? }
+      out = {}
+      legs.each do |lg|
+        ps = items.select { |x| x.valid? && x.get_attribute(DICT, 'lg') == lg['uid'] }
+        next if ps.empty?
+        g = ae.add_group(ps)
+        t = base * Geom::Transformation.new(lg['t'])
+        g.entities.transform_entities(t.inverse * g.transformation, g.entities.to_a)      # 부재는 제자리에 두고 묶음의 기준(원점·방향)만 그 다리의 것으로
+        g.transformation = t
+        g.name = lg['name'].to_s
+        g.material = m if m && m.valid?
+        g.layer = ly
+        if lg['attrs'].is_a?(Hash)                 # 그 다리 묶음에 적혀 있던 것을 그대로 되돌린다
+          lg['attrs'].each { |k, v| g.set_attribute(DICT, k, v) }
+        else
+          g.set_attribute(DICT, 'kind', 'closet'); g.set_attribute(DICT, 'tab', 'shoe')
+          g.set_attribute(DICT, 'dim', lg['dim'].map(&:to_f)); g.set_attribute(DICT, 'prefs', lg['prefs'].to_s)
+          g.set_attribute(DICT, 'steps', lg['steps'].to_s) unless lg['steps'].to_s.empty?
+        end
+        g.set_attribute(DICT, 'uid', lg['uid'])
+        out[lg['uid']] = g
+      end
+      out
+    end
+
+    # 만들기 직전에: 새로 만들거나 고칠 자리 근처의 세트를 푼다. 세트 안의 다리를 고치는 중이면 박스가 가리키는 것을 그 다리 묶음으로 바꿔 돌려준다
+    def self.open_sets(model, box, tab)
+      sets_near(model, box[:plan], box[:h], box[:d], box[:ents], tab).each do |st|
+        mine = box[:sset] && box[:ents].include?(st)
+        mp = unwrap_set(model, st)
+        next unless mine
+        raise '세트에서 고칠 가구를 찾지 못했습니다.' unless mp[box[:uid]]
+        box = box.merge(ents: [mp[box[:uid]]])
+      end
+      box
+    end
+
+    # 세트 싸기: 직각으로 맞닿은(ㄱ자·ㄴ자·ㄷ자) 같은 종류의 가구들을 한 덩어리 묶음으로 합친다. 따로 떨어진 가구는 그대로 둔다
+    def self.wrap_legs(model, tab = 'shoe')
+      ae = model.active_entities
+      et = DabinFurniture.et
+      cabs = ae.grep(Sketchup::Group).select do |g|
+        dm = g.valid? ? g.get_attribute(DICT, 'dim') : nil
+        dm.is_a?(Array) && dm.size == 3 && g.get_attribute(DICT, 'tab').to_s == tab && !g.get_attribute(DICT, 'kind').to_s.empty? && set_tab(g).nil?
+      end
+      return if cabs.size < 2
+      info = cabs.map { |g| [g, et * g.transformation, g.get_attribute(DICT, 'dim').map(&:to_f)] }
+      link = Hash.new { |hh, k| hh[k] = [] }
+      info.each do |g, tw, dim|
+        inv = tw.inverse
+        info.each do |g2, tw2, dim2|
+          next if g2.equal?(g)
+          next if (tw2.xaxis.normalize % tw.xaxis.normalize).abs > 0.2 || tw2.zaxis.normalize.z < 0.9 || tw.zaxis.normalize.z < 0.9      # 직각으로 만나는 것만
+          q = [0.0, dim2[0]].flat_map { |x| [0.0, -dim2[2]].flat_map { |y| [0.0, dim2[1]].map { |z| Geom::Point3d.new(x * MM, y * MM, z * MM).transform(tw2).transform(inv) } } }
+          xs = q.map { |p| p.x.to_f / MM }.minmax; ds = q.map { |p| -p.y.to_f / MM }.minmax; zs = q.map { |p| p.z.to_f / MM }.minmax
+          next if [xs[0] - dim[0], -xs[1], 0.0].max > 60.0 || [ds[0] - dim[2], -ds[1], 0.0].max > 60.0      # 위에서 본 자리가 맞닿아(60 안) 있어야 한다
+          next if [zs[1], dim[1]].min - [zs[0], 0.0].max < 100.0
+          link[g] << g2; link[g2] << g
+        end
+      end
+      seen = []
+      cabs.each do |g|
+        next if seen.include?(g) || link[g].empty?
+        grp = [g]; i = 0
+        while i < grp.size
+          link[grp[i]].each { |nb| grp << nb unless grp.include?(nb) }
+          i += 1
+        end
+        seen.concat(grp)
+        mat0 = grp.map(&:material).compact.find(&:valid?)
+        set = ae.add_group(grp)
+        kids = set.entities.grep(Sketchup::Group).select { |c| c.get_attribute(DICT, 'tab').to_s == tab && c.get_attribute(DICT, 'dim').is_a?(Array) }
+        legs = kids.map do |c|
+          uid = c.get_attribute(DICT, 'uid').to_s
+          uid = "#{Time.now.to_f}-#{rand(1_000_000)}" if uid.empty?
+          c.entities.to_a.each { |p| p.set_attribute(DICT, 'lg', uid) }      # 부재마다 어느 다리 것인지 적어 둔다 (풀 때 그대로 나눈다)
+          attrs = {}
+          (ad = c.attribute_dictionary(DICT)) && ad.each_pair { |k, v| attrs[k] = v }      # 그 다리에 적혀 있는 것 전부 (풀 때 그대로 되돌린다)
+          { 'dim' => c.get_attribute(DICT, 'dim'), 'attrs' => attrs, 'uid' => uid, 'name' => c.name.to_s, 't' => c.transformation.to_a }
+        end
+        kids.each { |c| c.material = nil; c.explode }      # 다리별 묶음은 남기지 않는다 (색은 세트에 한 번만)
+        set.material = mat0 if mat0
+        set.name = "#{SET_TITLE[tab]} 세트 #{legs.map { |q| q['dim'][0].to_f.round }.join(' + ')}"
+        set.set_attribute(DICT, 'kind', "#{tab}set")
+        set.set_attribute(DICT, 'legs', legs.to_json)
+        set.layer = model.layers[DabinFurniture::TAG] || model.layers.add(DabinFurniture::TAG)
+      end
+    end
+
     # 바닥 단차 찾기: 박스 밑이 바닥에서 떠 있는 구간(현관 바닥처럼 한쪽이 낮은 곳)을 찾는다. 박스 바로 앞에서 밑으로 쏘아 바닥까지의 거리를 잰다.
     #   돌려주는 것: [[x0, x1, 떠 있는 높이], ...] (mm, 박스 왼쪽 끝 기준). 떠 있지 않으면 빈 목록
+    # 박스 밑면 높이(±3)에 깔려 있는, 위를 보는 바닥 면들 [면, 그 면 좌표로 바꾸는 변환] — 박스 자리 근처 것만
+    def self.floor_faces(model, plan, dd)
+      z0 = plan[:origin].z
+      box = Geom::BoundingBox.new
+      [0.0, plan[:w]].each { |x| [0.0, dd].each { |d| box.add(plan[:origin].offset(plan[:right], x * MM).offset(plan[:out], d * MM)) } }
+      tol = 3.0 * MM; out = []
+      walk = lambda do |ents, tr, depth|
+        ents.each do |e|
+          if e.is_a?(Sketchup::Face)
+            next if e.hidden?
+            next unless e.normal.transform(tr).z > 0.9
+            next unless (e.vertices.first.position.transform(tr).z - z0).abs <= tol
+            out << [e, tr.inverse]
+          elsif (e.is_a?(Sketchup::Group) || e.is_a?(Sketchup::ComponentInstance)) && depth < 4
+            next if e.hidden? || !e.layer.visible? || e.get_attribute(DICT, 'tab') || e.get_attribute(DICT, 'leg') || !set_tab(e).nil?
+            tw = tr * e.transformation
+            bb = Geom::BoundingBox.new
+            (0..7).each { |i| bb.add(e.definition.bounds.corner(i).transform(tw)) }
+            next if bb.max.z < z0 - tol || bb.min.z > z0 + tol
+            next if bb.max.x < box.min.x || bb.min.x > box.max.x || bb.max.y < box.min.y || bb.min.y > box.max.y
+            walk.call(e.definition.entities, tw, depth + 1)
+          end
+          break if out.size > 400
+        end
+      end
+      walk.call(model.entities, Geom::Transformation.new, 0)
+      out
+    rescue StandardError => er
+      DabinFurniture.log("바닥 면 찾기 오류: #{er.class}: #{er.message}")
+      []
+    end
+
     def self.sense_floor(model, plan, dd)
-      w = plan[:w]; step = 20.0; vals = []
+      w = plan[:w]; step = 20.0; vals = []; sup = nil
       down = Geom::Vector3d.new(0, 0, -1)
       x = step / 2.0
       while x < w
@@ -224,6 +430,33 @@ module DabinFurniture
           best = dist if best.nil? || dist < best
         end
         best = 0.0 if best.nil? || best < 3.0 || best > 500.0      # 3 미만은 평평한 것, 500 넘으면 바닥이 아니다 (뚫린 곳)
+        # 박스 앞 바닥만 낮고 박스 밑은 디딤판·바닥이 그대로 받치고 있으면(박스가 단 위에 서 있으면) 좌대는 내려가지 않는다.
+        #   박스 밑면 바로 아래에서 밑으로 쏴서, 처음 닿는 면이 아래를 보면(판 속에서 나가는 것) 밑이 꽉 차 있는 것이다
+        if best.positive?
+          solid = 0; open = 0
+          [dd - 40.0, dd * 0.5].each do |din|
+            p1 = plan[:origin].offset(plan[:right], x * MM).offset(plan[:out], din * MM).offset(Z_AXIS, -0.5 * MM)
+            h2 = model.raytest([p1, down], true)
+            next unless h2 && h2[1].last.is_a?(Sketchup::Face)
+            tr2 = Geom::Transformation.new
+            h2[1][0...-1].each { |e| tr2 *= e.transformation if e.respond_to?(:transformation) }
+            nz = h2[1].last.normal.transform(tr2).z
+            d2 = p1.distance(h2[0]).to_f / MM
+            if nz < -0.5 && d2 < 400.0 then solid += 1 else open += 1 end
+          end
+          best = 0.0 if solid.positive? && open.zero?
+          # 밑이 빈 껍데기로 그려진 디딤판·바닥도 있으므로, 박스 밑면 높이에 위를 보는 바닥 면이 깔려 있는지도 직접 본다
+          if best.positive?
+            sup ||= floor_faces(model, plan, dd)
+            pw = plan[:origin].offset(plan[:right], x * MM).offset(plan[:out], (dd - 40.0) * MM)
+            ok = sup.any? do |f, inv|
+              q = pw.transform(inv).project_to_plane(f.plane)
+              c = f.classify_point(q)
+              c == Sketchup::Face::PointInside || c == Sketchup::Face::PointOnEdge || c == Sketchup::Face::PointOnVertex
+            end
+            best = 0.0 if ok
+          end
+        end
         vals << [x, best.round]
         x += step
       end
@@ -520,7 +753,7 @@ module DabinFurniture
             dre = [a, b, sa2, sb2, e, sg, false]
             doors << dre
             pt << ["#{tag} #{nm}문 #{q + 1}", :door, a, b, df - DT, df, sa2, sb2]
-            next if nh || (dn == 2 && q.zero?)
+            next if nh || (dn == 2 && q.zero?) || o[:handle] == 'none'
             sh = SHAPES[o[:handle]] || SHAPES['ikea']
             hl = [sh[:len], sb2 - sa2 - 120.0].min
             next if hl < 60.0
@@ -555,6 +788,68 @@ module DabinFurniture
         mx0 = cepl ? (!inm && epb ? la : x0) : (cl ? la : (!inm && epb ? 0.0 : x0))
         mx1 = cepr ? (!inm && epb ? rb : x1) : (cr ? rb : (!inm && epb ? w : x1))
         pt << [inm ? '속몰딩' : '서라운딩 몰딩', :mould, mx0, mx1, md0, md1, h - MH, h]
+        # 윗면 막음의 가로: 코너에서는 몰딩이 휠라부터 시작해도, 윗면은 통이 가는 데까지(멍장은 벽까지 · 맞붙는 쪽은 옆 장 윗면 앞까지) 덮는다 — 위에서 볼 때 코너가 비지 않게
+        cin = inm ? DT + 18.0 : DT
+        tx0 = mx0; tx1 = mx1
+        if cl
+          if cl[:t] == :blind then tx0 = 0.0
+          elsif !cepl then tx0 = [cl[:x].to_f, 0.0].max - cin
+          end
+        end
+        if cr
+          if cr[:t] == :blind then tx1 = w
+          elsif !cepr then tx1 = w - [cr[:x].to_f, 0.0].max + cin
+          end
+        end
+        tx0 = -o[:dgl][:g].to_f if o[:dgl] && (cl.nil? || cl[:t] == :butt)      # 모서리만 맞닿는 ㄱ자: 구석까지 한 장으로
+        tx1 = w + o[:dgr][:g].to_f if o[:dgr] && (cr.nil? || cr[:t] == :butt)
+        # 윗면 막음: 몰딩이 있어도 장 위가 비어 보이지 않게 맨 위를 판으로 덮는다 (모든 가구 윗면 통일).
+        #   모서리만 맞닿는 ㄱ자의 구석까지 덮을 때는 몰딩 자리(앞쪽)의 한 칸까지 한 장(한 묶음)으로 이어서 만든다 — 작은 조각이 따로 생기지 않게
+        tabl = nil; tabr = nil
+        if o[:dgl] && (cl.nil? || cl[:t] == :butt) && o[:dgl][:d].to_f - md0 > 1.0
+          xb = cl ? [cl[:x].to_f, 0.0].max : 0.0
+          tabl = [cl ? xb - (df - md0) : tx0, xb, o[:dgl][:d].to_f]
+        end
+        if o[:dgr] && (cr.nil? || cr[:t] == :butt) && o[:dgr][:d].to_f - md0 > 1.0
+          xa = w - (cr ? [cr[:x].to_f, 0.0].max : 0.0)
+          tabr = [xa, cr ? xa + (df - md0) : tx1, o[:dgr][:d].to_f]
+        end
+        # 옆 신발장 윗면과 맞닿는 선은 숨긴다 (위에서 볼 때 두 장의 윗면이 한 판처럼 이어져 보이게)
+        hid = (out[:hide] ||= [])
+        hid << [tx0, 0.0, tx0, md0] if cl && cl[:t] == :butt && !cepl
+        hid << [tx1, 0.0, tx1, md0] if cr && cr[:t] == :butt && !cepr
+        hid << [tx0, md0, tabl[0], md0] << [tabl[0], md0, tabl[0], tabl[2]] if tabl && tabl[0] > tx0 + 0.01
+        hid << [tabr[1], md0, tx1, md0] << [tabr[1], md0, tabr[1], tabr[2]] if tabr && tabr[1] < tx1 - 0.01
+        if tabl || tabr
+          pg = [[tx0, 0.0], [tx1, 0.0]]
+          if tabr
+            pg += (tabr[1] >= tx1 - 0.01 ? [[tx1, tabr[2]]] : [[tx1, md0], [tabr[1], md0], [tabr[1], tabr[2]]]) + [[tabr[0], tabr[2]], [tabr[0], md0]]
+          else
+            pg << [tx1, md0]
+          end
+          if tabl
+            pg += [[tabl[1], md0], [tabl[1], tabl[2]]] + (tabl[0] <= tx0 + 0.01 ? [[tx0, tabl[2]]] : [[tabl[0], tabl[2]], [tabl[0], md0], [tx0, md0]])
+          else
+            pg << [tx0, md0]
+          end
+          out[:slabs] << ['윗면 막음', :body, pg, h - T, h]
+        else
+          pt << ['윗면 막음', :body, tx0, tx1, 0.0, md0, h - T, h]
+        end
+      end
+      # 모서리만 맞닿는 ㄱ자의 구석: 위에서 볼 때 비지 않게 윗면만 판으로 덮는다 (박스 밖, 옆 장 뒤쪽 구석)
+      #   몰딩이 있으면 윗면 막음 판 자체를 구석까지 늘려 한 장으로 덮고(가운데 선이 안 생기게), 몰딩 자리(앞쪽 띠)만 따로 덮는다 (휠라로 만나는 코너면 옆 장 윗면이 그 띠를 이미 덮으므로 모서리 한 칸만). 몰딩이 없으면 구석만 판으로 덮는다
+      dgl = o[:dgl] && (cl.nil? || cl[:t] == :butt) ? o[:dgl] : nil
+      dgr = o[:dgr] && (cr.nil? || cr[:t] == :butt) ? o[:dgr] : nil
+      if ml == 'none'
+        pt << ['윗면 막음(구석 왼쪽)', :body, -dgl[:g].to_f, 0.0, 0.0, dgl[:d].to_f, h - T, h] if dgl
+        pt << ['윗면 막음(구석 오른쪽)', :body, w, w + dgr[:g].to_f, 0.0, dgr[:d].to_f, h - T, h] if dgr
+      else
+        nil                                                       # (몰딩이 있을 때의 구석은 위에서 윗면 막음 한 장에 이어서 만들었다)
+      end
+      if ml == 'none' && flo                                     # 몰딩 없음 + 하부 띄움: 멍장 자리(통이 없는 코너)는 윗면만 판으로 덮는다
+        pt << ['윗면 막음(코너 왼쪽)', :body, 0.0, la, 0.0, dc, h - T, h] if cl && cl[:t] == :blind && la > 1.0
+        pt << ['윗면 막음(코너 오른쪽)', :body, rb, w, 0.0, dc, h - T, h] if cr && cr[:t] == :blind && w - rb > 1.0
       end
       if flo
         # 하부 간접등: 신발장 밑면에서 아래로 내려오는 빛 (뒷벽에, 띄운 높이만큼 · 가로는 EP 안쪽 폭만큼)
@@ -763,7 +1058,7 @@ module DabinFurniture
               pt << ["#{tag} 화장대 서랍 #{q + 1}", :face, fa, fb, fd0, fd1, a, a + fh]
               fronts << [fa, fb, a, a + fh]
               shd = SHAPES[o[:handle]] || SHAPES['ikea']             # 서랍 손잡이: 고른 플랩 손잡이를 앞판 윗날 가운데에 가로로 (매립도 같다)
-              out[:plates] << { name: "#{tag} 화장대 서랍 #{q + 1} #{shd[:name]}", top: true, xc: (ia + ib) / 2.0, zt: a + fh, df: vf, len: [shd[:len], ib - ia - 80.0].min, shape: shd }
+              (o[:handle] == 'none' ? [] : out[:plates]) << { name: "#{tag} 화장대 서랍 #{q + 1} #{shd[:name]}", top: true, xc: (ia + ib) / 2.0, zt: a + fh, df: vf, len: [shd[:len], ib - ia - 80.0].min, shape: shd }
               vbox.call("#{tag} 화장대 서랍 #{q + 1}", bx0, bx1, [a + 12.0, z0 + 4.0].max, a + fh - 36.0)
             end
           else
@@ -817,7 +1112,7 @@ module DabinFurniture
           xds << [a, b]
           # 서랍 손잡이: 고른 플랩 손잡이를 서랍 앞판 윗날 가운데에 가로로 단다
           shd = SHAPES[o[:handle]] || SHAPES['ikea']
-          out[:plates] << { name: "#{tag} 노출 서랍 #{q + 1} #{shd[:name]}", top: true, xc: (xa + xb) / 2.0, zt: b, df: df, len: [shd[:len], mw - 80.0].min, shape: shd }
+          (o[:handle] == 'none' ? [] : out[:plates]) << { name: "#{tag} 노출 서랍 #{q + 1} #{shd[:name]}", top: true, xc: (xa + xb) / 2.0, zt: b, df: df, len: [shd[:len], mw - 80.0].min, shape: shd }
         end
         zf = z0                                                   # 안쪽을 쓰기 시작하는 높이
         if xd.positive?
@@ -910,7 +1205,7 @@ module DabinFurniture
           a = dl + (dw + GAP) * q; b = a + dw
           left = (dn == 2 && q == 1) || (dn == 1 && (xa + xb) / 2.0 > (x0 + x1) / 2.0)      # 한 짝 문의 손잡이는 장 가운데 쪽 날에 (손잡이가 한쪽으로 모이게)
           e = left ? a : b; sg = left ? 1.0 : -1.0
-          doors << [a, b, dz0, dtop, e, sg, !(dn == 2 && q.zero?) && !vex]
+          doors << [a, b, dz0, dtop, e, sg, !(dn == 2 && q.zero?) && !vex && o[:handle] != 'none']
           if o[:handle] == 'bar'
             # 테라칸 장농·붙박이장 1M 알루미늄 손잡이 (손잡이1번가 제품 사진 기준): 문 앞면, 여는 쪽 끝에 세로로 붙는 길이 1000 · 폭 30 프로파일.
             # 문에 닿는 좁은 발 위에 비스듬히 들린 넓은 날개가 얹힌 단면이고, 날개 밑으로 손가락을 걸어 당긴다. 두 짝이면 두 문에 마주 보게 하나씩
@@ -938,6 +1233,7 @@ module DabinFurniture
               next
             end
             next if vex                                     # 노출 화장대의 상단 칸 문은 손잡이 없이 밑에서 연다
+            next if o[:handle] == 'none'                    # 손잡이 없음을 고르면 문·서랍에 손잡이를 달지 않는다
             next if dn == 2 && q.zero?                      # 두 짝이면 손잡이는 오른쪽 문에만 단다 (왼쪽 문은 민짜)
             sh = SHAPES[o[:handle]] || SHAPES['ikea']
             hl = [sh[:len], dtop - dz0 - 200.0].min
@@ -958,11 +1254,13 @@ module DabinFurniture
         mcuts.sort.each do |ca, cb|
           if ca - cur > 1.0
             pt << [q.zero? ? mnm : "#{mnm} #{q + 1}", :mould, cur, ca, md0, md1, h - MH, h]
+            pt << [q.zero? ? '윗면 막음' : "윗면 막음 #{q + 1}", :body, cur, ca, 0.0, md0, h - T, h]   # 윗면 막음: 몰딩이 있어도 장 위가 비어 보이지 않게 맨 위를 판으로 덮는다 (모든 가구 윗면 통일)
             q += 1
           end
           cur = cb
         end
         pt << [q.zero? ? mnm : "#{mnm} #{q + 1}", :mould, cur, mx1, md0, md1, h - MH, h] if mx1 - cur > 1.0
+        pt << [q.zero? ? '윗면 막음' : "윗면 막음 #{q + 1}", :body, cur, mx1, 0.0, md0, h - T, h] if mx1 - cur > 1.0
       end
       cur = x0
       holes.sort.each_with_index do |(ha, hb2), q|
@@ -974,7 +1272,7 @@ module DabinFurniture
       out[:notes] << "온통 #{nf}개#{half ? " + 반통 1개 (#{half == 'l' ? '왼쪽' : '오른쪽'} 끝 · 폭 #{(unit / 2.0).round} · 문 1짝)" : ''} · 온통 폭 #{unit.round} · 문 한 짝 #{mods[half == 'l' ? [1, n - 1].min : 0][:dw].round}."
       out[:notes] << "#{MOULDS[o[:mould]]}#{o[:mould] == 'in' ? ' (문 위로 20 보임)' : (o[:mould] == 'surround' ? ' (위 60, 문과 같은 면)' : '')} · 문 틈 #{GAP.round} · 좌대는 문 밑으로 #{PL_SHOW.round} 보임 (좌대 높이 #{PL.round})."
       out[:notes] << "상단 칸 높이 #{TOP_H.round} · 속서랍 한 단 #{DR_H.round} · 옷봉 아래 #{HANG.round} 비움."
-      out[:notes] << (o[:handle] == 'bar' ? "손잡이: 테라칸 알루미늄 1M (헤어라인 실버 · 폭 30 · 문 앞면 여는 쪽 끝 · 높이 #{(out[:info][:hz] || []).map(&:round).join('~')})." : "손잡이: #{(SHAPES[o[:handle]] || SHAPES['ikea'])[:name]} · 문 옆날 · 높이 #{(out[:info][:hz] || []).map(&:round).join('~')}.")
+      out[:notes] << (o[:handle] == 'none' ? '손잡이 없음.' : o[:handle] == 'bar' ? "손잡이: 테라칸 알루미늄 1M (헤어라인 실버 · 폭 30 · 문 앞면 여는 쪽 끝 · 높이 #{(out[:info][:hz] || []).map(&:round).join('~')})." : "손잡이: #{(SHAPES[o[:handle]] || SHAPES['ikea'])[:name]} · 문 옆날 · 높이 #{(out[:info][:hz] || []).map(&:round).join('~')}.")
       out
     end
 
@@ -1283,6 +1581,23 @@ module DabinFurniture
         nil
       end
 
+      # 윗면 막음 판에서, 옆 장 윗면과 맞닿는 가로 선(위·아래 날)을 숨긴다. segs = [[x0, d0, x1, d1], ...]
+      def self.hide_joint(pg, segs)
+        return if segs.nil? || segs.empty?
+        on = lambda do |x, d, q|
+          xa, da, xb, db = q
+          x >= [xa, xb].min - 0.2 && x <= [xa, xb].max + 0.2 && d >= [da, db].min - 0.2 && d <= [da, db].max + 0.2
+        end
+        pg.entities.grep(Sketchup::Edge).each do |ed|
+          a = ed.start.position; b = ed.end.position
+          next if (a.z - b.z).abs > 0.001
+          ax = a.x.to_f / MM; ad = -a.y.to_f / MM; bx = b.x.to_f / MM; bd = -b.y.to_f / MM
+          ed.hidden = true if segs.any? { |q| on.call(ax, ad, q) && on.call(bx, bd, q) }
+        end
+      rescue StandardError => er
+        DabinFurniture.log("윗면 이음선 숨기기 오류: #{er.class}: #{er.message}")
+      end
+
       def self.build(model, plan, h, dd, o, title = '붙박이장')
         res = Closet.calc(o, plan[:w], h, dd)
         raise res[:error] if res[:error]
@@ -1293,10 +1608,12 @@ module DabinFurniture
           pg = DabinFurniture::Builder.box(g.entities, part, outer ? nil : mat(model, part[1]))   # 문·EP·몰딩·좌대는 그룹 색을 따른다 (페인트통 한 번). 안쪽은 안쪽 색 그대로
           pg.set_attribute(DICT, 'paint', true) if pg && outer        # 마감재 루비가 '겉'만 칠하도록 표시
           pg.layer = tag if pg && (part[1] == :door || part[1] == :metal)
+          hide_joint(pg, res[:hide]) if pg && part[0] == '윗면 막음'
         end
         res[:slabs].each do |nm, kind, pts, za, zb2|
           pg = slab(g.entities, nm, kind == :face ? nil : mat(model, kind), pts, za, zb2)
           pg.set_attribute(DICT, 'paint', true) if pg && kind == :face
+          hide_joint(pg, res[:hide]) if pg && nm == '윗면 막음'
         end
         res[:xps].each do |nm, kind, pts, a, b|
           pg = xprism(g.entities, nm, kind == :face ? nil : mat(model, kind), pts, a, b)
@@ -1411,9 +1728,9 @@ module DabinFurniture
         o = Closet.opts(scope)
         return o unless scope == 'shoe'
         return o.merge(cl: @box[:pre][:l], cr: @box[:pre][:r], steps: floor_steps) if @box[:split] && @box[:pre]      # ㄱ자 덩어리(아직 안 나눔): 모양에서 읽은 코너로 미리 보여 준다
-        @corner ||= Closet.sense_corner(Sketchup.active_model, plan, @box[:h], @box[:d], @box[:ents].grep(Sketchup::Group))
+        @corner ||= Closet.sense_corner(Sketchup.active_model, plan, @box[:h], @box[:d], @box[:ents].grep(Sketchup::Group), @box[:sset] ? @box[:uid] : nil)
         pre = @box[:trim] ? (@box[:pre] || {}) : {}                # 먼저 만든 가구 앞까지 줄인 박스: 그쪽은 코너(휠라)로 만난다
-        o.merge(cl: pre[:l] || @corner[:l], cr: pre[:r] || @corner[:r], steps: floor_steps)
+        o.merge(cl: pre[:l] || @corner[:l], cr: pre[:r] || @corner[:r], dgl: @corner[:dl], dgr: @corner[:dr], steps: floor_steps)
       end
 
       # 박스 밑의 바닥 단차 (만들어 둔 신발장을 고칠 때는 만들 때 적어 둔 것을 쓴다 — 이미 내려가 있는 좌대에 가려 다시 잴 수 없어서)
@@ -1467,6 +1784,8 @@ module DabinFurniture
       def cancel; back; end
 
       def commit
+        DabinFurniture.log("#{title} 만들기 호출: 도구 #{object_id} · 이미 만듦 #{@made ? '예 (건너뜀)' : '아니오'} · #{(caller || []).first(2).map { |q| q.to_s.split('/').last }.join(' ← ')}")
+        return if @made                            # 이미 만든 도구(만들기가 여러 번 눌리거나 Enter 가 겹쳐 들어올 때)는 다시 만들지 않는다 — 가구가 겹쳐 생기지 않게
         model = Sketchup.active_model
         res = result
         return UI.messagebox("만들 수 없습니다.\n#{res[:error]}") if res[:error]
@@ -1478,11 +1797,15 @@ module DabinFurniture
             @box = nbx
             @corner = nil
           end
+          copts                                                    # (코너는 세트를 풀기 전 모습으로 읽어 둔다)
+          @box = Closet.open_sets(model, @box, scope)              # 근처의 같은 가구 세트는 다리별 가구로 잠깐 풀어 놓고 만든다 (끝에 다시 합친다)
           Closet.persist(scope)                                    # 만든 설정을 가구에 빠짐없이 적어 두려고 (나중에 가구 인식으로 클릭하면 그대로 뜬다)
           Build.build(model, plan, @box[:h], @box[:d], copts, title)
           gone = @box[:ents].select(&:valid?)
           model.active_entities.erase_entities(gone) unless gone.empty?
+          Closet.wrap_legs(model, scope)                           # ㄱ자·ㄴ자·ㄷ자로 만나는 가구들은 한 묶음으로 (하부장 세트와 같다)
           model.commit_operation
+          @made = true
           # (만든 뒤에 빈 화면으로 비우지 않는다: 방금 만든 구성이 설정창에 그대로 남는다)
           nil if scope == 'closet' || scope == 'shoe'                      # 하나를 만들고 나면 다음은 빈 화면에서 다시 시작한다
         rescue StandardError => e
@@ -1753,7 +2076,7 @@ label{display:inline-flex;align-items:center;gap:5px;margin-right:12px}
   </div>
 </div>
 <div class="row"><div class="box"><div id="notes"></div></div></div>
-<div class="foot"><button onclick="sketchup.change(JSON.stringify({reset:1}))" title="통 구성을 처음 상태로 되돌립니다 (손잡이·몰딩·EP 같은 설정은 그대로)">초기화</button><button id="dtog" style="margin-right:auto" onclick="sketchup.doors()"></button><button onclick="sketchup.cancel()">취소</button><button class="ok" onclick="sketchup.apply()">만들기</button></div>
+<div class="foot"><button onclick="sketchup.change(JSON.stringify({reset:1}))" title="통 구성을 처음 상태로 되돌립니다 (손잡이·몰딩·EP 같은 설정은 그대로)">초기화</button><button id="dtog" style="margin-right:auto" onclick="sketchup.doors()"></button><button onclick="sketchup.cancel()">취소</button><button class="ok" onclick="mk()">만들기</button></div>
 <script>
 var HANDLES=#{HANDLES.to_json},HALVES=#{HALVES.to_json},MOULDS=#{MOULDS.to_json},S=null,SEL=0,SELC='a',CN={a:'왼쪽 칸',b:'오른쪽 칸',u:'위 칸'};
 function el(i){return document.getElementById(i);}
@@ -1881,7 +2204,8 @@ function setState(s){S=s;if(SEL>=s.mods.length)SEL=s.mods.length-1;if(SEL<0)SEL=
   var n='';if(s.error)n+='<div class="err">'+s.error+'</div>';(s.notes||[]).forEach(function(t){n+='<div>· '+t+'</div>';});
   if(!SS&&(ns!=c.sh||(SELC!='u'&&nd!=(c.dr||0))))n+='<div>· '+(SEL+1)+'통: 자리가 모자라 선반·속서랍 수를 줄여서 만들었습니다 (→ 뒤의 숫자).</div>';
   el('notes').innerHTML=n;pic();}
-document.addEventListener('keydown',function(e){if(e.target.tagName=='INPUT')return;if(e.key=='ArrowLeft'){sketchup.step(-1);e.preventDefault();}if(e.key=='ArrowRight'){sketchup.step(1);e.preventDefault();}if(e.key=='Enter'){sketchup.apply();}});
+var SENT=false;function mk(){if(SENT)return;SENT=true;sketchup.apply();setTimeout(function(){SENT=false;},1500);}
+document.addEventListener('keydown',function(e){if(e.target.tagName=='INPUT')return;if(e.key=='ArrowLeft'){sketchup.step(-1);e.preventDefault();}if(e.key=='ArrowRight'){sketchup.step(1);e.preventDefault();}if(e.key=='Enter'){e.preventDefault();if(!e.repeat)mk();}});
 el('ep_l').onchange=function(){send({ep_l:el('ep_l').checked?'1':'0'});};el('ep_r').onchange=function(){send({ep_r:el('ep_r').checked?'1':'0'});};
 setState(#{state(tool).to_json});
 </script></body></html>
