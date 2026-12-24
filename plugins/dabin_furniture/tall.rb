@@ -36,7 +36,9 @@ module DabinFurniture
     def self.opts
       { dn: [Sketchup.read_default(DICT, 'tall_dn', 0).to_i, 0].max, kind: (%w[func bar glass].include?(Sketchup.read_default(DICT, 'tall_kind', 'func').to_s) ? Sketchup.read_default(DICT, 'tall_kind', 'func').to_s : 'func'), shelves: [[Sketchup.read_default(DICT, 'tall_shelves', 1).to_i, 0].max, 3].min,
         mould: Sketchup.read_default(DICT, 'tall_mould', 'in').to_s == 'none' ? 'none' : 'in', low: low, ep_l: Sketchup.read_default(DICT, 'tall_ep_l', 'auto').to_s, ep_r: Sketchup.read_default(DICT, 'tall_ep_r', 'auto').to_s,
-        robo: Lower.robo, robo_put: Lower.robo_put? }
+        robo: Lower.robo, robo_put: Lower.robo_put?,
+        bin: (Sketchup.read_default(DICT, 'tall_bar_in', 'flap').to_s == 'shelf' ? 'shelf' : 'flap'),      # 홈바 칸 안쪽: flap 플랩장 / shelf 선반
+        bside: (%w[l r].include?(Sketchup.read_default(DICT, 'tall_bar_side', 'none').to_s) ? Sketchup.read_default(DICT, 'tall_bar_side', 'none').to_s : 'none') }   # 홈바 칸 옆 트임: none / l / r
     end
 
     # 박스 옆의 냉장고장·냉장고를 알아본다. { side: :l/:r, df: 문 앞선(박스 뒤에서), zl: 윗장 문 아랫선, zs: 냉장고 문이 나뉘는 높이 } (못 찾은 것은 없음)
@@ -148,6 +150,7 @@ module DabinFurniture
       x0 = ep_l ? ET : 0.0; x1 = w - (ep_r ? ET : 0.0)
       df = sn[:df] && sn[:df] > 300.0 ? sn[:df] : dd            # 문 앞선
       db = [df - BODY_D, 0.0].max                               # 통 뒤 (박스가 깊어도 밥솥장 깊이까지만)
+      db = 0.0 if o[:kind] == 'bar'                             # 홈바장은 뒤에 틈이 남지 않게 통을 벽(박스 뒤)까지 붙인다
       dc = df - DT - BUMP
       cd = dc - CR
       zs = sn[:zs] && sn[:zs] > 400.0 && sn[:zs] < 1300.0 ? sn[:zs] : ZS
@@ -163,6 +166,7 @@ module DabinFurniture
       md = mould ? (keep ? sn[:md].dup : [df - DT - 18.0, df - DT]) : nil
       ztop = sn[:ztop] && sn[:ztop] > zl + 200.0 && sn[:ztop] <= h ? sn[:ztop] : (mould ? h - 20.0 : h - 2.0)
       ztop = [ztop, h - 2.0].min
+      ztop = [ztop, h - 20.0].min if mould              # 속몰딩이면 옆 장이 무몰딩이어도 문 위로 20 은 꼭 보이게 (상부장·붙박이장과 같은 기준)
       if mould
         md[1] = [md[1], df - DT].min if ztop > mz        # 문과 겹치지 않게
         md[0] = [md[0], md[1] - 18.0].min
@@ -190,8 +194,17 @@ module DabinFurniture
       epb = DabinFurniture.ep_back?                          # EP 를 문 뒤에 두면 EP 는 문 뒤에서 끝나고, 문이 EP 앞날까지 덮는다
       e1 = [e1, df - DT - 2.0].min if epb
       epm = epb ? 2.0 - ET : GAP
-      pt << ['EP(왼쪽)', :ep, 0.0, ET, e0, e1, 0.0, ez] if ep_l
-      pt << ['EP(오른쪽)', :ep, w - ET, w, e0, e1, 0.0, ez] if ep_r
+      # 홈바 칸이 옆으로 트인 쪽 (:l / :r). 그쪽은 홈바 칸 높이에서 옆판·EP 없이 열려 있다
+      bopen = o[:kind] == 'bar' && %w[l r].include?(o[:bside].to_s) ? o[:bside].to_sym : nil
+      [[ep_l, :l, '왼쪽', 0.0, ET], [ep_r, :r, '오른쪽', w - ET, w]].each do |on, sd, nm, a, b|
+        next unless on
+        if bopen == sd                                        # 트인 쪽 EP 는 홈바 칸 아래·위 두 토막
+          pt << ["EP(#{nm}) 아래", :ep, a, b, e0, e1, 0.0, zb]
+          pt << ["EP(#{nm}) 위", :ep, a, b, e0, e1, zl - GAP, ez]
+        else
+          pt << ["EP(#{nm})", :ep, a, b, e0, e1, 0.0, ez]
+        end
+      end
       if o[:kind] == 'glass'
         # 유리장: 좌대 위부터 맨 위까지 통으로 유리문인 키큰장. 아래 문·목찬넬·윗장 없이, 안쪽은 우드(옆·뒷판·선반)
         ia = x0 + T; ib = x1 - T
@@ -221,6 +234,7 @@ module DabinFurniture
           bays.each_with_index { |(a, b), q| pt << ["유리장 선반 #{k + 1}#{bays.size > 1 ? "-#{q + 1}" : ''}", :wood, a, b, f0, dc - 30.0, zz - T / 2.0, zz + T / 2.0] }
         end
         pt << ['속몰딩', :mould, x0, x1, md[0], md[1], mz, h] if mould
+        pt << ['윗면 막음', :body, x0, x1, db, md[0], h - T, h] if mould   # 윗면 막음: 몰딩이 있어도 장 위가 비어 보이지 않게 맨 위를 판으로 덮는다 (모든 가구 윗면 통일)
         gz0 = PL; gz1 = ztop; fw = 22.0; bw = 5.0
         out[:polys] = []; out[:profs] = []; out[:info][:gdoors] = []
         gn.times do |k|
@@ -291,14 +305,23 @@ module DabinFurniture
         end
         pt << ["옆판(#{nm}) 아래", :body, a, b, db, dc, zz, za - 30.0]
         pt << ["옆판(#{nm}) 따냄", :body, a, b, db, cd - T, za - 30.0, zb]     # 목찬넬 자리는 따낸다 (찬넬이 전체 폭으로 지나간다)
-        pt << ["옆판(#{nm}) 열린 칸", (lined ? :wood : :body), a, b, db, mf, zb, zq]            # ㅁ자 테두리의 양옆: 찬넬 위에서 윗장 문 밑 3mm 아래까지만 문 앞선으로 나온다
+        pt << ["옆판(#{nm}) 열린 칸", (lined ? :wood : :body), a, b, (bopen ? [e0, 0.0].min : db), mf, zb, zq] unless (bopen == :l && nm == '왼쪽') || (bopen == :r && nm == '오른쪽')            # ㅁ자 테두리의 양옆: 찬넬 위에서 윗장 문 밑 3mm 아래까지만 문 앞선으로 나온다
         pt << ["옆판(#{nm}) 문 틈", :body, a, b, db, dc, zq, zl]
         pt << ["옆판(#{nm}) 윗장", :body, a, b, db, dc, zl, hb]
       end
       ia = x0 + T; ib = x1 - T
+      na = bopen == :l ? (ep_l ? 0.0 : x0) : ia                # 홈바 칸 바닥·천장·뒷판의 좌우 끝: 트인 쪽은 장 바깥 끝까지
+      nb = bopen == :r ? (ep_r ? w : x1) : ib
+      # 옆으로 트인 홈바 칸은 뒤에 빈 공간이 보이지 않게 벽(EP 뒤 선)까지 깊게 만든다. yn = 홈바 칸의 뒤 끝
+      yn = bopen ? [e0, 0.0].min : nil
       pt << ['밑판', :body, ia, ib, db, dc, base, base + T]
       pt << ['윗판', :body, ia, ib, db, dc, hb - T, hb]
-      pt << ['뒷판', :back, ia, ib, db, db + BACK, base + T, hb - T]
+      if bopen                                                 # 트인 홈바: 통 뒷판은 홈바 칸 아래·위로만 (칸 안에 흰 판이 서지 않게)
+        pt << ['뒷판 (아래)', :back, ia, ib, db, db + BACK, base + T, zb]
+        pt << ['뒷판 (위)', :back, ia, ib, db, db + BACK, zq, hb - T]
+      else
+        pt << ['뒷판', :back, ia, ib, db, db + BACK, base + T, hb - T]
+      end
       pt << ['목찬넬', :chan, x0, x1, cd - T, cd, za - 30.0, zb]             # 문 뒤로 내려가는 부분까지 한 장 (따로 만들면 중간에 가로선이 생긴다)
       pt << ['목찬넬 턱', :chanh, x0, x1, cd, dc, za - 30.0, za - 12.0]
       mids.each_with_index do |zm, k|
@@ -306,8 +329,8 @@ module DabinFurniture
       end
       # 밥솥 칸 · 전자레인지 칸
       zr = zb + T                                              # 밥솥 칸 바닥 윗면
-      pt << [(bar ? '홈바 칸 바닥 (ㅁ자 아래)' : (glass ? '유리장 칸 바닥' : '밥솥 칸 바닥 (ㅁ자 아래)')), (lined ? :wood : :body), ia, ib, db + BACK, mf, zb, zr]
-      pt << [(glass ? '유리장 칸 윗판' : '열린 칸 윗판 (ㅁ자 위)'), (lined ? :wood : :body), ia, ib, db + BACK, mf, zq - T, zq]
+      pt << [(bar ? '홈바 칸 바닥 (ㅁ자 아래)' : (glass ? '유리장 칸 바닥' : '밥솥 칸 바닥 (ㅁ자 아래)')), (lined ? :wood : :body), na, nb, (yn || db + BACK), mf, zb, zr]
+      pt << [(glass ? '유리장 칸 윗판' : '열린 칸 윗판 (ㅁ자 위)'), (lined ? :wood : :body), na, nb, (yn || db + BACK), mf, zq - T, zq]
       pt << ['윗장 문 밑 틈 막이', :body, ia, ib, db + BACK, dc, zq, zl]
       pt << ['윗장 밑판', :body, ia, ib, db + BACK, dc, zl, zl + T]
       zs2 = zl + T + (hb - T - zl - T) / 2.0
@@ -318,19 +341,31 @@ module DabinFurniture
         # 홈바장 (보내 주신 사진 기준): 흰 장 가운데에 우드로 두른 열린 칸. ㅁ자 테두리 · 안쪽 옆 · 바닥 · 천장 · 뒷판이 모두 우드이고, 안쪽 위에 우드 플랩장이 들어간다
         nz0 = zr; nz1 = zq - T                                   # 홈바 칸 바닥 윗면 · 천장 밑면
         out[:info][:bar] = [nz0, nz1]
-        f0 = db + BACK + 5.0
-        pt << ['홈바 뒷판 (우드)', :wood, ia, ib, db + BACK, f0, nz0, nz1]
-        fh = [280.0, (nz1 - nz0) * 0.36].min                     # 플랩장 높이
-        fd = [350.0, df - f0 - 120.0].min                        # 플랩장 깊이 (뒤에서부터) - 홈바 칸 앞선에서 들어가 있다
-        pt << ['홈바 플랩장 밑판', :wood, ia, ib, f0, f0 + fd - DT - BUMP, nz1 - fh, nz1 - fh + T]
-        fn = [(Tall.doors(o, ib - ia) + 1) / 2, 1].max          # 플랩장 문은 문 두 짝 폭에 한 짝
-        fw = (ib - ia - 3.0 - GAP * (fn - 1)) / fn
-        fn.times { |k| pt << ["홈바 플랩장 문 #{k + 1} (위로 열림)", :wood, ia + 1.5 + (fw + GAP) * k, ia + 1.5 + (fw + GAP) * k + fw, f0 + fd - DT, f0 + fd, nz1 - fh, nz1 - GAP] }
-        out[:info][:flap] = [nz1 - fh, nz1]
-        # 콘센트: 코너 콘센트 대신 쿠스코 ZC-C90 3구 (211 × 59) 를 뒷벽 아래 왼쪽에 가로로
-        out[:plates] = [{ x: ia + 60.0, d: f0, z: nz0 + 60.0 }] if ib - ia >= 211.0 + 120.0
-        out[:notes] << "홈바 칸 높이 #{(nz1 - nz0).round} · 안쪽 폭 #{(ib - ia).round} · 우드 마감. 안쪽 위에 플랩장 (높이 #{fh.round} · 깊이 #{fd.round} · 문 #{fn}짝). 윗장 문은 푸시로 엽니다."
-        out[:notes] << '콘센트: 쿠스코 ZC-C90 3구 (브라운) · 뒷벽 아래 왼쪽 (옆에서 60 · 바닥에서 60).' if out[:plates]
+        f0 = (yn || db + BACK) + (bopen ? T : 5.0)          # 홈바 뒷판 두께: 옆에서 단면이 보이는 트인 홈바는 18T
+        pt << ['홈바 뒷판 (우드)', :wood, na, nb, (yn || db + BACK), f0, nz0, nz1]
+        # 홈바 칸 안쪽: 플랩장(위로 여는 장) 또는 선반 한 단. 둘 다 뒷판에서 310 쯤 나온다
+        inner = o[:bin].to_s == 'shelf' ? 'shelf' : 'flap'
+        dep = [310.0, df - f0 - 120.0].min
+        if inner == 'shelf'
+          zsf = nz0 + (nz1 - nz0) * 0.68
+          pt << ['홈바 선반 (우드)', :wood, na, nb, f0, f0 + dep, zsf - T / 2.0, zsf + T / 2.0]
+          out[:info][:bshelf] = zsf
+        else
+          fh = [280.0, (nz1 - nz0) * 0.36].min                     # 플랩장 높이
+          fd = dep                                                 # 플랩장 깊이 (뒷판에서부터)
+          pt << ['홈바 플랩장 밑판', :wood, na, nb, f0, f0 + fd - DT - BUMP, nz1 - fh, nz1 - fh + T]
+          # 트인 쪽은 플랩장 속이 들여다보이지 않게 옆을 막는다
+          pt << ['홈바 플랩장 옆 마감', :wood, (bopen == :l ? na : nb - T), (bopen == :l ? na + T : nb), f0, f0 + fd - DT - BUMP, nz1 - fh + T, nz1] if bopen
+          fn = [(Tall.doors(o, nb - na) + 1) / 2, 1].max          # 플랩장 문은 문 두 짝 폭에 한 짝
+          fw = (nb - na - 3.0 - GAP * (fn - 1)) / fn
+          fn.times { |k| pt << ["홈바 플랩장 문 #{k + 1} (위로 열림)", :wood, na + 1.5 + (fw + GAP) * k, na + 1.5 + (fw + GAP) * k + fw, f0 + fd - DT, f0 + fd, nz1 - fh, nz1 - GAP] }
+          out[:info][:flap] = [nz1 - fh, nz1]
+        end
+        out[:info][:bside] = bopen.to_s if bopen
+        # 콘센트: 코너 콘센트 대신 쿠스코 ZC-C90 3구 (211 × 59) 를 뒷벽 아래에 가로로 (트인 쪽의 반대편, 막힌 홈바는 왼쪽)
+        out[:plates] = [{ x: (bopen == :l ? ib - 60.0 - 211.0 : ia + 60.0), d: f0, z: nz0 + 60.0 }] if ib - ia >= 211.0 + 120.0
+        out[:notes] << "홈바 칸 높이 #{(nz1 - nz0).round} · 안쪽 폭 #{(ib - ia).round} · 우드 마감#{bopen ? " · #{bopen == :l ? '왼쪽' : '오른쪽'} 트임 (그쪽은 옆판·EP 없이 열림 · 뒷면은 벽까지)" : ''}. 안쪽 위에 #{inner == 'shelf' ? "선반 한 단 (깊이 #{dep.round})" : "플랩장 (높이 #{fh.round} · 깊이 #{fd.round} · 문 #{fn}짝)"}. 윗장 문은 푸시로 엽니다."
+        out[:notes] << "콘센트: 쿠스코 ZC-C90 3구 (브라운) · 뒷벽 아래 #{bopen == :l ? '오른쪽' : '왼쪽'} (옆에서 60 · 바닥에서 60)." if out[:plates]
       elsif glass
         # 유리장: 같은 틀에 가운데 칸만 유리문(가는 프레임 + 브론즈 유리). 안쪽은 우드 뒷판과 우드 선반
         nz0 = zr; nz1 = zq - T
@@ -392,6 +427,7 @@ module DabinFurniture
       n = Tall.doors(o, fb - fa)
       dw = (fb - fa - GAP * (n - 1)) / n
       pt << ['속몰딩', :mould, x0, x1, md[0], md[1], mz, h] if mould
+      pt << ['윗면 막음', :body, x0, x1, db, md[0], h - T, h] if mould   # 윗면 막음: 몰딩이 있어도 장 위가 비어 보이지 않게 맨 위를 판으로 덮는다 (모든 가구 윗면 통일)
       out[:notes] << (mould ? "상단 속몰딩#{keep ? ' (냉장고장 몰딩 선에 이음)' : ''} · 윗장 문 위 끝 #{ztop.round}." : '무몰딩.')
       out[:info][:mould] = o[:mould]
       n.times { |k| pt << ["윗장 문 #{k + 1} (푸시)", :door, fa + (dw + GAP) * k, fa + (dw + GAP) * k + dw, df - DT, df, zl, ztop] }
@@ -556,8 +592,18 @@ module DabinFurniture
         res = Tall.calc(o, sn, plan[:w], h, dd)
         raise res[:error] if res[:error]
         g = model.active_entities.add_group
-        res[:parts].each { |part| DabinFurniture::Builder.box(g.entities, part, %i[door ep mould chan fill].include?(part[1]) ? nil : mat(model, part[1])) }   # 겉면은 그룹 색을 따른다 (페인트통 한 번)
-        g.material = mat(model, :door)
+        # 우드 판들은 '우드 칸' 한 묶음에 모은다 (판마다 색을 넣지 않고 묶음에만 우드 색) → 가구 안에서 그 묶음을 한 번 칠하면 우드가 다 바뀐다
+        wg = nil
+        res[:parts].each do |part|
+          if part[1] == :wood
+            wg ||= g.entities.add_group
+            DabinFurniture::Builder.box(wg.entities, part, nil)
+          else
+            DabinFurniture::Builder.box(g.entities, part, %i[door ep mould chan fill kick].include?(part[1]) ? nil : mat(model, part[1]))   # 겉면(문·EP·몰딩·좌대)은 색 없이 → 가구를 한 번 칠하면 칠해진다. 속(통·뒷판·선반)과 목대는 정해 둔 제 색
+          end
+        end
+        wg.name = '우드 칸 (우드)' if wg          # 우드 칸도 색 없이: 가구 안에서 이 묶음을 한 번 칠하면 우드만 따로 칠해진다
+        g.material = nil          # 가구 묶음에도 기본 색을 넣지 않는다
         (res[:polys] || []).each { |nm, kind, pts, d0, d1| prism(g.entities, nm, mat(model, kind), pts, d0, d1) }
         (res[:profs] || []).each { |nm, kind, pts, z0, z1| prof(g.entities, nm, mat(model, kind), pts, z0, z1) }
         res[:outlets].each { |q| outlet(g.entities, model, q) }
@@ -661,6 +707,7 @@ module DabinFurniture
       def cancel; back; end
 
       def commit
+        return if @made                            # 이미 만든 도구(만들기가 여러 번 눌리거나 Enter 가 겹쳐 들어올 때)는 다시 만들지 않는다 — 가구가 겹쳐 생기지 않게
         model = Sketchup.active_model
         res = result
         return UI.messagebox("만들 수 없습니다.\n#{res[:error]}") if res[:error]
@@ -672,10 +719,17 @@ module DabinFurniture
             @box = nbx
             @sense = Tall.sense(model, plan, @box[:d])
           end
+          if defined?(Closet) && Closet.respond_to?(:open_sets)     # 근처의 키큰장 세트는 다리별로 잠깐 풀어 놓고 만든다 (끝에 다시 합친다)
+            had = @box[:sset] || !Closet.sets_near(model, plan, @box[:h], @box[:d], @box[:ents], 'tall').empty?
+            @box = Closet.open_sets(model, @box, 'tall')
+            @sense = Tall.sense(model, plan, @box[:d]) if had        # 풀어 놓은 옆 장의 선을 따르게 다시 읽는다
+          end
           Build.build(model, plan, @box[:h], @box[:d], Tall.opts, sense)
           gone = @box[:ents].select(&:valid?)
           model.active_entities.erase_entities(gone) unless gone.empty?
+          Closet.wrap_legs(model, 'tall') if defined?(Closet) && Closet.respond_to?(:wrap_legs)      # ㄱ자·ㄴ자·ㄷ자로 만나는 키큰장들은 한 묶음으로
           model.commit_operation
+          @made = true
         rescue StandardError => e
           model.abort_operation
           DabinFurniture.log("박스→기능장 오류: #{e.class}: #{e.message} | #{(e.backtrace || []).first(5).join(' | ')}")
@@ -745,7 +799,7 @@ module DabinFurniture
         res = tool.result
         w, h, d = tool.size
         robos = defined?(::DabinAppliance::Robo) ? ::DabinAppliance::Robo::LIST.map { |f| { id: f[:id], name: "#{f[:brand]} #{f[:name]}" } } : []
-        { w: w.round(1), h: h.round(1), d: d.round(1), ghost: tool.ghost?, dn: o[:dn], kind: o[:kind], shelves: o[:shelves], mould: o[:mould], low: o[:low], ep_l: res[:info][:ep_l] ? true : false, ep_r: res[:info][:ep_r] ? true : false,
+        { w: w.round(1), h: h.round(1), d: d.round(1), ghost: tool.ghost?, dn: o[:dn], kind: o[:kind], bside: o[:bside], bin: o[:bin], shelves: o[:shelves], mould: o[:mould], low: o[:low], ep_l: res[:info][:ep_l] ? true : false, ep_r: res[:info][:ep_r] ? true : false,
           robo: !o[:robo_put] ? 'none' : (o[:robo] ? o[:robo][:id] : 'none'), robos: robos, info: res[:info],
           parts: res[:parts].map { |q| [q[1].to_s] + q[2, 6].map { |n| n.round(1) } }, notes: DabinFurniture::Hub.door_notes(res[:parts]) + res[:notes], error: res[:error] }
       end
@@ -789,12 +843,13 @@ label{display:inline-flex;align-items:center;gap:5px;margin-right:12px}
   <div class="side">
     <div class="box" id="lowbox"><h4>아래 칸</h4><div class="chips" id="low"></div><select id="robo" style="display:none"></select></div>
     <div class="box"><h4>문 짝수 (가로에 맞춰 자동 · ← → 키로도 바꿉니다)</h4><div class="chips" style="align-items:center"><button onclick="sketchup.step(-1)">◀</button><b id="dn" style="min-width:150px;text-align:center;font-size:14px"></b><button onclick="sketchup.step(1)">▶</button><button id="dauto" onclick="sketchup.auto()">자동</button></div></div>
+    <div class="box" id="bsbox"><h4>홈바 칸 안쪽 (뒷판에서 310 나옴)</h4><div class="chips" id="bin"></div><h4 style="margin-top:8px">홈바 칸 옆 트임</h4><div class="chips" id="bside"></div></div>
     <div class="box"><h4>몰딩</h4><div class="chips" id="mould"></div></div>
     <div class="box"><h4>옆 마감 (냉장고장 쪽은 알아서 뺍니다)</h4><label><input type="checkbox" id="ep_l"> 왼쪽 EP</label><label><input type="checkbox" id="ep_r"> 오른쪽 EP</label></div>
     <div class="box"><h4>알아서 맞춘 것</h4><div id="notes"></div></div>
   </div>
 </div>
-<div class="foot"><button onclick="sketchup.change(JSON.stringify({reset:1}))" style="margin-right:auto" title="문 짝수·선반·아래 칸을 처음 상태로 되돌립니다 (종류·몰딩·EP 는 그대로)">초기화</button><button onclick="sketchup.cancel()">취소</button><button class="ok" onclick="sketchup.apply()">만들기</button></div>
+<div class="foot"><button onclick="sketchup.change(JSON.stringify({reset:1}))" style="margin-right:auto" title="문 짝수·선반·아래 칸을 처음 상태로 되돌립니다 (종류·몰딩·EP 는 그대로)">초기화</button><button onclick="sketchup.cancel()">취소</button><button class="ok" onclick="mk()">만들기</button></div>
 <script>
 var LOWS=#{LOWS.to_json},S=null;
 function el(i){return document.getElementById(i);}
@@ -829,13 +884,19 @@ function setState(s){S=s;
   Array.prototype.forEach.call(el('kind').children,function(b){b.onclick=function(){send({kind:b.getAttribute('data-k')});};});
   var mh='';[['in','속몰딩'],['none','무몰딩']].forEach(function(q){mh+='<button data-k="'+q[0]+'" class="'+(q[0]==s.mould?'on':'')+'">'+q[1]+'</button>';});el('mould').innerHTML=mh;
   Array.prototype.forEach.call(el('mould').children,function(b){b.onclick=function(){send({mould:b.getAttribute('data-k')});};});
+  el('bsbox').style.display=s.kind=='bar'?'':'none';
+  var bh='';[['none','막힘 (기본)'],['l','왼쪽 트임'],['r','오른쪽 트임']].forEach(function(q){bh+='<button data-k="'+q[0]+'" class="'+(q[0]==s.bside?'on':'')+'">'+q[1]+'</button>';});el('bside').innerHTML=bh;
+  Array.prototype.forEach.call(el('bside').children,function(b){b.onclick=function(){send({bside:b.getAttribute('data-k')});};});
+  var ih='';[['flap','플랩장'],['shelf','선반']].forEach(function(q){ih+='<button data-k="'+q[0]+'" class="'+(q[0]==s.bin?'on':'')+'">'+q[1]+'</button>';});el('bin').innerHTML=ih;
+  Array.prototype.forEach.call(el('bin').children,function(b){b.onclick=function(){send({bin:b.getAttribute('data-k')});};});
   el('robo').style.display=(s.low=='robo'&&s.robos.length)?'':'none';
   el('robo').innerHTML=s.robos.map(function(d){return '<option value="'+d.id+'"'+(d.id==s.robo?' selected':'')+'>'+d.name+'</option>';}).join('')+'<option value="none"'+(s.robo=='none'?' selected':'')+'>넣지 않음 (자리만)</option>';
   el('ep_l').checked=s.ep_l;el('ep_r').checked=s.ep_r;
   var n='';if(s.error)n+='<div class="err">'+s.error+'</div>';(s.notes||[]).forEach(function(t){n+='<div>· '+t+'</div>';});el('notes').innerHTML=n;
   pic();}
 el('robo').onchange=function(){send();};
-document.addEventListener('keydown',function(e){if(e.target.tagName=='INPUT'||e.target.tagName=='SELECT')return;if(e.key=='ArrowLeft'){sketchup.step(-1);e.preventDefault();}if(e.key=='ArrowRight'){sketchup.step(1);e.preventDefault();}if(e.key=='Enter'){sketchup.apply();}});
+var SENT=false;function mk(){if(SENT)return;SENT=true;sketchup.apply();setTimeout(function(){SENT=false;},1500);}
+document.addEventListener('keydown',function(e){if(e.target.tagName=='INPUT'||e.target.tagName=='SELECT')return;if(e.key=='ArrowLeft'){sketchup.step(-1);e.preventDefault();}if(e.key=='ArrowRight'){sketchup.step(1);e.preventDefault();}if(e.key=='Enter'){e.preventDefault();if(!e.repeat)mk();}});
 el('ep_l').onchange=function(){send({ep_l:el('ep_l').checked?'1':'0'});};el('ep_r').onchange=function(){send({ep_r:el('ep_r').checked?'1':'0'});};
 setState(#{state(tool).to_json});
 </script></body></html>
@@ -855,6 +916,8 @@ setState(#{state(tool).to_json});
         Sketchup.write_default(DICT, 'tall_low', v['low'].to_s) if LOWS.key?(v['low'].to_s)
         Sketchup.write_default(DICT, 'tall_mould', v['mould'].to_s) if %w[in none].include?(v['mould'].to_s)
         Sketchup.write_default(DICT, 'tall_kind', v['kind'].to_s) if %w[func bar glass].include?(v['kind'].to_s)
+        Sketchup.write_default(DICT, 'tall_bar_side', v['bside'].to_s) if %w[none l r].include?(v['bside'].to_s)
+        Sketchup.write_default(DICT, 'tall_bar_in', v['bin'].to_s) if %w[flap shelf].include?(v['bin'].to_s)
         Sketchup.write_default(DICT, 'tall_shelves', v['shelves'].to_i) if v.key?('shelves') && (0..3).cover?(v['shelves'].to_i)
         %w[ep_l ep_r].each { |k| Sketchup.write_default(DICT, "tall_#{k}", v[k].to_s) if %w[0 1].include?(v[k].to_s) }
         rbv = v['robo'].to_s
@@ -897,7 +960,7 @@ setState(#{state(tool).to_json});
   SNAP = { 'closet' => %w[closet_mods closet_handle closet_mould closet_half closet_hpos closet_n closet_ep_l closet_ep_r ep_side],
            'shoe' => %w[shoe_mods closet_handle shoe_mould shoe_half shoe_hpos shoe_n shoe_ep_l shoe_ep_r shoe_float shoe_fh shoe_lf shoe_lo shoe_oz shoe_oh shoe_ch shoe_sn ep_side],
            'vanity' => %w[vanity_mod closet_handle vanity_mould vanity_ep_l vanity_ep_r ep_side],
-           'tall' => %w[tall_dn tall_kind tall_shelves tall_mould tall_low tall_ep_l tall_ep_r ep_side],
+           'tall' => %w[tall_dn tall_kind tall_bar_side tall_bar_in tall_shelves tall_mould tall_low tall_ep_l tall_ep_r ep_side],
            'upper' => %w[up_mods up_n up_half up_mould up_ep_l up_ep_r ep_side] }.freeze
 
   def self.snap(g, tab, w, h, d)
