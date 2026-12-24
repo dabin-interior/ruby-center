@@ -104,7 +104,7 @@ module DabinSash
       nil
     end
 
-    TIDY = 12               # 소스 다듬기 판 번호 (다듬는 방법을 바꾸면 올린다)
+    TIDY = 14               # 소스 다듬기 판 번호 (다듬는 방법을 바꾸면 올린다)
     BODY = %w[frame frame2 white].freeze      # 틀·창짝 몸통에 입혀 둔 색 이름
     WIDE = 45.0            # 앞면 폭이 이 값(mm) 이상이면 틀·창짝 대의 앞면으로 보고 칠해지는 면으로 둔다
     WHITE = '샤시 흰색'    # 칠해지지 않는 속(레일 안쪽 등)에 입히는 흰색 플라스틱
@@ -128,7 +128,6 @@ module DabinSash
     def self.tidy(top, mark, stat = Hash.new(0))
       return stat if mark && top.get_attribute(DICT, 'tidy') == TIDY
       model = top.model
-      wm = white(model)
       recs = []; clear = []; seen = {}
       walk = lambda do |d, tr, inh|
         unless seen[d]
@@ -155,7 +154,6 @@ module DabinSash
             ib = im ? BODY.include?(im.name) : inh
             b = e.definition.bounds
             if [b.width, b.height, b.depth].max.to_f < 400 * MM        # 손잡이 같은 잔 부속: 색을 건드리지 않고, 가리는 것으로도 치지 않는다
-              e.material = wm if ib
               next
             end
             clear << e if im && BODY.include?(im.name)
@@ -196,15 +194,33 @@ module DabinSash
         narrow[r[:f]] = true if long > 0 && r[:f].area / long < 6 * MM
       end
       grow.call(narrow).each { |r| vis[r[:f]] = true }
-      vis.each do |f, show|
-        f.material = show ? nil : wm
-        f.back_material = show ? nil : wm
-        stat[show ? :paint : :inner] += 1
-      end
-      clear.each { |e| e.material = nil if e.valid? }
+      vis.each { |_f, show| stat[show ? :paint : :inner] += 1 }
+      # 색을 모두 뺀다 (유리처럼 비치는 것만 그대로 둔다): 샤시 묶음에 색을 한 번 칠하면 틀·창짝·속·손잡이까지 다 칠해진다
+      strip(top, {})
       top.set_attribute(DICT, 'tidy', TIDY) if mark
       @last_stat = stat
       stat
+    end
+
+    # d 와 그 속의 모든 면·덩어리에서 색을 뺀다. 비치는 재질(유리)은 그대로
+    def self.strip(d, seen)
+      return if seen[d]
+      seen[d] = true
+      # 유리는 창밖이 또렷이 보이게 맑게 한다 (불투명도 25% 까지만)
+      glass = lambda do |m|
+        next false unless m && m.alpha < 0.99
+        m.alpha = 0.25 if m.alpha > 0.25
+        true
+      end
+      d.entities.each do |e|
+        if e.is_a?(Sketchup::Face)
+          e.material = nil unless e.material.nil? || glass.call(e.material)
+          e.back_material = nil unless e.back_material.nil? || glass.call(e.back_material)
+        elsif inst?(e)
+          e.material = nil unless e.material.nil? || glass.call(e.material)
+          strip(e.definition, seen)
+        end
+      end
     end
 
     # 속에 든 덩어리까지 모두 따로 떼어 낸다 (원본 소스와 같은 정의를 나눠 쓰지 않게)
