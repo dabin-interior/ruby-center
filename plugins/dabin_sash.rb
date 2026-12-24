@@ -14,7 +14,7 @@ require 'extensions.rb'
 
 module DabinSash
   unless file_loaded?(__FILE__)
-    ext = SketchupExtension.new('[도어·창] 샤시 넣기', 'dabin_sash/main')
+    ext = SketchupExtension.new('샤시 넣기', 'dabin_sash/main')
     ext.description = '샤시 종류와 비율(1:1, 1:2, 1:2:1 …)을 정하고 개구부의 꼭짓점과 대각선 꼭짓점을 클릭하면, 그 크기와 비율에 맞춘 샤시를 넣는 도구'
     ext.version = '1.0.0'
     ext.creator = '다빈인테리어'
