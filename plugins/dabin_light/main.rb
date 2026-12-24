@@ -3819,6 +3819,44 @@ load();
       view.zoom_extents
     end
 
+    # 천장 태그(이름에 '천장'이 들어간 태그)와 숨겨 둔 천장 묶음을 켜거나 끈다 → 바꾼 태그 수
+    def self.ceil_show(model, on)
+      n = 0
+      model.layers.each do |l|
+        next unless l.name.to_s.include?('천장')
+        next if l.visible? == on || (!on && model.active_layer == l)
+        l.visible = on
+        n += 1
+      end
+      if on
+        model.entities.each { |e| e.hidden = false if grp?(e) && e.hidden? && e.name.to_s.include?('천장') && !e.get_attribute(DICT, 'ceil_hid') }
+      end
+      n
+    end
+
+    # 위에서 비스듬히 내려다보는 아이소메트릭 각도로 바꾼다 (집 전체가 화면에 꽉 차게). 원근/평행은 쓰던 그대로
+    def self.look_iso(view)
+      sv = @saved
+      @saved = nil
+      c = view.camera
+      bb = view.model.bounds
+      ctr = bb.center
+      dist = [bb.diagonal.to_f, 1000.0 * MM].max
+      dir = Geom::Vector3d.new(1, 1, -0.9)
+      dir.normalize!
+      eye = Geom::Point3d.new(ctr.x - dir.x * dist, ctr.y - dir.y * dist, ctr.z - dir.z * dist)
+      n = Sketchup::Camera.new(eye, ctr, Geom::Vector3d.new(0, 0, 1))
+      persp = sv ? sv[:persp] : c.perspective?
+      n.perspective = persp
+      if persp
+        n.fov = (sv && sv[:fov]) || c.fov
+      else
+        n.height = (sv && sv[:height]) || c.height
+      end
+      view.camera = n
+      view.zoom_extents
+    end
+
     # 천장 보기 전에 보던 화면으로 돌아간다
     def self.look_back(view)
       sv = @saved
@@ -3854,10 +3892,11 @@ load();
           e.delete_attribute(DICT, 'ceil_hid')
           cnt += 1
         end
+        ceil_show(model, false)          # 천장은 다시 숨긴다 (천장 태그 끄기)
         model.set_attribute(DICT, 'ceil_view', false)
         model.commit_operation
-        look_back(view)
-        Sketchup.status_text = "천장 보기 끝: 숨겼던 바닥·타일 #{cnt}개를 다시 보이게 했습니다."
+        look_iso(view)
+        Sketchup.status_text = "천장 보기 끝: 바닥·타일 #{cnt}개를 다시 보이게 하고, 천장을 숨기고, 아이소메트릭 각도로 바꿨습니다."
         DabinLight.log("천장 보기 끝: 다시 보임 #{cnt}")
       else
         cnt = 0
@@ -3876,6 +3915,7 @@ load();
           end
         end
         model.start_operation('천장 보기', true)
+        ceil_show(model, true)           # 천장이 꺼져 있어도 켜서 보이게 한다
         walk.call(model.entities, 0)
         model.set_attribute(DICT, 'ceil_view', true)
         model.commit_operation
@@ -3923,8 +3963,8 @@ load();
       cmd3.small_icon = icon3
       cmd3.large_icon = icon3
     end
-    cmd3.tooltip = '천장 보기 (바닥·타일 숨기고 뒤집기)'
-    cmd3.status_bar_text = '바닥·타일을 숨기고 화면을 아래에서 올려다보게 뒤집습니다. 한 번 더 누르면 돌아옵니다.'
+    cmd3.tooltip = '천장 보기 (천장 켜고 바닥·타일 숨기고 뒤집기)'
+    cmd3.status_bar_text = '천장을 켜고 바닥·타일을 숨긴 뒤 아래에서 올려다보게 뒤집습니다. 한 번 더 누르면 바닥이 돌아오고 천장이 숨겨지며 아이소메트릭 각도가 됩니다.'
     menu.add_item(cmd3)
     tb.add_item(cmd3)
     # 도구모음은 "지난번 상태 되살리기"만 한다 (자리가 잘 유지되는 다빈 벽라인과 같은 방식).
