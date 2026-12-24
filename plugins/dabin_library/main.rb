@@ -13,6 +13,141 @@ require 'fileutils'
 module DabinLibrary
   DICT = 'DabinLibrary' unless defined?(DICT)
 
+  # 길쭉한 봉 모양이 앞뒤(y)로 누운 채 저장된 소스인가 (슬라이드바 수전 등): 길이 900 이상이고 나머지 두 치수가 길이의 1/3 미만.
+  # 젠다이용 수전처럼 벽에서 많이 나오는 것은 '높이가 가장 작다'는 기준에 안 걸려서 벽에 가로로 누웠다 → 봉 모양이면 세운다
+  def self.bar_lying?(x, y, z)
+    y >= 900.0 / 25.4 && x < y / 3.0 && z < y / 3.0
+  end
+
+  # 세면수전을 세면대의 수전 구멍에 맞춰 넣기
+  module Basin
+    MM = 1.0 / 25.4
+    @holes = {}
+    @foot = {}
+
+    def self.walk(ents, tr, depth, &blk)
+      ents.each do |e|
+        if e.is_a?(Sketchup::Face)
+          blk.call(e, tr)
+        elsif depth < 3 && (e.is_a?(Sketchup::Group) || e.is_a?(Sketchup::ComponentInstance))
+          walk(e.definition.entities, tr * e.transformation, depth + 1, &blk)
+        end
+      end
+    end
+
+    # 세면대 윗면에 뚫린 수전 구멍들의 가운데 (정의 좌표). 윗면(꼭대기에서 80 안, 위를 보는 면)의 테두리 가운데 지름 20~60 인 둥근 고리를 구멍으로 본다
+    def self.holes(defn)
+      key = defn.entityID
+      sig = defn.entities.length
+      return @holes[key][1] if @holes[key] && @holes[key][0] == sig
+      top = defn.bounds.max.z.to_f
+      cnt = Hash.new(0); info = {}
+      walk(defn.entities, Geom::Transformation.new, 0) do |f, tr|
+        next unless f.normal.transform(tr).z > 0.9
+        ps = f.vertices.map { |v| v.position.transform(tr) }
+        next if ps.any? { |q| q.z < top - 80.0 * MM }
+        f.edges.each do |e|
+          cnt[e] += 1
+          info[e] ||= e.vertices.map { |v| v.position.transform(tr) }
+        end
+      end
+      edges = cnt.select { |_e, c| c == 1 }.keys
+      rk = lambda { |q| [(q.x / (0.05 * MM)).round, (q.y / (0.05 * MM)).round, (q.z / (0.05 * MM)).round] }
+      adj = Hash.new { |h, k| h[k] = [] }
+      edges.each { |e| info[e].each { |q| adj[rk.call(q)] << e } }
+      seen = {}; out = []
+      edges.each do |e0|
+        next if seen[e0]
+        comp = []; stack = [e0]; seen[e0] = true
+        until stack.empty?
+          e = stack.pop; comp << e
+          info[e].each { |q| adj[rk.call(q)].each { |o| (seen[o] = true; stack << o) unless seen[o] } }
+          break if comp.size > 400
+        end
+        next if comp.size < 6 || comp.size > 400
+        pts = comp.flat_map { |e| info[e] }
+        xs = pts.map(&:x); ys = pts.map(&:y); zs = pts.map(&:z)
+        w = xs.max - xs.min; h = ys.max - ys.min
+        next unless w >= 20.0 * MM && w <= 60.0 * MM && h >= 20.0 * MM && h <= 60.0 * MM && (w - h).abs < 0.35 * [w, h].max
+        next unless comp.all? { |e| info[e].all? { |q| adj[rk.call(q)].size == 2 } }      # 닫힌 고리
+        out << Geom::Point3d.new((xs.max + xs.min) / 2.0, (ys.max + ys.min) / 2.0, zs.max)
+      end
+      # 같은 자리에 위아래로 겹친 고리(구멍 턱)는 맨 위 것만 남긴다
+      out = out.group_by { |q| [(q.x / MM).round, (q.y / MM).round] }.values.map { |g| g.max_by(&:z) }
+      @holes[key] = [sig, out]
+      out
+    rescue StandardError => e
+      DabinLibrary.log("수전 구멍 찾기 오류: #{e.class}: #{e.message}")
+      []
+    end
+
+    # 수전의 밑동 가운데(정의 좌표)와 토수구가 뻗은 방향(밑동에서 몸 가운데 쪽, 가장 가까운 축). 방향을 알 수 없으면 nil
+    def self.foot(defn)
+      key = defn.entityID
+      return @foot[key] if @foot[key]
+      b = defn.bounds
+      z0 = b.min.z.to_f
+      bb = Geom::BoundingBox.new
+      walk(defn.entities, Geom::Transformation.new, 0) do |f, tr|
+        f.vertices.each { |v| q = v.position.transform(tr); bb.add(q) if q.z < z0 + 3.0 * MM }
+      end
+      c = bb.empty? ? Geom::Point3d.new(b.center.x, b.center.y, z0) : Geom::Point3d.new(bb.center.x, bb.center.y, z0)
+      dx = b.center.x - c.x; dy = b.center.y - c.y
+      dir = nil
+      if [dx.abs, dy.abs].max > 8.0 * MM
+        dir = dx.abs > dy.abs ? Geom::Vector3d.new(dx > 0 ? 1 : -1, 0, 0) : Geom::Vector3d.new(0, dy > 0 ? 1 : -1, 0)
+      end
+      @foot[key] = [c, dir]
+    end
+
+    # 마우스가 세면대 위에 있으면 그 세면대의 구멍에 수전을 놓을 자리를 준다 (없으면 nil). spin: Tab 으로 90도씩 더 돌린 횟수
+    def self.snap(defn, ip, back, spin)
+      path = (ip.instance_path.to_a rescue [])
+      tr = Geom::Transformation.new
+      host = nil
+      path.each do |e|
+        next unless e.is_a?(Sketchup::Group) || e.is_a?(Sketchup::ComponentInstance)
+        tr *= e.transformation
+        bd = e.definition.bounds
+        if [bd.width, bd.height, bd.depth].max.to_f < 1500.0 * MM && e.definition != defn
+          host = e
+          break
+        end
+      end
+      return nil unless host
+      hs = holes(host.definition)
+      return nil if hs.empty?
+      pos = ip.position
+      hole = hs.min_by { |h| h.transform(tr).distance(pos) }
+      hw = hole.transform(tr)
+      return nil if hw.distance(pos) > 500.0 * MM
+      # 세면대 정면: 구멍에서 세면대 가운데 쪽 (세면대의 가장 가까운 축)
+      bc = host.definition.bounds.center
+      fx = bc.x - hole.x; fy = bc.y - hole.y
+      lf = fx.abs > fy.abs ? Geom::Vector3d.new(fx > 0 ? 1 : -1, 0, 0) : Geom::Vector3d.new(0, fy > 0 ? 1 : -1, 0)
+      front = lf.transform(tr); front = Geom::Vector3d.new(front.x, front.y, 0)
+      return nil if front.length.to_f < 1.0e-6
+      front.normalize!
+      c, dir = foot(defn)
+      unless dir
+        bl = Place::BACKS[back % 4]
+        dir = Geom::Vector3d.new(-bl[0], -bl[1], 0)
+      end
+      up = Geom::Vector3d.new(0, 0, 1)
+      ang = Math.atan2(front.y, front.x) - Math.atan2(dir.y, dir.x) + spin * Math::PI / 2.0
+      rot = Geom::Transformation.rotation(Geom::Point3d.new(0, 0, 0), up, ang)
+      cr = c.transform(rot)
+      t = Geom::Transformation.translation(Geom::Vector3d.new(hw.x - cr.x, hw.y - cr.y, hw.z - cr.z)) * rot
+      look = Geom::Vector3d.new(1, 0, 0).transform(Geom::Transformation.rotation(Geom::Point3d.new(0, 0, 0), up, Math.atan2(front.y, front.x) + spin * Math::PI / 2.0))
+      into = look.reverse
+      b = defn.bounds
+      { tr: t, into: into, right: into.cross(up), up: up, corners: (0..7).map { |i| b.corner(i).transform(t) }, snap: true }
+    rescue StandardError => e
+      DabinLibrary.log("세면대 구멍 맞추기 오류: #{e.class}: #{e.message}")
+      nil
+    end
+  end
+
   def self.log(msg)
     dir = File.join(File.dirname(__FILE__), '_info')
     Dir.mkdir(dir) unless File.directory?(dir)
@@ -246,7 +381,7 @@ module DabinLibrary
       fl = Geom::Vector3d.new(-bx, -by, 0)
       wx = b.width.to_f; wy = b.height.to_f; wz = b.depth.to_f          # (스케치업의 width = x, height = y, depth = z)
       # 눕혀서 저장된 소스(벽에 붙는 넓은 면이 위를 보고 있는 것: 욕실장 · 샤워수전 등)는 그 넓은 면을 위에서 내려다본다
-      lying = !below && (back.to_i >= 4 || (wz < wx && wz < wy && [wx, wy].max >= 900.0 * mm && defn.name.to_s !~ /욕조(?!\s*수전)/))          # 천장에 다는 것(에어컨 등)은 눕힌 것으로 보지 않는다
+      lying = !below && (back.to_i >= 4 || (wz < wx && wz < wy && [wx, wy].max >= 900.0 * mm && defn.name.to_s !~ /욕조(?!\s*수전)/) || DabinLibrary.bar_lying?(wx, wy, wz))          # 천장에 다는 것(에어컨 등)은 눕힌 것으로 보지 않는다
       unless lying          # 욕조처럼 앞뒤로 긴 것은 좁은 끝이 아니라 긴 옆면이 보이게 옆에서 찍는다
         fl = Geom::Vector3d.new(-1, 0, 0) if fl.y.abs > 0.5 && wy > wx * 1.3
         fl = Geom::Vector3d.new(0, -1, 0) if fl.x.abs > 0.5 && wx > wy * 1.3
@@ -876,7 +1011,7 @@ module DabinLibrary
       def guess
         b = @defn.bounds
         x = b.width.to_f; y = b.height.to_f; z = b.depth.to_f
-        z < x && z < y && [x, y].max >= 900 * MM ? 4 : 0
+        (z < x && z < y && [x, y].max >= 900 * MM) || DabinLibrary.bar_lying?(x, y, z) ? 4 : 0
       end
 
       def activate
@@ -921,6 +1056,14 @@ module DabinLibrary
             end
           end
         end
+        # 세면수전: 세면대 위에 올리면 수전 구멍에 붙고 세면대 정면을 본다
+        if !@rec && @tab.to_s.include?('세면수전')
+          sn = Basin.snap(@defn, @ip, @back, @spin.to_i)
+          if sn
+            @wall = nil
+            return @fr = sn
+          end
+        end
         @wall = n
         @fr = Place.frame(@defn, @ip.position, n, @back, (n && @rec) ? @rec[:embed] : 0.0, @rec)
       rescue StandardError => e
@@ -937,6 +1080,12 @@ module DabinLibrary
 
       def onKeyDown(key, _repeat, _flags, view)
         return false unless key == 9
+        if @fr && @fr[:snap]          # 세면대 구멍에 붙어 있을 때: 그 자리에서 90도씩만 돌린다 (저장하지 않음)
+          @spin = (@spin.to_i + 1) % 4
+          locate(view, @lx, @ly) if @lx
+          view.invalidate
+          return true
+        end
         @back = (@back + 1) % 8
         Place.remember(@tab, @name, @back)
         help
@@ -1006,7 +1155,12 @@ module DabinLibrary
         model = view.model
         model.start_operation('소스 넣기', true)
         begin
-          inst, holes = Place.put(model, @defn, @ip.position, @wall, @back, @rec)
+          if @fr[:snap]
+            inst = model.active_entities.add_instance(@defn, model.edit_transform.inverse * @fr[:tr]); holes = 0
+            DabinLibrary.log('세면대 수전 구멍에 맞춰 넣음')
+          else
+            inst, holes = Place.put(model, @defn, @ip.position, @wall, @back, @rec)
+          end
           model.commit_operation
           model.selection.clear
           model.selection.add(inst) if inst && inst.valid?
