@@ -84,6 +84,39 @@ module DabinLibrary
     n[0, 60].to_s.strip
   end
 
+  # 소스 이름을 바꾸면: 열려 있는 모델에 이미 넣어 둔 그 소스의 이름·표시도 같이 바꾸고, 바꾼 기록(옛 이름 → 새 이름)을 남긴다
+  #   (기록은 다른 파일에 넣어 둔 옛 이름 소스를 제안서가 새 이름으로 적는 데 쓴다)
+  def self.renamed(tab, from, to)
+    f = File.join(root, '_renamed.json')
+    map = (JSON.parse(File.read(f, mode: 'r:UTF-8')) rescue {})
+    map = {} unless map.is_a?(Hash)
+    map.each { |k, v| map[k] = to if v == from }
+    map[from] = to
+    map.delete(to)
+    File.write(f, JSON.generate(map), mode: 'w:UTF-8')
+    model = Sketchup.active_model
+    return unless model
+    old = "#{tab}/#{from}"
+    hit = model.definitions.select do |d|
+      d.name.to_s.sub(/\s*#\d+\z/, '') == from || d.get_attribute(DICT, 'src').to_s == old ||
+        d.instances.any? { |i| i.get_attribute(DICT, 'src').to_s == old || i.name.to_s == from }
+    end
+    return if hit.empty?
+    model.start_operation('소스 이름 바꾸기', true)
+    hit.each do |d|
+      d.name = model.definitions.unique_name(to) if !d.group? && d.name.to_s.sub(/\s*#\d+\z/, '') == from
+      d.set_attribute(DICT, 'src', "#{tab}/#{to}") if d.get_attribute(DICT, 'src').to_s == old
+      d.instances.each do |i|
+        i.name = to if i.name.to_s == from
+        i.set_attribute(DICT, 'src', "#{tab}/#{to}") if i.get_attribute(DICT, 'src').to_s == old
+      end
+    end
+    model.commit_operation
+  rescue StandardError => e
+    (Sketchup.active_model.abort_operation rescue nil)
+    log("이름 바꾸기 반영 오류: #{e.class}: #{e.message}")
+  end
+
   def self.tabs
     r = root
     list = Dir.children(r).map { |c| u8(c) }.select { |c| File.directory?(File.join(r, c)) && !c.start_with?('.') }.sort
@@ -152,6 +185,7 @@ module DabinLibrary
         # 하나만 저장할 때는 한 겹 더 싸이지 않게 풀어서 담는다
         inst.explode if sel.size == 1
       end
+      tmp.definition.name = nm rescue nil          # 소스 안의 이름(정의 이름)도 보관함 이름과 같게 (불러오면 개체 정보에 그 이름이 나온다)
       ok = tmp.definition.save_as(path)
       tmp.definition.save_thumbnail(File.join(dir, "#{nm}.png")) if ok
     rescue StandardError => e
@@ -160,6 +194,24 @@ module DabinLibrary
     ensure
       # 모델은 건드리지 않은 상태로 되돌린다 (파일만 남는다)
       model.abort_operation
+    end
+    # 저장한 물건의 이름도 보관함 이름으로 바꾸고, 보관함 소스라는 표시를 붙인다 (제안서가 이 이름·표시로 소스를 알아본다)
+    if ok && sel.size == 1 && sel.first.valid?
+      begin
+        model.start_operation('소스 이름 맞추기', true)
+        sel.first.name = nm
+        sel.first.set_attribute(DICT, 'src', "#{tab}/#{nm}")
+        model.commit_operation
+      rescue StandardError => e
+        model.abort_operation
+        log("이름 맞추기 오류: #{e.class}: #{e.message}")
+      end
+    end
+    if ok && sel.size == 1 && sel.first.valid?          # 미리보기 그림: 정면에서 살짝 위에서 본 모습으로 (모든 소스 같은 각도)
+      rot = sel.first.transformation
+      if thumb(model, sel.first.definition, File.join(dir, "#{nm}.png"), 0, rot)
+        (File.write(Place.side(tab, nm), JSON.generate(Place.memo(tab, nm).merge('thumb' => 3)), encoding: 'UTF-8') rescue nil)
+      end
     end
     log("저장: #{tab}/#{nm} #{ok ? '성공' : '실패'} (#{sel.size}개)")
     UI.messagebox('저장하지 못했습니다.') unless ok
@@ -170,6 +222,113 @@ module DabinLibrary
   # ---------------------------------------------------------------
   # 벽에 대고 넣기: 벽 면에 마우스를 대면 소스가 벽 앞으로 나오게 돌려 놓는다. Tab 으로 방향을 바꾸면 그 소스의 방향을 기억한다.
   # 이름에 '매립' 이 들어간 소스는 앞판만 벽 면에 남고 몸통은 벽 속으로 들어가며, 그 자리의 벽(겹이 여러 개여도)을 뚫는다.
+  # 보관함 미리보기 그림: 모든 소스를 같은 각도로 — 소스의 정면에서, 살짝 위에서 내려다본 모습. 배경 없이.
+  #   그 소스만 집 밖 먼 곳에 잠깐 복사해서 찍고 지운다. 보던 화면과 스타일은 그대로 되돌린다.
+  #   tr = 그 소스가 놓인 자세, back = 벽 쪽(뒤) 방향 번호 (정면은 그 반대쪽)
+  def self.thumb(model, defn, png, back = 0, tr = Geom::Transformation.new, below = false)
+    view = model.active_view
+    c0 = view.camera
+    keep = [c0.eye, c0.target, c0.up, c0.perspective?, (c0.perspective? ? c0.fov : nil), (c0.perspective? ? nil : c0.height)]
+    ro = model.rendering_options
+    rk = {}
+    %w[DrawHorizon DrawGround BackgroundColor].each { |k| rk[k] = (ro[k] rescue nil) }
+    mm = 1.0 / 25.4
+    bbm = model.bounds
+    far = Geom::Point3d.new(bbm.max.x + 200_000.0 * mm, bbm.max.y + 200_000.0 * mm, bbm.max.z + 40_000.0 * mm)
+    cp = nil
+    begin
+      mv = Geom::Transformation.translation(far - tr.origin)
+      cp = model.entities.add_instance(defn, mv * tr)
+      b = defn.bounds
+      pts = (0..7).map { |k| mv * (tr * b.corner(k)) }
+      c = Geom::Point3d.new(pts.sum(&:x) / 8.0, pts.sum(&:y) / 8.0, pts.sum(&:z) / 8.0)
+      bx, by = Place::BACKS[back.to_i % 4]
+      fl = Geom::Vector3d.new(-bx, -by, 0)
+      wx = b.width.to_f; wy = b.height.to_f; wz = b.depth.to_f          # (스케치업의 width = x, height = y, depth = z)
+      # 눕혀서 저장된 소스(벽에 붙는 넓은 면이 위를 보고 있는 것: 욕실장 · 샤워수전 등)는 그 넓은 면을 위에서 내려다본다
+      lying = !below && (back.to_i >= 4 || (wz < wx && wz < wy && [wx, wy].max >= 900.0 * mm && defn.name.to_s !~ /욕조(?!\s*수전)/))          # 천장에 다는 것(에어컨 등)은 눕힌 것으로 보지 않는다
+      unless lying          # 욕조처럼 앞뒤로 긴 것은 좁은 끝이 아니라 긴 옆면이 보이게 옆에서 찍는다
+        fl = Geom::Vector3d.new(-1, 0, 0) if fl.y.abs > 0.5 && wy > wx * 1.3
+        fl = Geom::Vector3d.new(0, -1, 0) if fl.x.abs > 0.5 && wx > wy * 1.3
+      end
+      f = fl.transform(tr); f.z = 0
+      f = Geom::Vector3d.new(0, -1, 0) if f.length < 1.0e-6
+      f.normalize!
+      el = (below ? -35.0 : (lying ? 62.0 : 35.0)) * Math::PI / 180.0          # 천장에 다는 것은 아래에서 올려다본다
+      v = Geom::Vector3d.new(f.x * Math.cos(el), f.y * Math.cos(el), Math.sin(el))
+      dg = [pts[0].distance(pts[7]).to_f, 30.0 * mm].max
+      v.length = dg * 3.0
+      eye = c.offset(v)
+      d = c - eye; d.normalize!
+      rt = d * Z_AXIS; rt.normalize!
+      up = rt * d; up.normalize!
+      th = 0.0; tv = 0.0
+      pts.each do |q|
+        w = q - eye; fz = w % d
+        next if fz <= 1.0 * mm
+        th = [th, ((w % rt) / fz).abs].max
+        tv = [tv, ((w % up) / fz).abs].max
+      end
+      cam = Sketchup::Camera.new(eye, c, Z_AXIS)
+      cam.perspective = true
+      cam.fov = [[Math.atan([tv, th].max * 1.12) * 2.0 * 180.0 / Math::PI, 2.0].max, 60.0].min
+      view.camera = cam
+      ro['DrawHorizon'] = false if rk['DrawHorizon']
+      ro['DrawGround'] = false if rk['DrawGround']
+      ro['BackgroundColor'] = Sketchup::Color.new(255, 255, 255)
+      view.write_image({ filename: png, width: 400, height: 400, antialias: true, transparent: true, compression: 0.9 })
+    ensure
+      cp.erase! if cp && cp.valid?
+      rk.each { |k, val| (ro[k] = val unless val.nil? || ro[k] == val) rescue nil }
+      e0, t0, u0, per, fov, hgt = keep
+      bk = Sketchup::Camera.new(e0, t0, u0)
+      bk.perspective = per
+      per ? (bk.fov = fov if fov) : (bk.height = hgt if hgt)
+      view.camera = bk
+    end
+    File.exist?(png)
+  rescue StandardError => e
+    log("미리보기 그림 오류: #{e.class}: #{e.message}")
+    false
+  end
+
+  # 미리보기 그림이 아직 새 각도가 아닌 소스(표시가 없는 것)를 다시 찍는다 — 보관함 창을 열 때 몇 개씩.
+  #   소스를 잠깐 불러와 찍고 바로 되돌리므로 열려 있는 모델에는 아무것도 남지 않는다.
+  def self.fix_thumbs(model, max = 6)
+    todo = Dir.glob(File.join(root, '*', '*.skp')).sort.select do |path|
+      Place.memo(File.basename(File.dirname(path)), File.basename(path, '.skp'))['thumb'].to_i != 3
+    end.first(max)
+    return 0 if todo.empty?
+    n = 0
+    model.start_operation('소스 보관함 미리보기', false)
+    begin
+      todo.each do |path|
+        tab = File.basename(File.dirname(path)); name = File.basename(path, '.skp')
+        begin
+          d = begin
+            model.definitions.load(path, allow_newer: true)
+          rescue ArgumentError
+            model.definitions.load(path)
+          end
+          mm0 = Place.memo(tab, name)
+          ok = d && thumb(model, d, File.join(root, tab, "#{name}.png"), (mm0['front'] || mm0['back']).to_i, Geom::Transformation.new, mm0['below'] ? true : false)
+          # 못 찍은 것도 표시는 해 둔다 (창을 열 때마다 되풀이하지 않게)
+          File.write(Place.side(tab, name), JSON.generate(mm0.merge('thumb' => 3)), encoding: 'UTF-8')
+          n += 1 if ok
+        rescue StandardError => e
+          log("미리보기 다시 찍기 오류: #{tab}/#{name} #{e.class}: #{e.message}")
+        end
+      end
+    ensure
+      model.abort_operation
+    end
+    log("미리보기 다시 찍음: #{n}개")
+    n
+  rescue StandardError => e
+    log("미리보기 다시 찍기 오류: #{e.class}: #{e.message}")
+    0
+  end
+
   # ---------------------------------------------------------------
   module Place
     MM = 1.0 / 25.4
@@ -186,7 +345,9 @@ module DabinLibrary
     end
 
     def self.remember(tab, name, back)
-      File.write(side(tab, name), JSON.generate('back' => back), encoding: 'UTF-8')
+      old = memo(tab, name)
+      old.delete('thumb') if old['back'].to_i != back.to_i          # 벽 쪽이 바뀌면 정면도 바뀐다 → 미리보기 그림을 다시 찍게
+      File.write(side(tab, name), JSON.generate(old.merge('back' => back)), encoding: 'UTF-8')
     rescue StandardError
       nil
     end
@@ -246,8 +407,9 @@ module DabinLibrary
     end
 
     # 소스를 놓을 자리. p: 마우스가 가리킨 점, n: 벽 면이 방을 보는 방향(벽이 아니면 nil), back: 뒤 방향 번호, embed: 벽 속으로 들어갈 깊이
-    def self.frame(defn, p, n, back, embed)
+    def self.frame(defn, p, n, back, embed, rec = nil)
       b = defn.bounds
+      return frame_flat(defn, p, n, back, embed, rec) if n && rec && n.z.abs >= 0.3
       up = Geom::Vector3d.new(0, 0, 1)
       if n
         into = Geom::Vector3d.new(-n.x, -n.y, 0); into.normalize!
@@ -276,6 +438,33 @@ module DabinLibrary
       { tr: tr, into: into, right: right, up: up, corners: (0..7).map { |i| b.corner(i).transform(tr) } }
     end
 
+    # 매립형 소스가 벽이 아닌 면(상판·바닥·천장·기운 면)에 닿았을 때: 앞판이 그 면에 붙고 몸통은 면 속으로 들어간다.
+    # Tab 을 누르면 그 면 위에서 90도씩 돈다.
+    def self.frame_flat(defn, p, n, back, embed, rec)
+      b = defn.bounds
+      into = Geom::Vector3d.new(-n.x, -n.y, -n.z); into.normalize!
+      hz = [[0, 1, 0], [1, 0, 0], [0, -1, 0], [-1, 0, 0]][(back - rec[:back]) % 4]
+      up = Geom::Vector3d.new(hz[0], hz[1], hz[2])
+      d = up % into
+      up = Geom::Vector3d.new(up.x - into.x * d, up.y - into.y * d, up.z - into.z * d)      # 면 위에 눕힌 '위' 방향
+      up = Geom::Vector3d.new(0, 0, 1) if up.length.to_f < 1.0e-6
+      up.normalize!
+      right = into.cross(up)
+      bl = BACKS[rec[:back] % 4]
+      lb = Geom::Vector3d.new(bl[0], bl[1], 0); lu = Geom::Vector3d.new(0, 0, 1); lr = lb.cross(lu)
+      o = Geom::Point3d.new(0, 0, 0)
+      rot = Geom::Transformation.axes(o, right, into, up) * Geom::Transformation.axes(o, lr, lb, lu).inverse
+      cs = (0..7).map { |i| b.corner(i).transform(rot) }
+      du = cs.map { |q| Geom::Vector3d.new(q.x, q.y, q.z) % right }
+      di = cs.map { |q| Geom::Vector3d.new(q.x, q.y, q.z) % into }
+      dv = cs.map { |q| Geom::Vector3d.new(q.x, q.y, q.z) % up }
+      pv = Geom::Vector3d.new(p.x, p.y, p.z)
+      a = (pv % right) - du.min; c = (pv % into) - (di.max - embed); e = (pv % up) - dv.min
+      shift = Geom::Vector3d.new(right.x * a + into.x * c + up.x * e, right.y * a + into.y * c + up.y * e, right.z * a + into.z * c + up.z * e)
+      tr = Geom::Transformation.translation(shift) * rot
+      { tr: tr, into: into, right: right, up: up, corners: (0..7).map { |i| b.corner(i).transform(tr) } }
+    end
+
     # 쏘아 보기 (방금 넣은 소스는 건너뛴다)
     def self.ray(model, org, dir, skip)
       o = org
@@ -288,79 +477,386 @@ module DabinLibrary
       nil
     end
 
-    # 벽 뚫기: rect = 벽 면 위의 몸통 자리 네 꼭짓점(월드), into = 벽 속 방향, depth = 들어가는 깊이, skip = 방금 넣은 소스
-    # 그 깊이 안에 있는 겹(타일 겹, 벽 겹 …)마다 몸통 모양대로 구멍을 낸다. 돌려주는 값: 뚫은 겹 수
-    def self.cut(model, rect, into, depth, skip)
-      ctr = Geom::Point3d.linear_combination(0.5, rect[0], 0.5, rect[2])
-      from = ctr.offset(into, -2.0 * MM)
+    # 뚫기: rect = 닿은 면 위의 몸통 자리 네 꼭짓점(월드), into = 면 속 방향, depth = 들어가는 깊이, skip = 방금 넣은 소스
+    # 몸통 자리 여러 군데에서 속으로 쏘아 보아, 그 깊이 안에 걸리는 겹(상판·윗판·보강목·타일 …)을 그룹이 몇 개든, 몸통 자리의 일부만 덮고 있어도 모두 뚫는다.
+    # 돌려주는 값: 뚫은 겹 수
+    def self.cut(model, rect, into, depth, skip, recs = nil)
+      e1 = rect[1] - rect[0]; e2 = rect[3] - rect[0]
+      samples = []
+      [0.5, 0.1, 0.9, 0.3, 0.7].each { |a| [0.5, 0.12, 0.88].each { |c| samples << rect[0].offset(e1, e1.length * a).offset(e2, e2.length * c) } }
+      bad = []
       done = 0
-      12.times do
-        hit = ray(model, from, into, skip)
-        break unless hit
-        dist = (hit[0] - ctr) % into
-        break if dist > depth - 0.5 * MM
-        path = hit[1]
-        face = path.last
-        break unless face.is_a?(Sketchup::Face)
-        boxes = path[0...-1]
-        shared = boxes.select { |e| e.respond_to?(:make_unique) && e.definition.count_instances > 1 }
-        unless shared.empty?
-          shared.each(&:make_unique)          # 같은 벽이 다른 곳에도 복사돼 있으면 이것만 따로 떼어 뚫는다
+      60.times do
+        target = nil
+        samples.each do |s|
+          o = s.offset(into, -2.0 * MM)
+          12.times do
+            r = ray(model, o, into, skip)
+            break unless r
+            dist = (r[0] - s) % into
+            break if dist > depth - 0.5 * MM
+            f = r[1].last
+            if !f.is_a?(Sketchup::Face) || bad.include?(f)
+              o = r[0].offset(into, 0.2 * MM)                    # 못 뚫는 면은 지나쳐서 그 뒤를 본다
+              next
+            end
+            target = [r, dist]
+            break
+          end
+          break if target
+        end
+        break unless target
+        res = cut_layer(model, rect, into, depth, target[0], target[1], recs)
+        if res == :retry
           next
-        end
-        tr = Geom::Transformation.new
-        boxes.each { |e| tr *= e.transformation }
-        inv = tr.inverse
-        ents = boxes.empty? ? model.entities : boxes.last.definition.entities
-        nw = face.normal.transform(tr)
-        break if (nw % into).abs < 0.98 * nw.length.to_f       # 벽 면과 나란하지 않은 면이면 그만둔다
-        plane = face.plane
-        loc = rect.map { |q| q.offset(into, dist).transform(inv).project_to_plane(plane) }
-        linto = into.transform(inv); linto.normalize!
-        # 이 겹의 두께: 같은 덩어리 안에서, 이 면 뒤쪽에 나란히 있고 몸통 한가운데를 덮는 면까지의 거리 (타일과 벽이 딱 붙어 있어도 헷갈리지 않게 덩어리 안에서만 찾는다)
-        lc = ctr.offset(into, dist).transform(inv)
-        thick = nil
-        ents.grep(Sketchup::Face).each do |g|
-          next if g == face || !g.normal.parallel?(face.normal)
-          q = lc.project_to_plane(g.plane)
-          t = (q - lc) % linto
-          next if t < 0.3 * MM || t > 800 * MM || (thick && t >= thick)
-          next if [Sketchup::Face::PointOutside, Sketchup::Face::PointNotOnPlane].include?(g.classify_point(q))
-          thick = t
-        end
-        inner = ents.add_face(loc)
-        break unless inner && inner.valid?
-        rem = depth - dist
-        if thick
-          cutd = [rem, thick].min
-          inner.pushpull(inner.normal % linto > 0 ? cutd : -cutd)
+        elsif res
           done += 1
-          break if cutd < thick - 0.05 * MM                    # 이 겹 안에서 몸통이 끝났다
-          from = ctr.offset(into, dist + thick - 0.2 * MM)       # 뒤 겹이 딱 붙어 있어도 그 앞면을 놓치지 않게 살짝 앞에서 다시 쏜다
         else
-          inner.erase!                                         # 두께 없는 한 장짜리 면: 구멍만 낸다
-          done += 1
-          from = ctr.offset(into, dist + 0.2 * MM)
+          f = target[0][1].last
+          bad << f if f.valid?
         end
       end
       done
     end
 
+    # 한 겹 뚫기. 돌려주는 값: true(뚫음) / false(못 뚫음) / :retry(같은 것이 여러 곳에 복사돼 있어 따로 떼었으니 다시)
+    def self.cut_layer(model, rect, into, depth, hit, dist, recs = nil)
+      path = hit[1]
+      face = path.last
+      boxes = path[0...-1]
+      shared = boxes.select { |e| e.respond_to?(:make_unique) && e.definition.count_instances > 1 }
+      unless shared.empty?
+        shared.each(&:make_unique)            # 같은 것이 다른 곳에도 복사돼 있으면 이것만 따로 떼어 뚫는다
+        return :retry
+      end
+      tr = Geom::Transformation.new
+      boxes.each { |e| tr *= e.transformation }
+      inv = tr.inverse
+      ents = boxes.empty? ? model.entities : boxes.last.definition.entities
+      nw = face.normal.transform(tr)
+      return false if (nw % into).abs < 0.98 * nw.length.to_f      # 닿은 면과 나란하지 않은 면은 건드리지 않는다
+      plane = face.plane
+      fnorm = face.normal
+      loc = rect.map { |q| q.offset(into, dist).transform(inv).project_to_plane(plane) }
+      linto = into.transform(inv); linto.normalize!
+      a1 = loc[1] - loc[0]; a2 = loc[3] - loc[0]
+      l1 = a1.length.to_f; l2 = a2.length.to_f
+      return false if l1 < 1.0e-6 || l2 < 1.0e-6
+      uv = lambda { |q| v = q - loc[0]; Geom::Point3d.new((v % a1) / l1, (v % a2) / l2, 0) }      # 몸통 자리 기준 평면 좌표
+      on = lambda { |g| g.normal.parallel?(fnorm) && g.vertices[0].position.distance_to_plane(plane) < 0.05 * MM }
+      # 이 평면에 원래 있던 면들의 윤곽(구멍 포함): 몸통 자리 가운데 어디가 실제로 재료가 있는 곳인지 가리는 데 쓴다
+      olds = ents.grep(Sketchup::Face).select { |g| on.call(g) }.map do |g|
+        [g.outer_loop.vertices.map { |v| uv.call(v.position) }, g.loops.reject(&:outer?).map { |l| l.vertices.map { |v| uv.call(v.position) } }]
+      end
+      before = {}
+      ents.grep(Sketchup::Edge).each { |e| before[e] = true }
+      # 몸통 자리 네 변이 이 평면의 기존 선과 만나는 곳을 찾는다 (판 가장자리가 몸통 자리를 가로지르는 경우)
+      n1 = a1.clone; n1.normalize!
+      n2 = a2.clone; n2.normalize!
+      eps = 0.01 * MM
+      segs = ents.grep(Sketchup::Edge).select { |e| e.vertices.all? { |v| v.position.distance_to_plane(plane) < 0.05 * MM } }.map { |e| [uv.call(e.start.position), uv.call(e.end.position)] }
+      sides = [[[0.0, 0.0], [l1, 0.0]], [[l1, 0.0], [l1, l2]], [[l1, l2], [0.0, l2]], [[0.0, l2], [0.0, 0.0]]]
+      cuts = sides.map do |pa, pb|
+        rx = pb[0] - pa[0]; ry = pb[1] - pa[1]; len = Math.sqrt(rx * rx + ry * ry)
+        ts = [0.0, 1.0]
+        segs.each do |c, d|
+          sx = d.x - c.x; sy = d.y - c.y
+          qx = c.x - pa[0]; qy = c.y - pa[1]
+          den = rx * sy - ry * sx
+          if den.abs < 1.0e-9 * [len * Math.sqrt(sx * sx + sy * sy), 1.0e-12].max
+            next if (qx * ry - qy * rx).abs > eps * len            # 나란하지만 떨어져 있음
+            [c, d].each { |pt| t = ((pt.x - pa[0]) * rx + (pt.y - pa[1]) * ry) / (len * len); ts << t if t > 0 && t < 1 }
+          else
+            t = (qx * sy - qy * sx) / den
+            u = (qx * ry - qy * rx) / den
+            el = Math.sqrt(sx * sx + sy * sy)
+            ts << t if t > 0 && t < 1 && u > -eps / el && u < 1 + eps / el
+          end
+        end
+        ts = ts.sort
+        ts = ts.each_with_index.reject { |t, i| i > 0 && (t - ts[i - 1]) * len < eps }.map(&:first)
+        [pa, pb, ts]
+      end
+      if cuts.all? { |c| c[2].size == 2 }
+        ents.add_face(loc)                       # 기존 선과 만나지 않음: 몸통 자리가 한 면 안에 통째로 들어 있다
+      else
+        in_mat = lambda do |x, y|
+          q2 = Geom::Point3d.new(x, y, 0)
+          olds.any? { |outer, holes| Geom.point_in_polygon_2D(q2, outer, true) && holes.none? { |h| Geom.point_in_polygon_2D(q2, h, false) } }
+        end
+        p3 = lambda { |x, y| loc[0].offset(n1, x).offset(n2, y) }
+        added = []
+        cuts.each do |pa, pb, ts|
+          ts.each_cons(2) do |t0, t1|
+            x0 = pa[0] + (pb[0] - pa[0]) * t0; y0 = pa[1] + (pb[1] - pa[1]) * t0
+            x1 = pa[0] + (pb[0] - pa[0]) * t1; y1 = pa[1] + (pb[1] - pa[1]) * t1
+            next unless in_mat.call((x0 + x1) / 2.0, (y0 + y1) / 2.0)      # 재료가 있는 곳에만 선을 긋는다
+            e = ents.add_line(p3.call(x0, y0), p3.call(x1, y1))
+            added << e if e
+          end
+        end
+        added.each { |e| e.find_faces if e.valid? && e.faces.size < 2 }
+      end
+      tol = 0.05 * MM
+      inside = lambda do |g|
+        g.vertices.all? { |v| p2 = uv.call(v.position); p2.x > -tol && p2.x < l1 + tol && p2.y > -tol && p2.y < l2 + tol }
+      end
+      pieces = ents.grep(Sketchup::Face).select { |g| on.call(g) && inside.call(g) }
+      rem = depth - dist
+      did = false
+      pieces.each do |pc|
+        next unless pc.valid?
+        tri = pc.mesh.polygon_points_at(1)
+        next unless tri && tri.length >= 3
+        q = Geom::Point3d.new((tri[0].x + tri[1].x + tri[2].x) / 3.0, (tri[0].y + tri[1].y + tri[2].y) / 3.0, (tri[0].z + tri[1].z + tri[2].z) / 3.0)      # 이 조각 안의 한 점
+        q2 = uv.call(q)
+        solid = olds.any? { |outer, holes| Geom.point_in_polygon_2D(q2, outer, true) && holes.none? { |h| Geom.point_in_polygon_2D(q2, h, false) } }
+        unless solid
+          pc.erase!                              # 재료가 없는 허공에 생긴 조각은 지운다
+          next
+        end
+        # 이 겹의 두께: 같은 덩어리 안에서, 이 조각 뒤쪽에 나란히 있고 이 점을 덮는 면까지의 거리
+        thick = nil
+        ents.grep(Sketchup::Face).each do |g|
+          next if g == pc || !g.normal.parallel?(fnorm)
+          p3 = q.project_to_plane(g.plane)
+          t = (p3 - q) % linto
+          next if t < 0.3 * MM || t > 800 * MM || (thick && t >= thick)
+          next if [Sketchup::Face::PointOutside, Sketchup::Face::PointNotOnPlane].include?(g.classify_point(p3))
+          thick = t
+        end
+        # 나중에 소스를 지우면 이 구멍을 도로 메울 수 있게, 뚫기 전 모습을 적어 둔다
+        vs = pc.outer_loop.vertices
+        mat = pc.material; bmat = pc.back_material
+        memo = { 'c' => (boxes.empty? ? 0 : boxes.last.persistent_id), 'o' => loc[0].to_a, 'u' => n1.to_a, 'v' => n2.to_a, 'w' => linto.to_a,
+                 'p' => vs.map { |v| d0 = v.position - loc[0]; [d0 % n1, d0 % n2] }, 'd' => 0.0, 'thru' => false, 'flip' => (pc.normal % linto > 0),
+                 'm' => (mat ? mat.name : nil), 'bm' => (bmat ? bmat.name : nil) }
+        # 조각의 변 가운데 판의 바깥 가장자리에 걸친 것(그 옆면도 같이 뚫려 나가는 변)
+        memo['s'] = (0...vs.size).select do |i|
+          e = vs[i].common_edge(vs[(i + 1) % vs.size])
+          e && e.faces.any? { |g| g != pc && !g.normal.parallel?(fnorm) }
+        end
+        if thick
+          cutd = [rem, thick].min
+          memo['d'] = cutd; memo['thru'] = (cutd >= thick - 0.05 * MM)
+          pc.pushpull(pc.normal % linto > 0 ? cutd : -cutd)
+        else
+          pc.erase!                              # 두께 없는 한 장짜리 면: 구멍만 낸다
+        end
+        recs << memo if recs
+        did = true
+      end
+      # 몸통 자리 선 가운데 허공에 남은 것(면이 하나도 안 붙은 새 선)을 지운다
+      ents.grep(Sketchup::Edge).each { |e| e.erase! if e.valid? && !before[e] && e.faces.empty? }
+      did
+    rescue StandardError => e
+      DabinLibrary.log("뚫기 오류: #{e.class}: #{e.message} | #{(e.backtrace || []).first(3).join(' | ')}")
+      false
+    end
+
+    # 매립 소스를 지우면 그 소스가 뚫었던 구멍을 도로 메운다.
+    # 뚫을 때 적어 둔 기록은 모델 안에 들어 있어서(파일을 닫았다 열어도, 되돌리기를 해도 같이 따라감), 소스가 없어진 것을 알아채면 그 기록대로 메운다.
+    module Holes
+      NAME = 'DabinLibraryHoles'
+      MM = 1.0 / 25.4
+
+      class ModelObs < Sketchup::ModelObserver
+        def onTransactionCommit(model)
+          Holes.soon(model)
+        end
+      end
+
+      class AppObs < Sketchup::AppObserver
+        def onNewModel(model)
+          Holes.watch(model)
+        end
+
+        def onOpenModel(model)
+          Holes.watch(model)
+        end
+      end
+
+      def self.boot
+        @mobs ||= ModelObs.new
+        unless @aobs
+          @aobs = AppObs.new
+          Sketchup.add_observer(@aobs)
+        end
+        watch(Sketchup.active_model)
+      end
+
+      def self.watch(model)
+        return unless model
+        @mobs ||= ModelObs.new
+        model.remove_observer(@mobs)
+        model.add_observer(@mobs)
+      end
+
+      def self.save(model, inst, recs)
+        return if recs.nil? || recs.empty? || !inst || !inst.valid?
+        model.set_attribute(NAME, inst.persistent_id.to_s, JSON.generate(recs))
+      end
+
+      # 작업 하나가 끝날 때마다 불린다. 적어 둔 구멍이 없으면 아무 일도 하지 않는다.
+      def self.soon(model)
+        return if @busy || @wait
+        d = model.attribute_dictionary(NAME)
+        return if d.nil? || d.length.zero?
+        @wait = true
+        UI.start_timer(0, false) do
+          @wait = false
+          check(model)
+        end
+      end
+
+      def self.check(model)
+        return 0 if @busy || !model || !model.valid?
+        d = model.attribute_dictionary(NAME)
+        return 0 if d.nil? || d.length.zero?
+        gone = d.keys.select do |k|
+          e = model.find_entity_by_persistent_id(k.to_i)
+          e.nil? || !e.valid? || e.deleted?
+        end
+        return 0 if gone.empty?
+        @busy = true
+        n = 0
+        model.start_operation('매립 구멍 메우기', true, false, true)      # 방금 한 지우기와 한 묶음: 되돌리기 한 번에 소스와 구멍이 같이 돌아온다
+        gone.each do |k|
+          recs = (JSON.parse(d[k]) rescue [])
+          recs.reverse_each { |r| n += 1 if fill(model, r) }
+          d.delete_key(k)
+        end
+        model.commit_operation
+        DabinLibrary.log("매립 소스 #{gone.size}개가 지워져 구멍 #{n}곳을 메움")
+        n
+      rescue StandardError => e
+        (model.abort_operation rescue nil)
+        DabinLibrary.log("구멍 메우기 오류: #{e.class}: #{e.message} | #{(e.backtrace || []).first(4).join(' | ')}")
+        0
+      ensure
+        @busy = false
+      end
+
+      # 구멍 하나 메우기: 뚫을 때 없어진 겉면(윗면·뚫고 나간 아랫면·판 가장자리 옆면)을 다시 만들고, 구멍 안쪽 벽과 바닥, 남는 선을 없앤다.
+      def self.fill(model, r)
+        if r['c'].to_i.zero?
+          ents = model.entities
+        else
+          g = model.find_entity_by_persistent_id(r['c'].to_i)
+          return false unless g && g.valid? && g.respond_to?(:definition)
+          ents = g.definition.entities
+        end
+        o = Geom::Point3d.new(r['o']); u = Geom::Vector3d.new(r['u']); v = Geom::Vector3d.new(r['v']); w = Geom::Vector3d.new(r['w'])
+        poly = r['p']; d = r['d'].to_f
+        return false if poly.size < 3
+        tol = 0.05 * MM
+        pt = lambda { |xy, t| Geom::Point3d.new(o.x + u.x * xy[0] + v.x * xy[1] + w.x * t, o.y + u.y * xy[0] + v.y * xy[1] + w.y * t, o.z + u.z * xy[0] + v.z * xy[1] + w.z * t) }
+        p2 = poly.map { |x, y| Geom::Point3d.new(x, y, 0) }
+        near = lambda do |x, y|          # 조각 테두리 선에 붙어 있는가
+          (0...poly.size).any? do |i|
+            ax, ay = poly[i]; bx, by = poly[(i + 1) % poly.size]
+            dx = bx - ax; dy = by - ay; l2 = dx * dx + dy * dy
+            t = l2 < 1.0e-12 ? 0.0 : [[((x - ax) * dx + (y - ay) * dy) / l2, 0.0].max, 1.0].min
+            Math.hypot(x - ax - dx * t, y - ay - dy * t) < tol
+          end
+        end
+        inside = lambda do |q|           # 뚫었던 자리(기둥 모양) 안이나 그 겉에 있는 점인가
+          dq = q - o
+          t = dq % w
+          next false if t < -tol || t > d + tol
+          x = dq % u; y = dq % v
+          near.call(x, y) || Geom.point_in_polygon_2D(Geom::Point3d.new(x, y, 0), p2, true)
+        end
+        # 조각 안의 한 점: 거기 윗면이 이미 있으면 구멍이 없는 것이니 손대지 않는다
+        c = nil
+        (0...poly.size).each do |i|
+          a = poly[i]; b = poly[(i + 1) % poly.size]; e = poly[(i + 2) % poly.size]
+          m = [(a[0] + b[0] + e[0]) / 3.0, (a[1] + b[1] + e[1]) / 3.0]
+          if Geom.point_in_polygon_2D(Geom::Point3d.new(m[0], m[1], 0), p2, false)
+            c = m
+            break
+          end
+        end
+        return false unless c
+        ctop = pt.call(c, 0.0)
+        out = [Sketchup::Face::PointOutside, Sketchup::Face::PointNotOnPlane]
+        return false if ents.grep(Sketchup::Face).any? { |f| f.normal.parallel?(w) && !out.include?(f.classify_point(ctop)) }
+        # 구멍 안쪽 벽과 바닥
+        ents.grep(Sketchup::Face).select { |f| f.vertices.all? { |x| inside.call(x.position) } }.each { |f| f.erase! if f.valid? }
+        mats = model.materials
+        dress = lambda do |f, want|      # 새로 만든 면을 이웃한 같은 평면의 면과 같은 방향·같은 재질로 맞춘다
+          nb = nil
+          f.edges.each { |e| e.faces.each { |g2| nb ||= g2 if g2 != f && g2.normal.parallel?(f.normal) } }
+          if nb
+            f.reverse! if nb.normal % f.normal < 0
+            f.material = nb.material; f.back_material = nb.back_material
+          else
+            f.reverse! if want && f.normal % want < 0
+            f.material = mats[r['m']] if r['m'] && mats[r['m']]
+            f.back_material = mats[r['bm']] if r['bm'] && mats[r['bm']]
+          end
+        end
+        # 벽이 없어져 면 없이 남은 선(구멍 속 세로 선·바닥 선)
+        ents.grep(Sketchup::Edge).each { |e| e.erase! if e.valid? && e.faces.empty? && inside.call(e.start.position) && inside.call(e.end.position) }
+        covered = lambda { |t| q = pt.call(c, t); ents.grep(Sketchup::Face).any? { |f| f.normal.parallel?(w) && !out.include?(f.classify_point(q)) } }
+        close = lambda do |t, want|      # 깊이 t 에 있던 겉면을 되살린다
+          # 면 한가운데 난 구멍이면 구멍 테두리 선을 한꺼번에 지워서 원래 면으로 되돌린다
+          rim = ents.grep(Sketchup::Edge).select do |e|
+            [e.start.position, e.end.position].all? { |q| dq = q - o; ((dq % w) - t).abs < tol && near.call(dq % u, dq % v) }
+          end
+          ents.erase_entities(rim) if !rim.empty? && rim.all? { |e| fs = e.faces; fs.size == 1 && fs[0].normal.parallel?(w) && !fs[0].outer_loop.edges.include?(e) }
+          next if covered.call(t)
+          # 판 가장자리에 걸친 구멍이면 면을 새로 만들어 막는다
+          f = ents.add_face(poly.map { |xy| pt.call(xy, t) })
+          dress.call(f, want) if f
+        end
+        close.call(0.0, w.reverse)
+        if d > tol
+          close.call(d, w) if r['thru']
+          (r['s'] || []).each do |i|
+            a = poly[i]; b = poly[(i + 1) % poly.size]
+            sf = ents.add_face(pt.call(a, 0.0), pt.call(b, 0.0), pt.call(b, d), pt.call(a, d))
+            dress.call(sf, nil) if sf
+          end
+        end
+        # 남는 선: 같은 평면의 면 둘 사이에 낀 선과, 면이 하나도 안 붙은 선
+        3.times do
+          ents.grep(Sketchup::Edge).each do |e|
+            next unless e.valid? && inside.call(e.start.position) && inside.call(e.end.position)
+            fs = e.faces
+            if fs.empty?
+              e.erase!
+            elsif fs.size == 2 && fs[0].normal.parallel?(fs[1].normal) && fs[0].material == fs[1].material
+              e.erase!
+            end
+          end
+        end
+        ok = covered.call(0.0)
+        DabinLibrary.log('구멍 메우기: 윗면이 다시 생기지 않음') unless ok
+        ok
+      end
+    end
+
     # 실제로 넣기. 돌려주는 값: [넣은 소스, 뚫은 겹 수]
     def self.put(model, defn, p, n, back, rec)
       embed = (n && rec) ? rec[:embed] : 0.0
-      fr = frame(defn, p, n, back, embed)
+      fr = frame(defn, p, n, back, embed, rec)
       inst = model.active_entities.add_instance(defn, model.edit_transform.inverse * fr[:tr])
       holes = 0
       if n && rec
         mn, mx = rec[:box]
         # 몸통 상자의 여덟 꼭짓점을 놓인 자리로 옮겨, 벽 면(판 뒷면) 위의 네모로 만든다
         cs = [0, 1].product([0, 1], [0, 1]).map { |i, j, k| Geom::Point3d.new(i.zero? ? mn[0] : mx[0], j.zero? ? mn[1] : mx[1], k.zero? ? mn[2] : mx[2]).transform(fr[:tr]) }
-        us = cs.map { |q| Geom::Vector3d.new(q.x, q.y, q.z) % fr[:right] }; zs = cs.map { |q| q.z.to_f }
+        us = cs.map { |q| Geom::Vector3d.new(q.x, q.y, q.z) % fr[:right] }; zs = cs.map { |q| Geom::Vector3d.new(q.x, q.y, q.z) % fr[:up] }
         wall = Geom::Vector3d.new(p.x, p.y, p.z) % fr[:into]
-        mk = lambda { |u, z| Geom::Point3d.new(0, 0, z).offset(fr[:right], u).offset(fr[:into], wall) }
+        mk = lambda do |u, z|          # 닿은 면 위의 점: 오른쪽 u, 위 z (벽이면 위 = 높이, 상판이면 면 위의 한 방향)
+          r = fr[:right]; w = fr[:up]; i = fr[:into]
+          Geom::Point3d.new(r.x * u + w.x * z + i.x * wall, r.y * u + w.y * z + i.y * wall, r.z * u + w.z * z + i.z * wall)
+        end
         rect = [mk.call(us.min, zs.min), mk.call(us.max, zs.min), mk.call(us.max, zs.max), mk.call(us.min, zs.max)]
-        holes = cut(model, rect, fr[:into], embed, inst)
+        recs = []
+        holes = cut(model, rect, fr[:into], embed, inst, recs)
+        Holes.save(model, inst, recs)
       end
       [inst, holes]
     end
@@ -399,7 +895,7 @@ module DabinLibrary
       end
 
       def help
-        Sketchup.status_text = "소스 보관함 — #{@name}: 벽 면에 대면 벽 앞으로 붙습니다#{@rec ? ' (매립형: 몸통이 벽 속으로 들어가고 벽을 뚫습니다)' : ''}. 클릭 = 넣기 · Tab = 방향 바꾸기 (지금 #{@back + 1}/8, 1~4 세운 채 돌리기 · 5~8 눕혀 저장된 것 세워 붙이기) · Esc/스페이스 = 그만"
+        Sketchup.status_text = "소스 보관함 — #{@name}: 벽 면에 대면 벽 앞으로 붙습니다#{@rec ? ' (매립형: 벽·상판 등 닿은 면 속으로 몸통이 들어가고 그 면을 뚫습니다)' : ''}. 클릭 = 넣기 · Tab = 방향 바꾸기 (지금 #{@back + 1}/8, 1~4 세운 채 돌리기 · 5~8 눕혀 저장된 것 세워 붙이기) · Esc/스페이스 = 그만"
       end
 
       def onSetCursor
@@ -419,14 +915,14 @@ module DabinLibrary
           nn = f.normal.transform(@ip.transformation)
           if nn.length.to_f > 1.0e-9
             nn.normalize!
-            if nn.z.abs < 0.3
+            if nn.z.abs < 0.3 || @rec                              # 매립형은 벽뿐 아니라 상판·바닥·천장처럼 닿은 면 어디든 붙어서 뚫는다
               nn.reverse! if nn % view.camera.direction > 0       # 보고 있는 쪽이 방 쪽
               n = nn
             end
           end
         end
         @wall = n
-        @fr = Place.frame(@defn, @ip.position, n, @back, (n && @rec) ? @rec[:embed] : 0.0)
+        @fr = Place.frame(@defn, @ip.position, n, @back, (n && @rec) ? @rec[:embed] : 0.0, @rec)
       rescue StandardError => e
         DabinLibrary.log("자리 찾기 오류: #{e.class}: #{e.message}")
         @fr = nil
@@ -470,8 +966,8 @@ module DabinLibrary
         front = srt.first(4); rear = srt.last(4)
         order = lambda do |four|
           cx = four.map { |q| Geom::Vector3d.new(q.x, q.y, q.z) % @fr[:right] }.inject(:+) / 4.0
-          cz = four.map { |q| q.z.to_f }.inject(:+) / 4.0
-          four.sort_by { |q| Math.atan2(q.z.to_f - cz, (Geom::Vector3d.new(q.x, q.y, q.z) % @fr[:right]) - cx) }
+          cz = four.map { |q| Geom::Vector3d.new(q.x, q.y, q.z) % @fr[:up] }.inject(:+) / 4.0
+          four.sort_by { |q| Math.atan2((Geom::Vector3d.new(q.x, q.y, q.z) % @fr[:up]) - cz, (Geom::Vector3d.new(q.x, q.y, q.z) % @fr[:right]) - cx) }
         end
         f4 = order.call(front); r4 = order.call(rear)
         blue = Sketchup::Color.new(30, 90, 200)
@@ -541,6 +1037,25 @@ module DabinLibrary
     unless defn
       UI.messagebox('소스를 불러오지 못했습니다.')
       return
+    end
+    # 소스 안의 이름(개체 정보의 "정의")을 보관함 이름과 같게 맞춘다:
+    #   '그룹411#2' 같은 자동 이름이거나, 같은 이름이 이미 있어서 스케치업이 '이름#2' 로 붙인 경우
+    dn0 = defn.name.to_s.strip
+    if dn0.empty? || dn0 =~ /\A(Group|그룹|组|Component|컴포넌트|구성\s*요소|Untitled|제목\s*없음|무제)\s*#?\d*(\s*#\s*\d+)?\z/i || dn0.sub(/\s*#\d+\z/, '') == name
+      begin
+        if dn0 != name
+          # 그 이름을 먼저 차지한 것이 모델에서 안 쓰이는 것이면(예전에 불러왔다 지운 것 등) 비켜 주게 한다
+          model.definitions.to_a.each { |x| x.name = model.definitions.unique_name("#{name} 예전") if x != defn && x.name == name && x.instances.empty? }
+          defn.name = name
+        end
+      rescue StandardError
+        nil
+      end
+    end
+    defn.set_attribute(DICT, 'src', "#{tab}/#{name}") rescue nil          # 소스 보관함에서 넣은 소스라는 표시 (제안서가 이것을 보고 장면 아래에 확대해서 보여 준다)
+    mm0 = Place.memo(tab, name)
+    if mm0['thumb'].to_i != 3 && thumb(model, defn, File.join(root, tab, "#{name}.png"), (mm0['front'] || mm0['back']).to_i, Geom::Transformation.new, mm0['below'] ? true : false)
+      (File.write(Place.side(tab, name), JSON.generate(Place.memo(tab, name).merge('thumb' => 3)), encoding: 'UTF-8') rescue nil)
     end
     model.select_tool(Place::Tool.new(defn, tab, name))        # 벽에 대면 벽 앞으로 붙고, 매립형은 벽을 뚫는다
     log("불러옴: #{tab}/#{name}")
@@ -690,6 +1205,7 @@ sketchup.ready();
         @dlg.bring_to_front
         return
       end
+      DabinLibrary.fix_thumbs(Sketchup.active_model) if Sketchup.active_model          # 미리보기 그림이 예전 각도인 소스가 있으면 다시 찍는다
       @dlg = UI::HtmlDialog.new(dialog_title: '소스 보관함', preferences_key: 'DabinLibraryPanel',
                                 width: 640, height: 580, resizable: true,
                                 style: UI::HtmlDialog::STYLE_UTILITY)
@@ -735,7 +1251,10 @@ sketchup.ready();
         tab = lib.u8(t)
         push(tab) if lib.save_selection(tab, n)
       end
-      dlg.add_action_callback('place') { |_c, t, n| lib.place(lib.u8(t), lib.u8(n)) }
+      dlg.add_action_callback('place') do |_c, t, n|
+        lib.place(lib.u8(t), lib.u8(n))
+        Sketchup.focus if Sketchup.respond_to?(:focus)          # 키보드를 스케치업으로 넘긴다 (탭 = 방향 바꾸기가 보관함 창이 아니라 넣기 도구로 가게)
+      end
       dlg.add_action_callback('del_item') do |_c, t, n|
         tab = lib.u8(t); nm = lib.u8(n)
         if UI.messagebox("'#{nm}' 을(를) 보관함에서 지울까요? (되돌릴 수 없습니다)", MB_YESNO) == IDYES
@@ -761,6 +1280,7 @@ sketchup.ready();
               File.rename(a, File.join(dir, "#{to}.#{ext}")) if File.exist?(a)
             end
             lib.log("소스 이름 바꿈: #{tab}/#{from} → #{to}")
+            lib.renamed(tab, from, to)
           rescue StandardError => e
             UI.messagebox("이름을 바꾸지 못했습니다.\n#{e.class}: #{e.message}")
           end
@@ -782,6 +1302,8 @@ sketchup.ready();
     log("창 오류: #{e.class}: #{e.message} | #{(e.backtrace || []).first(4).join(' | ')}")
     UI.messagebox("보관함을 열지 못했습니다.\n#{e.class}: #{e.message}")
   end
+
+  Place::Holes.boot
 
   unless file_loaded?(__FILE__)
     file_loaded(__FILE__)
