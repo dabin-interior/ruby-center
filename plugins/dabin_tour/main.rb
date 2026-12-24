@@ -10,8 +10,13 @@ module DabinTour
   MM = 1.0 / 25.4 unless defined?(MM)
   DICT = 'DabinTour' unless defined?(DICT)
   DD = 'DabinDoorFit' unless defined?(DD)
+  JM = 'DabinJungmun' unless defined?(JM)
   DIR = File.dirname(__FILE__) unless defined?(DIR)
   FPS = 30.0 unless defined?(FPS)
+  # 창밖 배경 그림 (루비 폴더 안에 있다): 둘러보는 동안만 집 둘레에 병풍처럼 세운다
+  BGS = { 'apt' => 'bg_apt.jpg', 'city' => 'bg_city.jpg', 'night' => 'bg_night.jpg' }.freeze unless defined?(BGS)
+  # 배경마다 [땅 색, 하늘 색]: 병풍 아래·위를 막는 판의 색 (그림의 맨 아래·맨 위 색과 이어진다)
+  BG_CAPS = { 'apt' => [[92, 117, 85], [150, 182, 222]], 'city' => [[85, 108, 82], [140, 172, 216]], 'night' => [[18, 28, 27], [13, 18, 39]] }.freeze unless defined?(BG_CAPS)
   FADE = 1.8 unless defined?(FADE)             # 끝에서 어두워지는 시간(초)
 
   def self.log(msg)
@@ -30,7 +35,8 @@ module DabinTour
   def self.opts
     { speed: num('speed', 0.8, 0.2, 3.0), eye: num('eye', 1500.0, 800.0, 2000.0), fov: num('fov', 70.0, 35.0, 100.0),
       size: (Sketchup.read_default(DICT, 'size', '720').to_s == '1080' ? 1080 : 720), keep: num('keep', 600.0, 300.0, 1200.0),
-      bright: Sketchup.read_default(DICT, 'bright', 1).to_i == 1 }
+      bright: Sketchup.read_default(DICT, 'bright', 1).to_i == 1,
+      bg: (BGS.key?(b = Sketchup.read_default(DICT, 'bg', 'apt').to_s) || b == 'none' ? b : 'apt') }
   end
 
   FONTS = ['맑은 고딕', '나눔스퀘어', '나눔고딕', '나눔명조', '바탕', '굴림'].freeze unless defined?(FONTS)
@@ -78,6 +84,122 @@ module DabinTour
     [out, acc]
   end
 
+  # 점들을 곧은 선으로 잇는다 (약 50mm 마다 한 점). 곡선으로 다듬다가 모서리를 스치는 곳이 있을 때 쓴다
+  def self.polyline(pts)
+    return [pts.dup, pts.empty? ? [] : [0.0]] if pts.size < 2
+    out = []
+    (0...pts.size - 1).each do |i|
+      a = pts[i]; b = pts[i + 1]
+      n = [(a.distance(b).to_f / (50.0 * MM)).ceil, 1].max
+      (0...n).each { |k| t = k.to_f / n; out << Geom::Point3d.new(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t, a.z + (b.z - a.z) * t) }
+    end
+    out << pts.last
+    acc = [0.0]
+    (1...out.size).each { |i| acc << acc.last + out[i - 1].distance(out[i]).to_f }
+    [out, acc]
+  end
+
+  # ---------------------------------------------------------------
+  # 벽을 뚫고 지나가지 않게: 길의 모든 구간을 살펴, 벽·가구가 가로막는 구간은 돌아가는 길로 바꾸고, 돌아갈 길이 없으면 거기서 길을 끊는다
+  #   (다가가면 열리는 다빈 여닫이문 · 다빈 중문은 막힌 것으로 보지 않는다)
+  # ---------------------------------------------------------------
+  # a 에서 b 로 곧게 갈 때 사이에 벽·가구가 있는가
+  def self.blocked?(model, a, b)
+    v = Geom::Vector3d.new(b.x - a.x, b.y - a.y, 0)
+    len = v.length.to_f / MM
+    return false if len < 1.0
+    ang = Math.atan2(v.y, v.x)
+    n = (len / 2500.0).ceil
+    seg = len / n
+    (0...n).any? do |k|
+      p = Geom::Point3d.new(a.x + v.x * k / n, a.y + v.y * k / n, a.z)
+      Auto.dist(model, p, ang) < seg - 1.0
+    end
+  end
+
+  # a 에서 b 까지 벽을 돌아가는 길 (눈금 100mm · 가까운 쪽부터 찾는다). 못 찾으면 nil
+  def self.route(model, a, b)
+    cell = Auto::CELL * MM
+    cache = {}
+    goal = [((b.x - a.x) / cell).round, ((b.y - a.y) / cell).round]
+    near = lambda { |c, q| (c[0] - q[0]).abs + (c[1] - q[1]).abs <= 6 }
+    free = lambda do |c|
+      next true if c == [0, 0] || c == goal
+      m = Auto.clear(model, a, c[0], c[1], cache)[0]
+      m >= (near.call(c, [0, 0]) || near.call(c, goal) ? 120.0 : Auto::NEAR)      # 찍은 점 바로 둘레는 벽에 조금 가까워도 지나간다
+    end
+    h = lambda { |c| (c[0] - goal[0]).abs + (c[1] - goal[1]).abs }
+    open = [[h.call([0, 0]), 0, [0, 0]]]
+    from = { [0, 0] => nil }
+    cost = { [0, 0] => 0 }
+    found = false
+    6000.times do
+      cur = open.shift
+      break unless cur
+      c = cur[2]
+      next if cur[1] > cost[c]
+      if c == goal
+        found = true
+        break
+      end
+      [[1, 0], [0, 1], [-1, 0], [0, -1]].each do |dx, dy|
+        nx = [c[0] + dx, c[1] + dy]
+        g = cur[1] + 1
+        next if cost[nx] && cost[nx] <= g
+        next unless free.call(nx)
+        cost[nx] = g
+        from[nx] = c
+        item = [g + h.call(nx), g, nx]
+        i = open.bsearch_index { |q| q[0] > item[0] } || open.size
+        open.insert(i, item)
+      end
+    end
+    return nil unless found
+    cells = []
+    c = goal
+    while c
+      cells << c
+      c = from[c]
+    end
+    cells.reverse!
+    pt = lambda { |q| Geom::Point3d.new(a.x + q[0] * cell, a.y + q[1] * cell, a.z) }
+    mid = cells[1...-1] || []
+    thin = mid.each_with_index.select { |_, i| (i % 3) == 2 }.map { |q, _| pt.call(q) }
+    out = thin + [b]
+    prev = a
+    ok = out.all? { |q| r = !blocked?(model, prev, q); prev = q; r }
+    ok ? out : mid.map { |q| pt.call(q) } + [b]
+  rescue StandardError => e
+    log("돌아가는 길 찾기 오류: #{e.class}: #{e.message}")
+    nil
+  end
+
+  # 찍어 둔 점들 → 벽을 뚫지 않는 점들 [점들, 알릴 말(없으면 nil)]
+  def self.safe_points(model, pts)
+    return [pts, nil] if pts.size < 2
+    out = [pts[0]]
+    note = nil
+    (1...pts.size).each do |i|
+      a = out.last; b = pts[i]
+      unless blocked?(model, a, b)
+        out << b
+        next
+      end
+      r = route(model, a, b)
+      if r
+        out.concat(r)
+        note ||= '벽이 가로막는 곳은 돌아가는 길로 바꿨습니다.'
+      else
+        note = '벽에 막혀 더 갈 수 없는 곳에서 길을 끊었습니다. 지나갈 문이 열려 있는지 확인해 주세요.'
+        break
+      end
+    end
+    [out, note]
+  rescue StandardError => e
+    log("길 살피기 오류: #{e.class}: #{e.message}")
+    [pts, nil]
+  end
+
   # ---------------------------------------------------------------
   # 자동 길: 미로에서 왼쪽 벽만 짚고 가듯이, 왼쪽 벽을 따라 한 바퀴 돌아 출발한 곳으로 돌아온다
   #   벽·가구에서 일정 거리를 두고 걷고, 좁은 곳은 가운데로 지나간다. 다빈 여닫이문은 열리는 문이므로 막힌 것으로 보지 않는다
@@ -88,7 +210,9 @@ module DabinTour
 
     def self.swing_door?(path)
       d = (path || []).find { |e| (e.is_a?(Sketchup::Group) || e.is_a?(Sketchup::ComponentInstance)) && e.get_attribute(DD, 'door') }
-      d && !d.get_attribute(DD, 'no_swing') && d.get_attribute(DD, 'kind') != 'slide' ? true : false
+      return true if d && !d.get_attribute(DD, 'no_swing') && d.get_attribute(DD, 'kind') != 'slide'
+      # 다빈 중문도 지나갈 수 있다 (다가가면 열린다)
+      (path || []).any? { |e| (e.is_a?(Sketchup::Group) || e.is_a?(Sketchup::ComponentInstance)) && e.get_attribute('DabinJungmun', 'door') }
     end
 
     # pos 에서 ang(라디안) 쪽으로 가장 가까운 것까지의 거리(mm)
@@ -98,7 +222,7 @@ module DabinTour
       HEIGHTS.each do |h|
         p0 = pos.offset(Z_AXIS, h * MM)
         gone = 0.0
-        4.times do
+        8.times do                               # (중문은 문짝이 여러 겹이라 넉넉히 이어서 본다)
           hit = model.raytest([p0, dir], true)
           break unless hit
           d = p0.distance(hit[0]).to_f / MM
@@ -112,6 +236,48 @@ module DabinTour
         end
       end
       best
+    end
+
+    # 미시공 구역의 테두리들: 이름에 "미시공"이 들어간 재질을 입힌 수평면(천장·바닥) → [[x0, y0, x1, y1], [[x, y] …]]
+    #   그런 재질이 모델에 없으면 아무것도 훑지 않는다
+    def self.skip_zones(model)
+      sk = lambda { |m| m && m.valid? && m.display_name.to_s.include?('미시공') }
+      return [] unless model.materials.any? { |m| sk.call(m) }
+      out = []
+      take = lambda do |ents, tr, inh, depth|
+        ents.each do |x|
+          if x.is_a?(Sketchup::Face)
+            next unless sk.call(x.material) || sk.call(x.back_material) || (x.material.nil? && sk.call(inh))
+            n = x.normal.transform(tr)
+            next if n.length.to_f < 1.0e-9 || (n.z.to_f / n.length.to_f).abs < 0.5
+            pts = x.outer_loop.vertices.map { |v| q = tr * v.position; [q.x.to_f, q.y.to_f] }
+            xs = pts.map { |q| q[0] }; ys = pts.map { |q| q[1] }
+            out << [[xs.min, ys.min, xs.max, ys.max], pts]
+          elsif (x.is_a?(Sketchup::Group) || x.is_a?(Sketchup::ComponentInstance)) && depth < 4 && !x.hidden?
+            take.call(x.definition.entities, tr * x.transformation, x.material || inh, depth + 1)
+          end
+        end
+      end
+      take.call(model.entities, Geom::Transformation.new, nil, 0)
+      out
+    rescue StandardError => e
+      DabinTour.log("미시공 구역 읽기 오류: #{e.class}: #{e.message}")
+      []
+    end
+
+    # (x, y) 가 미시공 구역 안인가 (위에서 내려다본 자리로 본다)
+    def self.in_zone?(zones, x, y)
+      zones.any? do |bb, pts|
+        next false if x < bb[0] || x > bb[2] || y < bb[1] || y > bb[3]
+        inside = false
+        j = pts.size - 1
+        pts.each_with_index do |(xi, yi), i|
+          xj, yj = pts[j]
+          inside = !inside if ((yi > y) != (yj > y)) && (x < (xj - xi) * (y - yi) / (yj - yi) + xi)
+          j = i
+        end
+        inside
+      end
     end
 
     CELL = 100.0                 # 길을 찾는 눈금(mm)
@@ -132,7 +298,12 @@ module DabinTour
     #   갈 수 있는 곳(벽·가구에서 NEAR 이상 떨어진 곳)의 테두리를 왼손 법칙으로 따라간 뒤, 길을 벽에서 keep 만큼 띄운다
     def self.path(model, start, ang, keep = 600.0)
       cache = {}
-      free = lambda { |c| clear(model, start, c[0], c[1], cache)[0] >= NEAR }
+      zones = skip_zones(model)                  # 미시공 구역: 그 안으로는 들어가지 않는다
+      DabinTour.log("자동 길: 미시공 구역 #{zones.size}곳은 들어가지 않음") unless zones.empty?
+      free = lambda do |c|
+        next false if !zones.empty? && in_zone?(zones, start.x.to_f + c[0] * CELL * MM, start.y.to_f + c[1] * CELL * MM)
+        clear(model, start, c[0], c[1], cache)[0] >= NEAR
+      end
       dirs = [[1, 0], [0, 1], [-1, 0], [0, -1]]
       d = ((ang / (Math::PI / 2)).round % 4 + 4) % 4
       c = [0, 0]
@@ -292,12 +463,32 @@ module DabinTour
   # 걷기: 한 번의 둘러보기 (재생이든 영상 저장이든 같은 것을 쓴다)
   # ---------------------------------------------------------------
   class Walk
-    attr_reader :done
+    attr_reader :done, :note
+
+    # 영상 내보내기: 찍는 동안만 그림자를 끈다 (한 장 찍는 시간이 줄어든다). 끝나면 finish 가 되돌린다
+    def no_shadow
+      si = @model.shadow_info
+      @shadow = si['DisplayShadows'] ? true : false
+      si['DisplayShadows'] = false if @shadow
+    rescue StandardError
+      @shadow = nil
+    end
 
     def initialize(model)
       @model = model
       @o = DabinTour.opts
-      @path, @acc = DabinTour.spline(DabinTour.points(model))
+      raw = DabinTour.points(model)
+      pts, @note = DabinTour.safe_points(model, raw)          # 어떤 경우에도 벽을 뚫고 지나가지 않게
+      if @note
+        DabinTour.log("길 살피기: #{@note} (점 #{raw.size} → #{pts.size})")
+        DabinTour.save_points(pts, model)                     # 파란 선도 실제로 걷는 길로 바꿔 보여 준다
+      end
+      @path, @acc = DabinTour.spline(pts)
+      # 곡선으로 다듬은 길이 모서리를 스쳐 벽에 닿는 곳이 있으면, 다듬지 않은 곧은 길로 걷는다
+      if (1...@path.size).any? { |i| DabinTour.blocked?(model, @path[i - 1], @path[i]) }
+        DabinTour.log('길 살피기: 곡선이 벽에 닿아 곧은 길로 걷는다')
+        @path, @acc = DabinTour.polyline(pts)
+      end
       @total = @acc.last.to_f
       @s = 0.0
       @yaw = nil
@@ -308,6 +499,62 @@ module DabinTour
       @keep = { eye: cam.eye, target: cam.target, up: cam.up, fov: (cam.perspective? ? cam.fov : nil), persp: cam.perspective? }
       @spin = 0.0                 # 끝(현관)에 와서 한 바퀴 둘러본 시간
       brighten if @o[:bright]
+      backdrop
+    end
+
+    # 창밖 배경: 길을 가운데 두고 35m 밖에 둥근 병풍을 세워 풍경 그림을 두르고, 아래(땅)·위(하늘)도 판으로 막는다 (그림의 지평선 = 눈높이). 끝나면 지운다
+    #   스케치업의 축 선(빨강·초록·파랑)도 걷는 동안에는 꺼 둔다 — 창밖으로 보이지 않게
+    def backdrop
+      file = BGS[@o[:bg].to_s]
+      return unless file && ok?
+      f = File.join(DIR, file)
+      return DabinTour.log("배경 그림이 없습니다: #{file}") unless File.exist?(f)
+      bb = Geom::BoundingBox.new
+      @path.each { |p| bb.add(p) }
+      c = bb.center
+      r = bb.diagonal.to_f / 2.0 + 35_000.0 * MM
+      h = 2.0 * Math::PI * r * 1408.0 / 8192.0
+      z0 = @path.first.z.to_f + @o[:eye] * MM - h * 0.34
+      @model.start_operation('둘러보기 배경', true)
+      @bgmat = @model.materials.add('다빈_둘러보기_배경')
+      @bgmat.texture = f
+      @bg = @model.entities.add_group
+      n = 72
+      n.times do |i|
+        a0 = 2.0 * Math::PI * i / n; a1 = 2.0 * Math::PI * (i + 1) / n
+        p0 = Geom::Point3d.new(c.x + r * Math.cos(a0), c.y + r * Math.sin(a0), z0)
+        p1 = Geom::Point3d.new(c.x + r * Math.cos(a1), c.y + r * Math.sin(a1), z0)
+        p2 = Geom::Point3d.new(p1.x, p1.y, z0 + h); p3 = Geom::Point3d.new(p0.x, p0.y, z0 + h)
+        face = @bg.entities.add_face(p0, p1, p2, p3)
+        u0 = 1.0 - i.to_f / n; u1 = 1.0 - (i + 1).to_f / n
+        uv = [p0, Geom::Point3d.new(u0, 0, 0), p1, Geom::Point3d.new(u1, 0, 0), p2, Geom::Point3d.new(u1, 1, 0), p3, Geom::Point3d.new(u0, 1, 0)]
+        face.position_material(@bgmat, uv, true)
+        face.position_material(@bgmat, uv, false)
+      end
+      # 아래(땅)와 위(하늘)를 막는다: 창에 다가가 내려다보거나 올려다봐도 스케치업 바닥·하늘이 보이지 않게
+      caps = BG_CAPS[@o[:bg].to_s]
+      if caps
+        @bgcaps = []
+        [[z0, caps[0], '땅'], [z0 + h, caps[1], '하늘']].each do |z, rgb, nm|
+          m = @model.materials.add("다빈_둘러보기_배경_#{nm}")
+          m.color = Sketchup::Color.new(*rgb)
+          @bgcaps << m
+          ring = (0...n).map { |i| a = 2.0 * Math::PI * i / n; Geom::Point3d.new(c.x + r * Math.cos(a), c.y + r * Math.sin(a), z) }
+          cap = @bg.entities.add_face(ring)
+          cap.material = m
+          cap.back_material = m
+        end
+      end
+      @bg.entities.grep(Sketchup::Edge).each { |e| e.soft = true; e.smooth = true; e.hidden = true }      # 이음선이 보이지 않게
+      @bg.casts_shadows = false
+      @bg.receives_shadows = false
+      @model.commit_operation
+      ro = @model.rendering_options
+      @axes = ro['DisplaySketchAxes']
+      ro['DisplaySketchAxes'] = false
+    rescue StandardError => e
+      @model.abort_operation
+      DabinTour.log("배경 세우기 오류: #{e.class}: #{e.message}")
     end
 
     SPIN = 8.0                    # 끝에서 한 바퀴 둘러보는 시간(초)
@@ -441,11 +688,38 @@ module DabinTour
       d
     end
 
-    # 길이 실제로 지나가는 다빈 여닫이문만 찾는다 (앞을 스쳐 지나가는 문은 열지 않는다).
+    # 길이 지나가는 다빈 중문 (닫혀 있는 것만) → 중문 묶음
+    def jm_in(path)
+      d = (path || []).find { |e| (e.is_a?(Sketchup::Group) || e.is_a?(Sketchup::ComponentInstance)) && e.get_attribute(JM, 'door') }
+      d && !d.get_attribute(JM, 'open') ? d : nil
+    end
+
+    # 중문의 움직이는 문짝들: [문짝, 닫힌 자리, 미는 거리, 도는 축·각도]
+    def jm_parts(door)
+      door.definition.entities.select { |e| e.is_a?(Sketchup::Group) || e.is_a?(Sketchup::ComponentInstance) }.map do |pg|
+        dx = pg.get_attribute(JM, 'slide_dx'); rot = pg.get_attribute(JM, 'rot')
+        dx || rot ? [pg, pg.transformation, dx, rot] : nil
+      end.compact
+    end
+
+    # 중문을 v(0 닫힘 ~ 1 다 열림) 만큼 연다. 닫힌 자리에서 다시 계산하므로 0 이면 처음 자리 그대로 돌아온다
+    def jm_set(c, v)
+      @model.start_operation('중문 열기/닫기', true, false, true)
+      c[:jm].each do |pg, base, dx, rot|
+        next unless pg.valid?
+        t = base
+        t = Geom::Transformation.translation(Geom::Vector3d.new(dx.to_f * v, 0, 0)) * t if dx
+        t = Geom::Transformation.rotation(Geom::Point3d.new(rot[0].to_f, rot[1].to_f, rot[2].to_f), Z_AXIS, rot[3].to_f * v * Math::PI / 180.0) * t if rot
+        pg.transformation = t
+      end
+      @model.commit_operation
+    end
+
+    # 길이 실제로 지나가는 다빈 여닫이문 · 다빈 중문만 찾는다 (앞을 스쳐 지나가는 문은 열지 않는다).
     #   같은 문을 들어갔다 나오면 그 사이에는 열어 둔다 → [{ d: 문, at: [지나가는 거리들], from:, to:, p: 열린 정도, target: 각도 }]
     def find_doors
       @cross = []
-      return unless swing? && @path.size >= 2
+      return unless @path.size >= 2
       found = {}
       stepn = 3
       (0...@path.size - stepn).step(stepn) do |i|
@@ -458,9 +732,9 @@ module DabinTour
         [900.0, 1500.0].each do |h|
           hit = @model.raytest([a.offset(Z_AXIS, h * MM), v], true)
           next unless hit && a.offset(Z_AXIS, h * MM).distance(hit[0]).to_f <= len + 30.0 * MM
-          d = door_in(hit[1])
+          d = (swing? ? door_in(hit[1]) : nil) || jm_in(hit[1])
           next unless d
-          next if d.get_attribute(DD, 'angle', 0.0).to_f.abs > 5.0      # 열어 둔 문은 그대로 지나간다
+          next if !d.get_attribute(JM, 'door') && d.get_attribute(DD, 'angle', 0.0).to_f.abs > 5.0      # 열어 둔 문은 그대로 지나간다
           (found[d] ||= []) << @acc[i]
           break
         end
@@ -470,7 +744,7 @@ module DabinTour
       found.each do |d, list|
         at = []
         list.sort.each { |sv| at << sv if at.empty? || sv - at.last > 600.0 * MM }
-        @cross << { d: d, at: at, from: at.first - 1400.0 * MM, to: at.last + 1000.0 * MM, p: 0.0, shown: -1.0, target: ang }
+        @cross << { d: d, at: at, from: at.first - 1400.0 * MM, to: at.last + 1000.0 * MM, p: 0.0, shown: -1.0, target: ang, jm: (d.get_attribute(JM, 'door') ? jm_parts(d) : nil) }
       end
       DabinTour.log("문: 길이 지나가는 문 #{@cross.size}개 #{@cross.map { |c| c[:at].map { |v| (v / MM / 1000.0).round(1) } }.inspect}")
     rescue StandardError => e
@@ -490,7 +764,7 @@ module DabinTour
         v = ease(c[:p])
         next if (v - c[:shown]).abs < 0.003
         c[:shown] = v
-        DabinDoorFit::Swing.set_angle(@model, c[:d], c[:target] * v)
+        c[:jm] ? jm_set(c, v) : DabinDoorFit::Swing.set_angle(@model, c[:d], c[:target] * v)
       end
       wait
     rescue StandardError => e
@@ -576,9 +850,16 @@ module DabinTour
     def finish(view)
       @done = true
       if swing?
-        (@cross || []).each { |c| DabinDoorFit::Swing.set_angle(@model, c[:d], 0.0) if c[:d].valid? && c[:shown] > 0.0 rescue nil }
+        (@cross || []).each { |c| (c[:jm] ? jm_set(c, 0.0) : DabinDoorFit::Swing.set_angle(@model, c[:d], 0.0)) if c[:d].valid? && c[:shown] > 0.0 rescue nil }
       end
       @cross = []
+      @bg.erase! if @bg && @bg.valid?
+      @model.materials.remove(@bgmat) if @bgmat && @bgmat.valid? && @model.materials.respond_to?(:remove)
+      (@bgcaps || []).each { |m| @model.materials.remove(m) if m.valid? && @model.materials.respond_to?(:remove) }
+      @model.rendering_options['DisplaySketchAxes'] = @axes unless @axes.nil?
+      @model.shadow_info['DisplayShadows'] = true if @shadow          # 영상 찍는 동안 꺼 둔 그림자를 되돌린다
+      @shadow = nil
+      @bg = nil; @bgmat = nil; @bgcaps = nil; @axes = nil
       @veil.erase! if @veil && @veil.valid?
       @model.materials.remove(@vmat) if @vmat && @vmat.valid? && @model.materials.respond_to?(:remove)
       @veil = nil
@@ -770,7 +1051,7 @@ PS
     model.select_tool(nil)
     @walk = walk
     @player = Player.new(walk)
-    Panel.status('둘러보는 중… (멈춤을 누르면 멈춥니다)')
+    Panel.status("둘러보는 중… (멈춤을 누르면 멈춥니다)#{walk.note ? ' · ' + walk.note : ''}")
     model.active_view.animation = @player
   rescue StandardError => e
     log("재생 오류: #{e.class}: #{e.message}")
@@ -799,7 +1080,9 @@ PS
     avi = Avi.new(path, w, h, FPS)
     walk.aspect = w.to_f / h
     @walk = walk
+    walk.no_shadow
     n = 0
+    t0 = Time.now
     est = (walk.instance_variable_get(:@total) / MM / 1000.0 / opts[:speed] + Walk::SPIN + FADE + 1.0)
     @timer = UI.start_timer(0.001, true) do
       begin
@@ -813,6 +1096,7 @@ PS
           avi.close
           walk.finish(view)
           File.delete(tmp) if File.exist?(tmp)
+          log("영상 찍기 끝: #{n}장 · #{(Time.now - t0).round}초 (한 장 #{((Time.now - t0) / [n, 1].max).round(2)}초)")
           to_mp4(path, mp4, h, (n / FPS).round)
         end
       rescue StandardError => e
@@ -955,7 +1239,7 @@ PS
       pts = DabinTour.points
       line, acc = DabinTour.spline(pts)
       len = acc.empty? ? 0.0 : acc.last.to_f / MM / 1000.0
-      { n: pts.size, len: len.round(1), secs: (len / o[:speed] + Walk::SPIN + FADE).round, speed: o[:speed], eye: o[:eye].round, fov: o[:fov].round, size: o[:size], keep: o[:keep].round, bright: o[:bright], info: DabinTour.info, fonts: FONTS,
+      { n: pts.size, len: len.round(1), secs: (len / o[:speed] + Walk::SPIN + FADE).round, speed: o[:speed], eye: o[:eye].round, fov: o[:fov].round, size: o[:size], keep: o[:keep].round, bright: o[:bright], bg: o[:bg], info: DabinTour.info, fonts: FONTS,
         doors: (defined?(DabinDoorFit::Swing) ? true : false) }
     end
 
@@ -1002,7 +1286,7 @@ select{padding:6px;border:1px solid #cfd6e0;border-radius:7px;font-family:inheri
   <div class="tip">현장명은 화면 왼쪽 위, 업체명은 화면 가운데 아래에 나옵니다. 고객명은 화면에는 안 나오고, 내보내는 영상 파일 이름(현장명 고객명)에 들어갑니다. 비워 두면 나오지 않습니다.</div>
 </div>
 <div class="box">
-  <div class="row"><button class="go" onclick="sketchup.auto()">자동으로 길 만들기</button><button onclick="sketchup.pick()">직접 점 찍기</button><button onclick="sketchup.undo()">마지막 점 지우기</button><button class="del" onclick="sketchup.clear()">모두 지우기</button></div>
+  <div class="row"><button class="go" onclick="sketchup.auto()">자동으로 길 만들기</button><button onclick="sketchup.pick()">직접 점 찍기</button><button onclick="sketchup.undo()">마지막 점 지우기</button><button class="del" onclick="sketchup.clear()">길 초기화</button></div>
   <div class="tip"><b>자동</b>: 현관에서 출발할 곳을 클릭하고, 걸어갈 방향을 한 번 더 클릭하면 왼쪽 벽을 따라 한 바퀴 도는 길이 파란 선으로 그려집니다. 현관문은 닫아 두세요.<br><b>직접</b>: 지나갈 곳을 순서대로 클릭합니다. 자동으로 만든 길 뒤에 점을 더 찍을 수도 있습니다.</div>
   <div id="info" style="margin-top:10px"></div>
 </div>
@@ -1014,6 +1298,7 @@ select{padding:6px;border:1px solid #cfd6e0;border-radius:7px;font-family:inheri
     <label>벽에서 띄우기 <input type="number" id="keep" step="50" min="300" max="1200"></label>
     <label><input type="checkbox" id="bright"> 실내 밝게</label>
     <label>시야각 <input type="number" id="fov" step="5" min="35" max="100"></label>
+    <label>창밖 배경 <select id="bg"><option value="apt">아파트 단지</option><option value="city">도심</option><option value="night">야경</option><option value="none">없음</option></select></label>
     <label>영상 크기 <select id="size"><option value="720">1280×720 (빠름)</option><option value="1080">1920×1080 (선명)</option></select></label>
   </div>
   <div class="tip" id="doortip"></div>
@@ -1021,13 +1306,13 @@ select{padding:6px;border:1px solid #cfd6e0;border-radius:7px;font-family:inheri
 <div id="msg"></div>
 <script>
 function el(i){return document.getElementById(i);}
-function send(){sketchup.change(JSON.stringify({speed:parseFloat(el('speed').value)||0.8,eye:parseFloat(el('eye').value)||1500,fov:parseFloat(el('fov').value)||70,keep:parseFloat(el('keep').value)||600,bright:el('bright').checked?1:0,size:el('size').value,company:el('company').value,client:el('client').value,site:el('site').value,font:el('font').value}));}
+function send(){sketchup.change(JSON.stringify({speed:parseFloat(el('speed').value)||0.8,eye:parseFloat(el('eye').value)||1500,fov:parseFloat(el('fov').value)||70,keep:parseFloat(el('keep').value)||600,bright:el('bright').checked?1:0,bg:el('bg').value,size:el('size').value,company:el('company').value,client:el('client').value,site:el('site').value,font:el('font').value}));}
 function setMsg(t){el('msg').textContent=t;}
 function setState(s){el('info').textContent=s.n<2?('찍은 점 '+s.n+'개 — 두 군데 이상 찍어 주세요'):('찍은 점 '+s.n+'개 · 길이 '+s.len+'m · 약 '+s.secs+'초');
   ['speed','eye','fov','keep'].forEach(function(k){if(document.activeElement!==el(k))el(k).value=s[k];});el('bright').checked=!!s.bright;['company','client','site'].forEach(function(k){if(document.activeElement!==el(k))el(k).value=s.info[k]||'';});
-  el('font').innerHTML=s.fonts.map(function(f){return '<option'+(f==s.info.font?' selected':'')+'>'+f+'</option>';}).join('');el('size').value=String(s.size);
-  el('doortip').textContent=s.doors?'다빈 문 넣기로 넣은 여닫이문은 다가가면 열리고 지나가면 닫힙니다. 다른 문은 미리 열어 두세요.':'문 루비(다빈 문 넣기)가 꺼져 있어 문은 자동으로 열리지 않습니다. 문을 미리 열어 두세요.';}
-['speed','eye','fov','keep','bright','size','company','client','site','font'].forEach(function(k){el(k).onchange=send;});
+  el('font').innerHTML=s.fonts.map(function(f){return '<option'+(f==s.info.font?' selected':'')+'>'+f+'</option>';}).join('');el('size').value=String(s.size);el('bg').value=s.bg;
+  el('doortip').textContent=s.doors?'다빈 문 넣기로 넣은 여닫이문과 다빈 중문은 다가가면 열리고 지나가면 닫힙니다. 다른 문은 미리 열어 두세요.':'문 루비(다빈 문 넣기)가 꺼져 있어 문은 자동으로 열리지 않습니다. 문을 미리 열어 두세요.';}
+['speed','eye','fov','keep','bright','bg','size','company','client','site','font'].forEach(function(k){el(k).onchange=send;});
 document.addEventListener('keydown',function(e){if(e.key==' '&&!/^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName)){e.preventDefault();sketchup.space();}});
 setState(#{state.to_json});
 </script></body></html>
@@ -1051,6 +1336,7 @@ setState(#{state.to_json});
       m.set_attribute(DICT, 'site', v['site'].to_s[0, 60]) if v.key?('site') && m.get_attribute(DICT, 'site', '').to_s != v['site'].to_s[0, 60]
       Sketchup.write_default(DICT, 'keep', v['keep'].to_f) if v['keep'].to_f >= 300.0 && v['keep'].to_f <= 1200.0
       Sketchup.write_default(DICT, 'bright', [1, '1', true].include?(v['bright']) ? 1 : 0) if v.key?('bright')
+      Sketchup.write_default(DICT, 'bg', v['bg'].to_s) if BGS.key?(v['bg'].to_s) || v['bg'].to_s == 'none'
     end
 
     def self.show
