@@ -35,7 +35,46 @@ module DabinFurniture
       hv = Sketchup.read_default(DICT, 'up_half', 'none').to_s
       { n: [Sketchup.read_default(DICT, 'up_n', 0).to_i, 0].max, half: HALVES.key?(hv) ? hv : 'none', mods: raw.map { |m| fix(m) },
         mould: MOULDS.key?(ml) ? ml : 'in', hood_path: Sketchup.read_default(DICT, 'up_hood_path', '').to_s,
-        ep_l: Sketchup.read_default(DICT, 'up_ep_l', '0').to_s == '1', ep_r: Sketchup.read_default(DICT, 'up_ep_r', '0').to_s == '1' }
+        ep_l: Sketchup.read_default(DICT, 'up_ep_l', '0').to_s == '1', ep_r: Sketchup.read_default(DICT, 'up_ep_r', '0').to_s == '1',
+        hauto: Sketchup.read_default(DICT, 'up_hood_auto', 1).to_i == 1 }      # 후드를 아래 인덕션에 자동으로 맞출지 (후드를 손으로 만지면 꺼진다 · 새 박스를 인식하면 다시 켜진다)
+    end
+
+    # 상부장 박스 아래에 있는 인덕션의 가운데 (박스 왼쪽 끝에서의 가로 거리 mm). 없으면 nil.
+    #   하부장에 들어 있는 인덕션과 따로 넣은 인덕션(다빈 가전) 모두 찾는다. 박스 아래쪽에 걸친 묶음 안만 들여다본다 (모델 전체를 뒤지지 않는다)
+    def self.sense_cook(model, plan, dd)
+      et = DabinFurniture.et
+      w = plan[:w].to_f
+      zone = Geom::BoundingBox.new
+      [[0.0, -300.0], [w, -300.0], [w, dd + 700.0], [0.0, dd + 700.0]].each do |x, d|
+        q = plan[:origin].offset(plan[:right], x * MM).offset(plan[:out], d * MM)
+        [-1500.0, 0.0].each { |z| zone.add(Geom::Point3d.new(q.x, q.y, q.z + z * MM)) }
+      end
+      best = nil
+      walk = lambda do |ents, tr, depth|
+        ents.each do |e|
+          next unless (e.is_a?(Sketchup::Group) || e.is_a?(Sketchup::ComponentInstance)) && e.valid?
+          t = tr * e.transformation
+          if e.get_attribute('DabinAppliance', 'item').to_s == 'cooktop'
+            v = e.definition.bounds.center.transform(t) - plan[:origin]
+            x = (v % plan[:right]) / MM; d = (v % plan[:out]) / MM; z = v.z.to_f / MM
+            best = [x, z] if x > 0.0 && x < w && z < 0.0 && z > -1500.0 && d > -300.0 && d < dd + 700.0 && (best.nil? || z > best[1])
+            next
+          end
+          next if depth >= 4
+          if depth.zero?                                         # 맨 위 묶음은 박스 아래쪽에 걸친 것만
+            bb = Geom::BoundingBox.new
+            b0 = e.definition.bounds
+            (0..7).each { |i| bb.add(b0.corner(i).transform(t)) }
+            next if bb.intersect(zone).empty?
+          end
+          walk.call(e.definition.entities, t, depth + 1)
+        end
+      end
+      walk.call(model.active_entities, et, 0)
+      best && best[0]
+    rescue StandardError => e
+      DabinFurniture.log("인덕션 찾기 오류: #{e.class}: #{e.message}")
+      nil
     end
 
     def self.count(o, span)
@@ -99,11 +138,78 @@ module DabinFurniture
       ws = Array.new(nf, unit)
       ws.unshift(unit / 2.0) if half == 'l'
       ws.push(unit / 2.0) if half == 'r'
+      # 아래에 인덕션이 있으면 (자동일 때) 후드 통을 인덕션 가운데에 오게 놓고, 그 왼쪽·오른쪽 남은 자리를 나머지 통이 나눠 채운다.
+      #   통을 똑같은 폭으로만 나누면 통 경계 때문에 후드가 인덕션 가운데로 못 간다 (통 안에서 후드가 움직일 수 있는 폭이 몇 cm 뿐이라서)
+      ck = o[:cook] ? o[:cook].to_f : nil
+      ck = nil unless ck && ck > x0 && ck < x1
+      mwi = unit                                                   # 설정창이 '반통'을 가려내는 기준 폭
+      grid = nil
+      if ck && half.nil? && o[:n].to_i < 1
+        # 통 수 '자동': 문짝 폭이 고르게 나오도록 계산한다. 후드 통(문 두 짝)을 인덕션 가운데에 놓고, 왼쪽·오른쪽 남은 자리를 그 문 폭에 가장 가까운 문 수로 나눈다.
+        #   문 두 짝씩 한 통으로 묶고, 문이 한 짝 남으면 그 끝에 반통(문 한 짝)이 저절로 생긴다
+        ga = ck - x0; gb = x1 - ck
+        wt = (x1 - x0) / (2.0 * nf)                                 # 보통 문 폭 (통 수 자동일 때의 문 한 짝)
+        best = nil
+        nmax = [((x1 - x0) / 310.0).floor, 24].min
+        (0..nmax).each do |dl|                                      # 후드 통 왼쪽의 문 수
+          (0..nmax).each do |dr|                                    # 후드 통 오른쪽의 문 수
+            next if (dl + dr + 2) * 310.0 > x1 - x0 + 1.0 || (dl + dr + 2) * 560.0 < x1 - x0 - 1.0
+            # 후드 통의 문 폭 hh 를 정하면 왼쪽·오른쪽 문 폭이 정해진다. 세 폭이 가장 고른 hh 를 찾는다
+            cands = [(ga + gb) / (dl + dr + 2.0)]
+            cands << ga / (dl + 1.0) << gb / (dr + 1.0)
+            cands << ga if dl.zero?
+            cands << gb if dr.zero?
+            cands.each do |hh|
+              hh = [[hh, 320.0].max, 520.0].min
+              next if hh > ga + 0.01 || hh > gb + 0.01
+              next if dl.zero? && ga - hh > 1.0
+              next if dr.zero? && gb - hh > 1.0
+              wl = dl.positive? ? (ga - hh) / dl : hh; wr = dr.positive? ? (gb - hh) / dr : hh
+              next if wl < 310.0 || wl > 560.0 || wr < 310.0 || wr > 560.0
+              sp = [wl, hh, wr].max - [wl, hh, wr].min
+              sc = sp + ((ga + gb) / (dl + dr + 2.0) - wt).abs * 0.25          # 문 폭이 고를수록, 그리고 보통 문 폭에 가까울수록 좋다
+              best = [sc, dl, dr, hh, wl, wr] if best.nil? || sc < best[0] - 0.001
+            end
+          end
+        end
+        if best
+          _sc, dl, dr, hh, wl, wr = best
+          lw = (dl.odd? ? [wl] : []) + Array.new(dl / 2, wl * 2.0)
+          rw = Array.new(dr / 2, wr * 2.0) + (dr.odd? ? [wr] : [])
+          grid = lw + [hh * 2.0] + rw
+        end
+      end
+      if grid
+        ws = grid
+        nf = ws.size
+        mwi = ws.select { |v| v > 600.0 }.min || ws.min
+      elsif ck && half.nil?
+        hw = [[unit, 640.0].max, x1 - x0].min                       # 후드 통 폭 (후드 598 + 옆판)
+        a = ck - hw / 2.0; b = ck + hw / 2.0
+        (b += x0 - a; a = x0) if a < x0
+        (a -= b - x1; b = x1) if b > x1
+        a = [a, x0].max
+        ll = a - x0; rr = x1 - b; rest = nf - 1
+        nl = ll + rr > 1.0 ? (rest * ll / (ll + rr)).round : 0
+        nl = [[nl, (ll >= 300.0 ? 1 : 0)].max, rest - (rr >= 300.0 ? 1 : 0)].min
+        nl = [[nl, 0].max, rest].min
+        nl = 0 if ll < 300.0
+        nr = rr < 300.0 ? 0 : rest - nl
+        a = x0 if nl.zero?                                          # 옆에 통이 못 들어가는 좁은 자리는 후드 통이 끝까지 차지한다 (후드는 통 안에서 인덕션 쪽으로 옮긴다)
+        b = x1 if nr.zero?
+        cw = Array.new(nl, nl.zero? ? 0.0 : (a - x0) / nl) + [b - a] + Array.new(nr, nr.zero? ? 0.0 : (x1 - b) / nr)
+        if cw.size == nf                                            # 통 수는 정한 그대로일 때만 (못 맞추는 좁은 박스는 똑같은 폭으로 나누고, 후드만 통 안에서 인덕션 쪽으로 옮긴다)
+          ws = cw
+          mwi = ws.min
+        end
+      end
       n = ws.size
       mods = []; doors = []
+      kc = ck ? (0...n).find { |k| a = x0 + ws[0, k].sum; ck >= a && ck < a + ws[k] } : nil
       n.times do |k|
         m = o[:mods][k] || fix({})
         mw = ws[k]; xa = x0 + ws[0, k].sum; xb = xa + mw
+        m = m.merge('hood' => (k == kc ? 1 : 0), 'hx' => (k == kc ? (ck - (xa + xb) / 2.0).round : 0)) if kc
         qa = k.zero? && cl ? ca : xa; qb = k == n - 1 && cr ? cb : xb        # 코너에 닿는 끝 통은 통만 코너까지 길어진다 (문 폭은 그대로)
         ia = qa + T; ib = qb - T
         tag = "#{k + 1}통"
@@ -134,6 +240,10 @@ module DabinFurniture
             pt << ["#{tag} 밑판(오른쪽)", :body, hb2, ib, cd0, cd1, zb, zb + T] if ib - hb2 > 1.0
           end
           out[:hoods] << { name: "#{tag} 후드", xc: hxc, x: [ia, ib], z: zb, h: HOOD_H }
+          if k == kc
+            off = (ck - hxc).round
+            out[:notes] << (off.abs <= 1 ? "후드를 아래 인덕션 가운데에 맞췄습니다." : "후드를 인덕션 쪽으로 끝까지 옮겼지만 #{off.abs}mm 어긋납니다 (통 안에 후드가 다 들어가야 해서) — 통 수를 바꿔 보세요.")
+          end
           out[:notes] << "#{tag}: 통 안쪽 폭 #{(ib - ia).round} 이 후드 폭 598 보다 좁습니다. 통 수를 줄여 주세요." if xb - xa - 2 * T < 598.0
         else
           hood = false
@@ -155,7 +265,7 @@ module DabinFurniture
         end
         mods << { x: [xa, xb], hood: hood, hxc: hxc.round(1), hoff: hoff.round, hlim: hlim.round, ns: ns, dn: dn, dw: dw.round(1) }
       end
-      out[:info] = { n: n, nf: nf, half: half, mw: unit.round(1), mods: mods, doors: doors, fills: fills, df: df, hb: hb }
+      out[:info] = { n: n, nf: nf, half: half, mw: mwi.round(1), mods: mods, doors: doors, fills: fills, df: df, hb: hb }
       out[:notes] << "온통 #{nf}개#{half ? " + 반통 1개 (#{half == 'l' ? '왼쪽' : '오른쪽'} 끝)" : ''} · 온통 폭 #{unit.round} · 문 틈 #{GAP.round} · 문은 통보다 #{DROP.round} 내려옵니다 (손잡이 없음)."
       out[:notes] << "#{MOULDS[ml]}#{ml == 'in' ? ' (문 위로 20 보임)' : (ml == 'surround' ? ' (위 60, 문과 같은 면)' : '')}."
       unless out[:hoods].empty?
@@ -422,7 +532,16 @@ module DabinFurniture
         @cn ||= Upper.sense(Sketchup.active_model, plan, @box[:h], @box[:d], @box[:ents].grep(Sketchup::Group), nil, (@box[:sset] ? @box[:uid] : nil))
       end
 
-      def result; Upper.calc(Upper.opts.merge(cl: corners[:l], cr: corners[:r]), *size); end
+      # 박스 아래의 인덕션 자리: 박스를 인식했을 때 한 번만 찾는다
+      def cook_x
+        @cook = [Upper.sense_cook(Sketchup.active_model, plan, @box[:d])] unless @cook
+        @cook[0]
+      end
+
+      def result
+        o = Upper.opts
+        Upper.calc(o.merge(cl: corners[:l], cr: corners[:r], cook: (o[:hauto] ? cook_x : nil)), *size)
+      end
 
       def changed
         Panel.push(self)
@@ -467,6 +586,8 @@ module DabinFurniture
           end
           @box = Closet.open_sets(model, @box, 'upper') if defined?(Closet) && Closet.respond_to?(:open_sets)      # 근처의 상부장 세트는 다리별로 잠깐 풀어 놓고 만든다 (끝에 다시 합친다)
           uo = Upper.opts
+          @cook = nil                                              # (박스가 나뉘었을 수 있으니 인덕션 자리는 지금 박스로 다시 찾는다)
+          uo = uo.merge(cook: cook_x) if uo[:hauto]                 # 미리보기와 똑같이: 후드를 아래 인덕션에 맞춘다
           uo = uo.merge(cl: (@box[:pre] || {})[:l], cr: (@box[:pre] || {})[:r]) if @box[:trim]
           Build.build(model, plan, @box[:h], @box[:d], uo, @box[:ents].grep(Sketchup::Group))
           gone = @box[:ents].select(&:valid?)
@@ -548,7 +669,9 @@ module DabinFurniture
         n = res[:info][:n].to_i
         { w: w.round(1), h: h.round(1), d: d.round(1), ghost: tool.ghost?, n: n, nf: res[:info][:nf].to_i, auto: o[:n].zero?, half: o[:half], mould: o[:mould],
           ep_l: o[:ep_l], ep_r: o[:ep_r], hood_file: File.exist?(o[:hood_path]) ? File.basename(o[:hood_path]) : '',
-          mods: (0...n).map { |k| o[:mods][k] || Upper.fix({}) }, info: res[:info],
+          hauto: (o[:hauto] && res[:info][:mods].any? { |q| q[:hood] } && res[:notes].any? { |t| t.include?('인덕션') }) ? 1 : 0,
+          # 후드가 인덕션에 자동으로 맞춰져 있을 때는 그 자리(통·좌우)를 통 구성에도 그대로 실어 보낸다 → 그 상태에서 손으로 옮기면 거기서부터 움직인다
+          mods: (0...n).map { |k| mm = o[:mods][k] || Upper.fix({}); im = res[:info][:mods][k]; o[:hauto] && im ? mm.merge('hood' => (im[:hood] ? 1 : 0), 'hx' => im[:hoff].to_i) : mm }, info: res[:info],
           parts: res[:parts].map { |q| [q[1].to_s] + q[2, 6].map { |v| v.round(1) } }, notes: DabinFurniture::Hub.door_notes(res[:parts]) + res[:notes], error: res[:error] }
       end
 
@@ -593,9 +716,9 @@ label{display:inline-flex;align-items:center;gap:5px;margin-right:12px}
     <div class="line"><b>후드</b><div class="chips" id="hood"></div></div>
     <div class="line" id="hxrow"><b>후드 위치</b><div class="chips"><button onclick="hmove(-1)">◀</button><span class="num" id="hx" style="min-width:120px"></span><button onclick="hmove(1)">▶</button><button onclick="hmove(0)">가운데</button></div></div>
   </div>
-  <div class="box"><h4>통 수 (가로에 맞춰 자동 · ← → 키로도 바꿉니다)</h4>
-    <div class="chips"><button onclick="sketchup.step(-1)">◀</button><b id="cn" style="min-width:130px;text-align:center;font-size:14px"></b><button onclick="sketchup.step(1)">▶</button><button id="cauto" onclick="sketchup.auto()">자동</button></div>
-    <div class="line" style="margin-top:8px"><b>반통</b><div class="chips" id="half"></div></div>
+  <div class="box"><h4>통 수</h4>
+    <div class="chips"><button onclick="sketchup.step(-1)" title="통 하나 빼기 (← 키)">−</button><b id="cn" style="min-width:130px;text-align:center;font-size:14px"></b><button onclick="sketchup.step(1)" title="통 하나 추가 (→ 키)">+</button><button id="cauto" onclick="sketchup.auto()" title="가로에 맞춰 자동으로 채우기">자동</button></div>
+    <div class="line" style="margin-top:8px"><b>반통</b><div class="chips"><button id="hadd" onclick="send({half:(S.half=='none'?'r':'none')})" title="문 한 짝짜리 반통을 끝에 넣습니다. 그림에서 반통을 반대쪽으로 끌면 그쪽 끝으로 갑니다"></button></div></div>
     <h4 style="margin-top:10px">위 몰딩</h4><div class="chips" id="mould"></div>
     <h4 style="margin-top:10px">옆 마감</h4><label><input type="checkbox" id="ep_l"> 왼쪽 EP</label><label><input type="checkbox" id="ep_r"> 오른쪽 EP</label>
   </div>
@@ -607,7 +730,13 @@ var MOULDS=#{MOULDS.to_json},HALVES=#{HALVES.to_json},S=null,SEL=0;
 function el(i){return document.getElementById(i);}
 function send(x){var v={mods:S.mods,mould:S.mould,half:S.half};if(x)for(var k in x)v[k]=x[k];sketchup.change(JSON.stringify(v));}
 function cur(){return S.mods[SEL]||S.mods[0];}
-function hmove(by){var m=cur(),im=(S.info.mods||[])[SEL]||{},L=im.hlim||0,v=by==0?0:(im.hoff||0)+by*10;m.hx=Math.max(-L,Math.min(L,v));send();}
+function hmove(by){var m=cur(),im=(S.info.mods||[])[SEL]||{},L=im.hlim||0,v=by==0?0:(im.hoff||0)+by*10;m.hx=Math.max(-L,Math.min(L,v));send({hman:1});}
+// 통을 고르고 Delete 를 누르면 그 통을 뺀다 (남은 통이 그 자리를 나눠 채운다). 반통을 빼면 반통이 없어진다. 마지막 한 통은 빼지 않는다
+document.addEventListener('keydown',function(e){if(e.key!='Delete'||!S)return;if(/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName))return;
+  var ms=(S.info&&S.info.mods)||[];if(ms.length<2||SEL<0||SEL>=S.mods.length)return;e.preventDefault();
+  var hi=-1;for(var q=0;q<ms.length;q++){if((ms[q].x[1]-ms[q].x[0])<S.info.mw-1)hi=q;}
+  var i=SEL;S.mods.splice(i,1);if(SEL>=S.mods.length)SEL=S.mods.length-1;
+  if(i==hi&&S.half!='none')send({half:'none'});else send({n:S.nf-1});});
 function swap(by){var j=SEL+by;if(j<0||j>=S.mods.length)return;var t=S.mods[SEL];S.mods[SEL]=S.mods[j];S.mods[j]=t;SEL=j;send();}
 function bump(by){var m=cur();m.sh=Math.max(0,Math.min(4,(m.sh||0)+by));send();}
 function chips(id,list,val,fn){var h='';list.forEach(function(q){h+='<button data-k="'+q[0]+'" class="'+(String(q[0])==String(val)?'on':'')+'">'+q[1]+'</button>';});el(id).innerHTML=h;
@@ -622,7 +751,7 @@ function pic(){var o='',W=S.w,H=S.h,k=Math.min(640/W,190/H),x0=(680-W*k)/2,by=21
   (f.doors||[]).forEach(function(d){o+=R(d[0],d[1],d[2],d[3],'#1f64d6','#1f64d6',1,'fill-opacity="0.05" stroke-dasharray="5 4"');});
   (f.mods||[]).forEach(function(m,i){var on=i==SEL;o+='<rect data-i="'+i+'" x="'+(x0+m.x[0]*k)+'" y="'+(by-H*k)+'" width="'+((m.x[1]-m.x[0])*k)+'" height="'+(H*k)+'" fill="#1f64d6" fill-opacity="'+(on?0.07:0)+'" stroke="'+(on?'#1f64d6':'none')+'" stroke-width="2.4" style="cursor:pointer"/>';
     o+='<text x="'+(x0+(m.x[0]+m.x[1])/2*k)+'" y="'+(by+17)+'" font-size="12" font-weight="bold" fill="'+(on?'#1f64d6':'#4a5564')+'" text-anchor="middle">'+(i+1)+'통'+((m.x[1]-m.x[0])<f.mw-1?'(반)':'')+' · '+Math.round(m.x[1]-m.x[0])+'</text>';});
-  o+='<text x="340" y="'+(by+31)+'" font-size="11.5" fill="#7a8494" text-anchor="middle">전체 '+Math.round(W)+' × '+Math.round(H)+' — 통을 누르면 그 통의 선반·후드를 바꿉니다 (점선 = 문)</text>';
+  o+='<text x="340" y="'+(by+31)+'" font-size="11.5" fill="#7a8494" text-anchor="middle">전체 '+Math.round(W)+' × '+Math.round(H)+' — 통을 누르면 그 통의 선반·후드를 바꿉니다 · Delete = 그 통 빼기 (점선 = 문)</text>';
   o+='<rect id="mk" x="0" y="'+(by-H*k-4)+'" width="4" height="'+(H*k+8)+'" rx="2" fill="#f08a24" style="display:none;pointer-events:none"/>';PG={x0:x0,k:k};
   (S.parts||[]).forEach(function(p){if(p[0]!='door'||p[2]-p[1]<80||p[6]-p[5]<60)return;o+='<text x="'+(x0+(p[1]+p[2])/2*k)+'" y="'+(by-(p[5]+p[6])/2*k+(p[6]-p[5]>400?-14:4))+'" font-size="10.5" font-weight="bold" fill="#1857c2" text-anchor="middle" style="pointer-events:none">'+Math.round(p[2]-p[1])+'</text>';});
   el('pic').innerHTML=o;}
@@ -635,17 +764,19 @@ el('pic').onmousedown=function(e){if(!PG||!S)return;var i=modAt(svgX(e));if(i<0)
 document.addEventListener('mousemove',function(e){if(!DRAG)return;if(Math.abs(e.clientX-DRAG.x)>6)DRAG.mv=true;var mk=el('mk');if(!mk)return;var d=DRAG.mv?dropAt(svgX(e)):null;
   if(d&&d.to!=DRAG.i){mk.setAttribute('x',PG.x0+d.lx*PG.k-2);mk.style.display='';el('pic').style.cursor='grabbing';}else{mk.style.display='none';}});
 document.addEventListener('mouseup',function(e){if(!DRAG)return;var g=DRAG,d=g.mv?dropAt(svgX(e)):null;DRAG=null;el('pic').style.cursor='';
-  if(d&&d.to!=g.i&&g.i<S.mods.length&&d.to<S.mods.length){var m=S.mods.splice(g.i,1)[0];S.mods.splice(d.to,0,m);SEL=d.to;if(typeof SELC!='undefined')SELC='a';send();}
+  var hq=-1,mq=(S.info&&S.info.mods)||[];if(S.half!='none'){for(var q=0;q<mq.length;q++){if((mq[q].x[1]-mq[q].x[0])<S.info.mw-1)hq=q;}}
+  if(d&&d.to!=g.i&&g.i==hq){var side=(d.to<mq.length/2)?'l':'r',mm=S.mods.splice(g.i,1)[0];if(side=='l')S.mods.unshift(mm);else S.mods.push(mm);SEL=(side=='l')?0:S.mods.length-1;send({half:side});}      // 반통을 끌면 그쪽 끝으로 간다
+  else if(d&&d.to!=g.i&&g.i<S.mods.length&&d.to<S.mods.length){var m=S.mods.splice(g.i,1)[0];S.mods.splice(d.to,0,m);SEL=d.to;if(typeof SELC!='undefined')SELC='a';send();}
   else{SEL=g.i;if(typeof SELC!='undefined')SELC=g.c;setState(S);}});
 
 function setState(s){S=s;if(SEL>=s.mods.length)SEL=s.mods.length-1;if(SEL<0)SEL=0;var m=cur();
   el('size').textContent=s.ghost?'예시 크기 — 박스 앞면을 클릭하면 그 자리에 만듭니다':'박스 '+Math.round(s.w)+' × '+Math.round(s.h)+' × '+Math.round(s.d);
   el('selttl').textContent=(SEL+1)+'통 (그림에서 통을 눌러 고릅니다)';
   var im=(s.info.mods||[])[SEL]||{};el('sh').textContent=m.sh+(im.ns!=m.sh?' → '+im.ns:'');
-  el('hxrow').style.display=im.hood?'flex':'none';el('hx').textContent=!im.hoff?'가운데':(im.hoff<0?'왼쪽으로 ':'오른쪽으로 ')+Math.abs(im.hoff);
-  chips('hood',[[0,'없음'],[1,'하츠 IB60S-HZ(D) 하이드 600']],m.hood||0,function(v){m.hood=+v;send();});
+  el('hxrow').style.display=im.hood?'flex':'none';el('hx').textContent=s.hauto?'인덕션에 맞춤':!im.hoff?'가운데':(im.hoff<0?'왼쪽으로 ':'오른쪽으로 ')+Math.abs(im.hoff);
+  chips('hood',[[0,'없음'],[1,'하츠 IB60S-HZ(D) 하이드 600']],m.hood||0,function(v){m.hood=+v;send({hman:1});});
   el('cn').textContent=s.nf+'통'+(s.half!='none'?' + 반통':'')+' · 한 통 '+Math.round(s.info.mw);el('cauto').className=s.auto?'on':'';
-  var hv=[];for(var k3 in HALVES)hv.push([k3,HALVES[k3]]);chips('half',hv,s.half,function(v){send({half:v});});
+  el('hadd').textContent=(s.half=='none')?'+ 반통 추가':'− 반통 빼기';el('hadd').className=(s.half=='none')?'':'on';
   var ml=[];for(var k2 in MOULDS)ml.push([k2,MOULDS[k2]]);chips('mould',ml,s.mould,function(v){send({mould:v});});
   el('ep_l').checked=s.ep_l;el('ep_r').checked=s.ep_r;
   var n='';if(s.error)n+='<div class="err">'+s.error+'</div>';(s.notes||[]).forEach(function(t){n+='<div>· '+t+'</div>';});el('notes').innerHTML=n;pic();}
@@ -664,12 +795,14 @@ setState(#{state(tool).to_json});
           {}
         end
         if v['reset'].to_i == 1                                     # 초기화: 통 구성만 처음으로 (통 수 자동 · 반통 없음 · 통마다의 선반·후드 구성 기본). 몰딩·EP 는 그대로
-          Sketchup.write_default(DICT, 'up_mods', '[]'); Sketchup.write_default(DICT, 'up_n', 0); Sketchup.write_default(DICT, 'up_half', 'none')
+          Sketchup.write_default(DICT, 'up_mods', '[]'); Sketchup.write_default(DICT, 'up_n', 0); Sketchup.write_default(DICT, 'up_half', 'none'); Sketchup.write_default(DICT, 'up_hood_auto', 1)
           return
         end
         Sketchup.write_default(DICT, 'up_mods', v['mods'].map { |m| Upper.fix(m) }.to_json.gsub('"', "'")) if v['mods'].is_a?(Array)
         Sketchup.write_default(DICT, 'up_mould', v['mould'].to_s) if MOULDS.key?(v['mould'].to_s)
         Sketchup.write_default(DICT, 'up_half', v['half'].to_s) if HALVES.key?(v['half'].to_s)
+        Sketchup.write_default(DICT, 'up_n', [[v['n'].to_i, 1].max, 12].min) if v.key?('n')
+        Sketchup.write_default(DICT, 'up_hood_auto', 0) if v['hman'].to_i == 1      # 후드를 손으로 켜고 끄거나 옮겼다: 그때부터는 손으로 정한 대로      # 통을 Delete 로 뺐을 때: 남은 통 수로
         %w[ep_l ep_r].each { |k| Sketchup.write_default(DICT, "up_#{k}", v[k].to_s) if %w[0 1].include?(v[k].to_s) }
       end
 
@@ -687,6 +820,7 @@ setState(#{state(tool).to_json});
         dlg.add_action_callback('step') { |_ctx, by| tool.step(by.to_i) }
         dlg.add_action_callback('auto') do |_ctx|
           Sketchup.write_default(DICT, 'up_n', 0)
+          Sketchup.write_default(DICT, 'up_half', 'none')            # 자동: 반통도 알아서 (문짝 폭이 고르게 나오도록 계산한다)
           tool.changed
         end
         dlg.add_action_callback('pick') do |_ctx|
