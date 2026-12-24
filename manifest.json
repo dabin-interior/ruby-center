@@ -1,15 +1,15 @@
 {
-  "published": "2026-12-24 16:32",
+  "published": "2026-12-24 16:42",
   "plugins": [
     {
       "id": "dabin_appliance",
-      "name": "[가구·가전] 가전",
+      "name": "가전",
       "desc": "가전 품번을 고르면 그 품번의 실제 치수와 문 구성대로 가전을 넣습니다. (첫 버전: 삼성 키친핏 냉장고)",
       "files": [
         [
           "dabin_appliance.rb",
-          "0ba89ec69dc852f38601ddd646506478d1a8a1a3",
-          1024
+          "1f92ff8f8590b36a53cb59743a601ce5ce02f090",
+          1007
         ],
         [
           "dabin_appliance/aircon.rb",
@@ -71,13 +71,13 @@
     },
     {
       "id": "dabin_arch",
-      "name": "[도어·창] 아치게이트",
+      "name": "아치게이트",
       "desc": "위가 뚫린 개구부의 안쪽 옆면을 클릭하면 아치게이트(9mm 문선, 앞뒤 12mm)를 만들고 위 인방을 막는 도구",
       "files": [
         [
           "dabin_arch.rb",
-          "55363c10e544e2cc5d41772ecef0c66759eac017",
-          1010
+          "39361ac04014f6cc0ae458e7a45d6f0e26485e15",
+          996
         ],
         [
           "dabin_arch/cursor.png",
@@ -109,13 +109,13 @@
     },
     {
       "id": "dabin_baseboard",
-      "name": "[마감] 걸레받이",
+      "name": "걸레받이",
       "desc": "벽 아래 가로선에 마우스를 올리면 좌우 끝을 인식해 걸레받이를 미리 보여주고, 클릭하면 넣습니다.",
       "files": [
         [
           "dabin_baseboard.rb",
-          "ca02a229813813271b8ebe5f96a12946dbbeb59d",
-          1023
+          "e63c858c904444f1a448d20f702088585060d7fe",
+          1014
         ],
         [
           "dabin_baseboard/icon.png",
@@ -291,13 +291,13 @@
     },
     {
       "id": "dabin_cove",
-      "name": "[조명·소품] 간접등",
+      "name": "간접등",
       "desc": "상부장 하단·신발장 하단·커튼박스처럼 등기구가 안 보이는 간접등을, 빛 띠와 빛 번짐으로 표현해 넣습니다.",
       "files": [
         [
           "dabin_cove.rb",
-          "28871445ddbc24d6010ff692cb28bfbc39275af7",
-          1018
+          "f04717f544f7124ac7a31a17d49c4f5bc3afd3f8",
+          1001
         ],
         [
           "dabin_cove/cursor.png",
@@ -373,13 +373,13 @@
     },
     {
       "id": "dabin_curtain",
-      "name": "[조명·소품] 커튼",
+      "name": "커튼",
       "desc": "벽에 마우스를 올리면 양옆 벽까지 폭을 인식해 물결 커튼을 만들고, 창호 앞에 블라인드를 답니다. 버튼으로 열고 닫습니다.",
       "files": [
         [
           "dabin_curtain.rb",
-          "799a3873a1652941c1f60a4ca7888b7e007fc753",
-          1043
+          "2d1e024f11652d456b7bba63417c2be632244f33",
+          1026
         ],
         [
           "dabin_curtain/icon_blind.png",
@@ -416,13 +416,13 @@
     },
     {
       "id": "dabin_doorfit",
-      "name": "[도어·창] 문 넣기",
+      "name": "문 넣기",
       "desc": "벽 개구부의 경첩 쪽 꼭지점을 클릭하면 문·문틀 소스를 벽두께와 개구부 크기에 맞춰 넣습니다.",
       "files": [
         [
           "dabin_doorfit.rb",
-          "daeced208a1e4bf92d393289c77de6eb29ab490f",
-          1011
+          "4d3ffb9b3865d4d59966593563287632e54451a2",
+          997
         ],
         [
           "dabin_doorfit/cursor_fit.png",
@@ -568,13 +568,13 @@
     },
     {
       "id": "dabin_furniture",
-      "name": "[가구·가전] 가구",
+      "name": "가구",
       "desc": "통·문·옆 마감(EP)·몰딩·목대·선반을 칸마다 골라 가구를 만듭니다. 첫 버전은 상부장입니다.",
       "files": [
         [
           "dabin_furniture.rb",
-          "e5a88d13f3684919b53d0aaafdf350beec36e0c7",
-          1011
+          "1dc543ee9e0022993c50ce0cb9fd33b94794280e",
+          994
         ],
         [
           "dabin_furniture/closet.rb",
@@ -705,13 +705,13 @@
     },
     {
       "id": "dabin_hinge",
-      "name": "[벽·천장] 경첩자리",
+      "name": "경첩자리",
       "desc": "벽 끝 면을 클릭하면 맞은편 벽에서 경첩자리(기본 30)가 튀어나옵니다. 방향키로 치수, 탭으로 나오는 쪽을 바꿉니다.",
       "files": [
         [
           "dabin_hinge.rb",
-          "30340a7653d5e06c381c9dadedb990756e80cd55",
-          1019
+          "5e8701c6f24bbf4341c42ecd4634b706e09d6526",
+          1005
         ],
         [
           "dabin_hinge/cursor.png",
@@ -742,13 +742,13 @@
     },
     {
       "id": "dabin_jungmun",
-      "name": "[도어·창] 중문",
+      "name": "중문",
       "desc": "개구부 옆면을 클릭하면 옵션에 맞춰 중문(3연동 등)을 치수에 맞게 그려 넣습니다.",
       "files": [
         [
           "dabin_jungmun.rb",
-          "37c6f009dab2ff81a0629f75909fd200de8ad565",
-          984
+          "16075b5225b9f1e690026873a64b1ead5cdbf83d",
+          970
         ],
         [
           "dabin_jungmun/core.rb",
@@ -810,13 +810,13 @@
     },
     {
       "id": "dabin_library",
-      "name": "[조명·소품] 소스 보관함",
+      "name": "소스 보관함",
       "desc": "자주 쓰는 소스를 탭(폴더)별로 모아 두고, 다른 작업에서 바로 불러와 넣습니다.",
       "files": [
         [
           "dabin_library.rb",
-          "edefdc2396f26c7cbec807f8e7d2de8d05f57cf7",
-          1004
+          "7ef0b633f79f80cdba1e66c7081e69331d8ba7d5",
+          987
         ],
         [
           "dabin_library/cursor.png",
@@ -1347,13 +1347,13 @@
     },
     {
       "id": "dabin_light",
-      "name": "[조명·소품] 소스넣기",
+      "name": "소스넣기",
       "desc": "조명 종류와 크기를 고른 뒤 천장을 클릭하면, 타공(개구부)을 내고 조명을 넣습니다.",
       "files": [
         [
           "dabin_light.rb",
-          "a9b4116e952e2e2f7b8dc7d94cb07245cced8c75",
-          988
+          "07c6ee30b1ec6d3fd5171559524d200c935d0434",
+          971
         ],
         [
           "dabin_light/_dump_tall.txt",
@@ -1524,13 +1524,13 @@
     },
     {
       "id": "dabin_lintel",
-      "name": "[벽·천장] 인방막기",
+      "name": "인방막기",
       "desc": "뚫린 인방(문 윗부분)의 안쪽 면을 클릭하면 반대쪽까지 채워서 막는 도구",
       "files": [
         [
           "dabin_lintel.rb",
-          "08b5fee21257e005496c43f0a813d2e02ad02139",
-          1057
+          "bacab4c396ecb1638ee06488c136c7941f8012c6",
+          1043
         ],
         [
           "dabin_lintel/cursor.png",
@@ -1562,13 +1562,13 @@
     },
     {
       "id": "dabin_partition",
-      "name": "[도어·창] 유리파티션",
+      "name": "유리파티션",
       "desc": "그려 둔 면을 고르고 누르면, 그 면 모양대로 유리파티션(벽·천장·바닥에 닿는 변에 ㄷ자 프레임 + 유리)을 만드는 도구",
       "files": [
         [
           "dabin_partition.rb",
-          "cce7b2bd263f11b5934fe08c0bd02af1a5840400",
-          1051
+          "58640a88979de74beb99d3c11cd373f919173442",
+          1037
         ],
         [
           "dabin_partition/cursor.png",
@@ -1594,13 +1594,13 @@
     },
     {
       "id": "dabin_people",
-      "name": "[조명·소품] 사람",
+      "name": "사람",
       "desc": "바닥을 클릭해 사람을 배치하면, 팔다리를 움직이며 방 안을 걸어 다닙니다. 벽을 만나면 방향을 바꿉니다.",
       "files": [
         [
           "dabin_people.rb",
-          "2458c3d5b28d42d57d70416b02e4eee5bc87c593",
-          1015
+          "e5666ec665ea51cba1873beffd8ddc5746ae9a0d",
+          998
         ],
         [
           "dabin_people/body.rb",
@@ -1641,13 +1641,13 @@
     },
     {
       "id": "dabin_proposal",
-      "name": "[제안·영상] 제안서",
+      "name": "제안서",
       "desc": "스케치업 화면을 자동으로 캡처해 평면도·아이소메트릭·조명 배치도·구역별 마감재/조명/재사용 표가 들어간 인테리어 제안서(A4 가로)를 만드는 도구",
       "files": [
         [
           "dabin_proposal.rb",
-          "69a54c4643e2a7d0f0f3fcee54ff0d594c36a369",
-          1081
+          "e7e2ac63dc9a56e29b91eade21bef13be009f07e",
+          1064
         ],
         [
           "dabin_proposal/icon.png",
@@ -1683,13 +1683,13 @@
     },
     {
       "id": "dabin_purge",
-      "name": "[관리] 정리",
+      "name": "정리",
       "desc": "",
       "files": [
         [
           "dabin_purge.rb",
-          "f5d0887d05401968d942332603492c6835c4afa8",
-          612
+          "82fd33b333bbe98a0ed8814d55915d957461e499",
+          603
         ],
         [
           "dabin_purge/icon.png",
@@ -1705,13 +1705,13 @@
     },
     {
       "id": "dabin_sash",
-      "name": "[도어·창] 샤시 넣기",
+      "name": "샤시 넣기",
       "desc": "샤시 종류와 비율(1:1, 1:2, 1:2:1 …)을 정하고 개구부의 꼭짓점과 대각선 꼭짓점을 클릭하면, 그 크기와 비율에 맞춘 샤시를 넣는 도구",
       "files": [
         [
           "dabin_sash.rb",
-          "7cefe365bf537653e8d5607114d6d8fc516f3d6e",
-          1036
+          "18087c868a33e7aecc1e00cfd3898df1119e2d58",
+          1022
         ],
         [
           "dabin_sash/cursor.png",
@@ -1742,13 +1742,13 @@
     },
     {
       "id": "dabin_slab",
-      "name": "[벽·천장] 천장·바닥",
+      "name": "천장·바닥",
       "desc": "벽으로 둘러싸인 빈 방에 마우스를 올리면 테두리를 알아서 인식해 천장(300)이나 바닥(200)을 만듭니다.",
       "files": [
         [
           "dabin_slab.rb",
-          "f52b7f33a14fcece27e6b37e6bdf807943b2c3d1",
-          1014
+          "c93d0ff35f29befb68c8a1e982e466be651aa143",
+          1000
         ],
         [
           "dabin_slab/cursor_sink.png",
@@ -1831,13 +1831,13 @@
     },
     {
       "id": "dabin_tile_finish",
-      "name": "[마감] 타일 마감",
+      "name": "타일 마감",
       "desc": "타일 마감층 및 ㄱ자 젠다이, 졸리컷, 인조대리석 상판 및 조적파티션을 생성합니다.",
       "files": [
         [
           "dabin_tile_finish.rb",
-          "2159cf5b97454197009e2108f18f16c62f02b967",
-          1037
+          "48ce495c4b16b88973fcee07dcf30bb8b3adbec4",
+          1028
         ],
         [
           "dabin_tile_finish/bar_keep.rb",
@@ -2112,13 +2112,13 @@
     },
     {
       "id": "dabin_tour",
-      "name": "[제안·영상] 둘러보기",
+      "name": "둘러보기",
       "desc": "",
       "files": [
         [
           "dabin_tour.rb",
-          "42a9db2b2fd5438b54915d91c064daf8151c527c",
-          623
+          "d8c276fc80c2e9958bbc3f666167fd1682c90071",
+          606
         ],
         [
           "dabin_tour/bg_apt.jpg",
@@ -2159,13 +2159,13 @@
     },
     {
       "id": "dabin_well",
-      "name": "[벽·천장] 우물천장",
+      "name": "우물천장",
       "desc": "천장에 마우스를 올리면 우물천장(등박스)을 미리 보여주고, 클릭하면 천장을 파서 만듭니다.",
       "files": [
         [
           "dabin_well.rb",
-          "457119d94f35993b3bbdb152970afb4e931bd67e",
-          998
+          "e683c3e1c8f0d9851683d148bb84172c883b0928",
+          984
         ],
         [
           "dabin_well/icon.png",
