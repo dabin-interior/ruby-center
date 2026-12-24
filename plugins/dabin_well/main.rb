@@ -38,7 +38,7 @@ module DabinWell
 
   # 설정 항목: [이름, 기본값, 최소, 최대]
   def self.fields
-    { 'w' => ['가로', 1000.0, 100.0, 20000.0], 'l' => ['세로', 1000.0, 100.0, 20000.0],
+    { 'w' => ['가로', 2000.0, 100.0, 20000.0], 'l' => ['세로', 2000.0, 100.0, 20000.0],
       'd' => ['깊이', 100.0, 10.0, 1000.0], 'r' => ['코너 R', 0.0, 0.0, 5000.0],
       'c' => ['간접등 자리 (옆으로)', 100.0, 10.0, 500.0], 'lh' => ['턱 높이', 30.0, 5.0, 500.0],
       'mw' => ['몰딩 폭', 12.0, 1.0, 200.0], 'md' => ['몰딩 내려옴', 5.0, 0.0, 100.0],
@@ -222,6 +222,7 @@ module DabinWell
         ring(ents, open, big, cx, cy, zc + lh, inv, mats, true)        # 간접등이 놓이는 바닥
         walls(ents, big, cx, cy, zc + lh, zc + d, inv, mats)           # 안쪽 벽
         cap(ents, big, cx, cy, zc + d, inv, mats, false)               # 올린 천장
+        glow(model, w, l, r, cx, cy, zc + lh)                           # 간접등 빛 (간접등 루비의 빛 무늬): 턱 위에서 아래로 비친다
       else
         walls(ents, open, cx, cy, zc, zc + d, inv, mats)
         cap(ents, open, cx, cy, zc + d, inv, mats, false)
@@ -230,6 +231,73 @@ module DabinWell
       par = ents.respond_to?(:parent) ? ents.parent : nil
       par.invalidate_bounds if par && par.respond_to?(:invalidate_bounds)
       true
+    end
+
+    # 간접등 빛: 우물천장 입구 테두리(네모 · 둥근 모서리) 모양 그대로 한 바퀴, 아래로 비친다 — 턱 위(간접등 자리)에서 가장 밝고 아래로 내려갈수록 사라지는 세로 빛.
+    #   간접등 루비로 넣은 것과 똑같은 묶음(이름 · 태그 · 길이 표시)으로, 변마다 하나씩 만든다 (둥근 모서리는 그 앞 변의 묶음에 같이 넣는다)
+    #   → 간접등 켜기/끄기 버튼으로 같이 켜고 꺼지고, 제안서(조명 배치도 · 간접등 길이)에도 간접등으로 그대로 읽힌다. 간접등 루비가 없으면 넣지 않는다
+    def self.glow(model, w, l, r, cx, cy, ztop)
+      return [] unless defined?(::DabinCove::Builder)
+      reach = ::DabinCove.reach * MM
+      loop2 = DabinWell.outline(w, l, r)
+      return [] unless loop2
+      cname = ::DabinCove.color_name
+      m = ::DabinCove::Builder.mat(model, cname)
+      inv = model.edit_transform.inverse
+      uv = [[0.2, 0.02], [0.8, 0.02], [0.8, 0.975], [0.2, 0.975]].map { |x, y| Geom::Point3d.new(x, y, 0) }
+      n = loop2.size
+      per = r > 0.0 ? n / 4 : 1                                        # 변 하나에 딸린 조각 수 (둥근 모서리 12조각 + 곧은 변 1조각)
+      tag = model.layers[::DabinCove::TAG] || model.layers.add(::DabinCove::TAG)
+      made = []
+      4.times do |side|
+        g = model.active_entities.add_group
+        len = 0.0
+        per.times do |t|
+          i = side * per + t; k = (i + 1) % n
+          a = loop2[i]; b = loop2[k]
+          sl = Math.hypot(b[0] - a[0], b[1] - a[1])
+          next if sl < 0.5
+          len += sl
+          pts = [p3(a, cx, cy, ztop), p3(b, cx, cy, ztop), p3(b, cx, cy, ztop - reach), p3(a, cx, cy, ztop - reach)].map { |q| q.transform(inv) }      # 위 두 점 = 밝은 쪽, 아래 두 점 = 사라지는 쪽
+          f = begin
+            g.entities.add_face(pts)
+          rescue StandardError
+            nil
+          end
+          next unless f
+          map = []
+          pts.each_with_index { |q, u| map << q << uv[u] }
+          [true, false].each do |front|
+            begin
+              f.position_material(m, map, front)
+            rescue StandardError
+              begin
+                f.position_material(m, map.first(6), front)
+              rescue StandardError
+                nil
+              end
+            end
+          end
+        end
+        if g.entities.grep(Sketchup::Face).empty?
+          g.erase!
+          next
+        end
+        g.entities.grep(Sketchup::Edge).each { |ed| ed.hidden = true }
+        g.casts_shadows = false
+        g.receives_shadows = false
+        g.name = "간접등 #{cname} #{len.round}"
+        g.set_attribute('DabinCove', 'cove', true)
+        g.set_attribute('DabinCove', 'len', len)
+        g.set_attribute(DICT, 'well_glow', true)
+        g.layer = tag
+        made << g
+      end
+      tag.visible = true unless tag.visible?
+      made
+    rescue StandardError => e
+      DabinWell.log("간접등 빛 넣기 오류: #{e.class}: #{e.message}")
+      []
     end
 
     # 필름 마감: 등박스 테두리를 따라 도는 몰딩 (천장면에서 조금 내려온다). 따로 그룹으로 만든다
@@ -317,6 +385,13 @@ module DabinWell
       @hold = @@hold
       @@hold = nil
       show_help
+      # 천장 태그가 꺼져 있으면 천장이 안 보여서 넣을 자리를 못 잡는다 → 태그는 건드리지 않고, 아래 상태줄에 알려만 준다
+      begin
+        off = Sketchup.active_model.layers.select { |ly| ly.name.to_s.include?('천장') && !ly.visible? }
+        Sketchup.status_text = "우물천장: 천장 태그(#{off.map(&:name).join(', ')})가 꺼져 있습니다. 천장을 켜야 넣을 자리를 잡을 수 있습니다." unless off.empty?
+      rescue StandardError
+        nil
+      end
     end
 
     def deactivate(view)
@@ -910,6 +985,7 @@ load();
   end
 
   def self.start
+    set('w', 2000.0); set('l', 2000.0)          # 버튼으로 열 때는 늘 가로·세로 2000 에서 시작한다 (지난번 크기를 이어 쓰지 않는다)
     Panel.show
   rescue StandardError => e
     log("설정창 오류: #{e.class}: #{e.message}")
