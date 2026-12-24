@@ -304,12 +304,29 @@ module DabinBaseboard
       (0..2).all? { |i| p[:lo][i] <= q[:hi][i] + tol && q[:lo][i] <= p[:hi][i] + tol }
     end
 
+    # 색은 묶음에만 둔다: 조각에는 색을 넣지 않아서, 묶음을 한 번 칠하면 이어진 걸레받이(몰딩)가 한꺼번에 칠해진다
+    DEFAULT_MATS = { 'base' => '다빈_걸레받이', 'mould' => '다빈_몰딩' }.freeze unless defined?(DEFAULT_MATS)
+
+    def self.default_mat?(m)
+      m && DEFAULT_MATS.values.include?(m.name.to_s) ? true : false
+    end
+
+    def self.default_mat(model, kind)
+      nm = DEFAULT_MATS[kind.to_s] || DEFAULT_MATS['base']
+      m = model.materials[nm]
+      unless m
+        m = model.materials.add(nm)
+        m.color = Sketchup::Color.new(245, 245, 242)
+      end
+      m
+    end
+
     # 조각을 묶음 안으로 옮긴다 (같은 자리에 다시 놓고 원래 것은 지운다)
     def self.move(target, g, r)
       wt = r ? r.transformation * g.transformation : g.transformation
       c = target.entities.add_instance(g.definition, target.transformation.inverse * wt)
       c.name = g.name.to_s
-      c.material = g.material
+      c.material = default_mat?(g.material) ? nil : g.material          # 기본 색은 조각에 두지 않는다 (묶음 색을 따른다)
       c.layer = g.layer
       (g.attribute_dictionaries || []).each do |d|
         d.each_pair { |k, v| c.set_attribute(d.name, k, v) }
@@ -362,6 +379,9 @@ module DabinBaseboard
         r.erase! if r.entities.count.zero?
       end
       target.name = "#{kind == 'base' ? '걸레받이' : '몰딩'} 묶음"
+      # 색 없이 둔다: 조각·묶음에 남아 있는 기본 색(다빈_걸레받이 · 다빈_몰딩)은 벗긴다 → 묶음을 한 번 칠하면 다 칠해진다
+      target.entities.grep(Sketchup::Group).each { |c| c.material = nil if default_mat?(c.material) }
+      target.material = nil if default_mat?(target.material)
       n
     end
   end
@@ -1046,7 +1066,7 @@ module DabinBaseboard
 
     def show_help
       where = ty == 'base' ? '벽과 바닥이 만나는 선' : '벽과 천장이 만나는 선(천장이 없으면 벽 꼭대기 선)'
-      Sketchup.status_text = "#{DabinBaseboard.label}: #{where}에 마우스를 올리고 클릭하세요. Shift = 누른 채 마우스를 옮기면 그쪽(마우스가 가리키는 면·선·점)까지 늘어납니다. (숫자 입력 = 높이 변경)"
+      Sketchup.status_text = "#{DabinBaseboard.label}: #{where}에 마우스를 올리고 클릭하세요. Shift = 누른 채 마우스를 옮기면 마우스가 가리키는 곳(면·선·점)까지만 생깁니다 (늘이기·줄이기). (숫자 입력 = 높이 변경)"
       Sketchup.vcb_label = '높이'
       Sketchup.vcb_value = DabinBaseboard.dims[0].round.to_s
     end
@@ -1101,12 +1121,21 @@ module DabinBaseboard
       tol = 1.0 / 25.4
       fit = lk.dup
       keep = nil
+      lk[:ps] ||= s            # Shift 를 누른 순간 마우스가 있던 자리
       if s > lk[:s1] + tol
         fit[:s1] = s; fit[:k1] = :flat; keep = lk[:s0]
       elsif s < lk[:s0] - tol
         fit[:s0] = s; fit[:k0] = :flat; keep = lk[:s1]
       else
-        return lk
+        # 조각 안쪽을 가리키면 줄인다: Shift 를 누를 때 가까웠던 끝은 그대로 두고, 반대쪽 끝이 마우스가 가리키는 곳으로 온다
+        near0 = (lk[:ps] - lk[:s0]).abs <= (lk[:s1] - lk[:ps]).abs
+        if near0
+          return lk if s - lk[:s0] < 5.0 * tol || lk[:s1] - s < tol
+          fit[:s1] = s; fit[:k1] = :flat; keep = lk[:s0]
+        else
+          return lk if lk[:s1] - s < 5.0 * tol || s - lk[:s0] < tol
+          fit[:s0] = s; fit[:k0] = :flat; keep = lk[:s1]
+        end
       end
       # 늘인 쪽 끝에 딸려 있던 턱 조각·상대 조각 다시 자르기는 뺀다 (반대쪽 끝 것은 그대로)
       fit[:extra] = []
@@ -1114,8 +1143,74 @@ module DabinBaseboard
         q = pt.respond_to?(:to_a) ? pt.to_a.map(&:to_f) : pt
         (V.dot(V.sub(q, lk[:a]), lk[:u]) - keep).abs < 5.0 / 25.4
       end
-      fit[:dbg] = "#{lk[:dbg]} | Shift 늘이기"
+      fit[:dbg] = "#{lk[:dbg]} | Shift 길이 조절"
+      # 늘인 끝이, 꺾인 벽에 먼저 넣어 둔 조각의 끝과 모서리에서 만나면 둘을 45도로 맞물린다 (엇갈려 튀어나오지 않게)
+      ei = keep == lk[:s0] ? 1 : 0
+      mate = stretch_mate(view.model, lk, fit, ei)
+      if mate
+        fit[ei == 1 ? :s1 : :s0] = mate[:s]
+        fit[ei == 1 ? :k1 : :k0] = mate[:kind]
+        fit[:recut] = fit[:recut] + [[mate[:g], mate[:pt], mate[:kind], mate[:t]]]
+        fit[:dbg] += " | 늘인 끝 맞물림 #{mate[:kind]}"
+      end
       fit
+    end
+
+    # 늘인 끝(ei: 0 = 시작, 1 = 끝) 가까이에서, 직각으로 꺾여 놓인 조각의 끝을 찾는다.
+    # 찾으면 { g: 그 조각, s: 내 벽선 위의 모서리 자리, t: 그 조각 벽선 위의 모서리 자리, pt: 모서리 점, kind: :inner / :outer }
+    def stretch_mate(model, lk, fit, ei)
+      return nil unless model.edit_transform.identity?
+      mm = 1.0 / 25.4
+      knd = kind == :base ? 'base' : 'mould'
+      _v, w = dims
+      # 조각 목록은 Shift 를 누르고 있는 동안 한 번만 읽는다 (마우스를 옮길 때마다 다시 읽지 않는다)
+      lk[:mates] ||= Runs.all(model.active_entities, knd).filter_map do |g, _r|
+        sv = g.get_attribute(DICT, 'seg')
+        next unless sv.is_a?(Array) && sv.size == 9
+        tr = Runs.full_tr(g)
+        p0 = Geom::Point3d.new(sv[0], sv[1], sv[2]).transform(tr)
+        uu = Geom::Vector3d.new(sv[3], sv[4], 0.0).transform(tr)
+        nn = Geom::Vector3d.new(sv[5], sv[6], 0.0).transform(tr)
+        next unless uu.valid? && nn.valid?
+        uu.normalize!; nn.normalize!
+        { g: g, p: [p0.x.to_f, p0.y.to_f, p0.z.to_f], u: [uu.x.to_f, uu.y.to_f], n: [nn.x.to_f, nn.y.to_f], t: [sv[7].to_f, sv[8].to_f],
+          k: [(g.get_attribute(DICT, 'k0') || 'flat').to_s, (g.get_attribute(DICT, 'k1') || 'flat').to_s],
+          w: [g.get_attribute(DICT, 'sp_v').to_f, g.get_attribute(DICT, 'sp_w').to_f].max * mm }
+      end
+      a = V.arr(lk[:a]); u = lk[:u]; n = lk[:n]
+      dir = ei == 1 ? 1.0 : -1.0
+      s_new = ei == 1 ? fit[:s1] : fit[:s0]
+      s_far = ei == 1 ? fit[:s0] : fit[:s1]
+      best = nil
+      lk[:mates].each do |m|
+        next unless m[:g].valid?
+        next if (a[2] - m[:p][2]).abs > 80.0 * mm
+        cr = u[0] * m[:u][1] - u[1] * m[:u][0]
+        next if cr.abs < 0.98                                  # 직각으로 꺾인 것만
+        dx = m[:p][0] - a[0]; dy = m[:p][1] - a[1]
+        sc = (dx * m[:u][1] - dy * m[:u][0]) / cr              # 모서리(두 벽선이 만나는 곳): 내 벽선 위의 자리
+        tc = (dx * u[1] - dy * u[0]) / cr                      # 같은 곳: 그 조각 벽선 위의 자리
+        tol = [w, m[:w]].max + 60.0 * mm
+        next unless (sc - s_far) * dir > 10.0 * mm && (s_new - sc).abs <= tol
+        e2 = (m[:t][0] - tc).abs <= (m[:t][1] - tc).abs ? 0 : 1
+        next unless (m[:t][e2] - tc).abs <= tol
+        f = (m[:n][0] * u[0] + m[:n][1] * u[1]) * dir          # 그 조각이 붙은 벽면이 보는 쪽
+        knd2 = f > 0.9 ? :outer : (f < -0.9 ? :inner : nil)
+        next unless knd2
+        # 그 조각의 몸통은 모서리에서 (바깥 모서리면 내 벽 뒤쪽, 안쪽 모서리면 내 벽 앞쪽으로) 뻗어 있어야 한다
+        sg = m[:t][1 - e2] > tc ? 1.0 : -1.0
+        side = (m[:u][0] * n[0] + m[:u][1] * n[1]) * sg
+        next unless knd2 == :outer ? side < -0.9 : side > 0.9
+        next unless m[:k][e2] == 'flat' || m[:k][e2] == knd2.to_s   # 이미 다른 조각과 맞물린 끝은 건드리지 않는다
+        d = (s_new - sc).abs
+        best = [d, m, sc, tc, knd2] if best.nil? || d < best[0]
+      end
+      return nil unless best
+      _d, m, sc, tc, knd2 = best
+      { g: m[:g], s: sc, t: tc, kind: knd2, pt: Finder.line_pt(lk[:a], u, n, sc, 0.0, a[2]) }
+    rescue StandardError => e
+      DabinBaseboard.log("늘인 끝 맞물림 찾기 오류: #{e.class}: #{e.message}")
+      nil
     end
 
     def onMouseMove(flags, x, y, view)
@@ -1133,7 +1228,7 @@ module DabinBaseboard
     def refresh(view)
       @fit = @lx ? probe(view, @lx, @ly) : nil
       tip = @fit ? "#{DabinBaseboard.type_name} 길이 #{((@fit[:s1] - @fit[:s0]) * 25.4).round}" : ''
-      tip += ' (늘이기)' if @fit && @lock
+      tip += ' (길이 조절)' if @fit && @lock
       view.tooltip = tip
       view.invalidate
     end
@@ -1224,8 +1319,8 @@ module DabinBaseboard
         view.draw(GL_LINES, ls)
       end
       # 이어 붙이면 먼저 넣은 조각의 끝도 45도로 다시 잘린다. 그 바뀔 모양을 주황색으로 같이 보여 준다
-      (@fit[:recut] || []).each do |g, pt, kind|
-        ps = partner_seg(g, pt, kind)
+      (@fit[:recut] || []).each do |g, pt, kind, sn|
+        ps = partner_seg(g, pt, kind, sn)
         next unless ps
         seg, which = ps
         tr = Runs.full_tr(g)
@@ -1303,12 +1398,7 @@ module DabinBaseboard
       BaseTool.build_solid(g.entities, p0, p1)
       base = sp[:ty] == 'base'
       mname = base ? '다빈_걸레받이' : '다빈_몰딩'
-      mat = model.materials[mname]
-      unless mat
-        mat = model.materials.add(mname)
-        mat.color = Sketchup::Color.new(245, 245, 242)
-      end
-      g.material = mat
+      g.material = nil          # 색 없이 만든다 (칠은 묶음에 한 번)
       g.name = DabinBaseboard.spec_label(sp)
       g.set_attribute(DICT, base ? 'base' : 'mould', true)
       if model.edit_transform.identity?
@@ -1328,7 +1418,7 @@ module DabinBaseboard
     end
 
     # 먼저 넣어 둔 상대 조각을, 이 모서리(pt)에 닿은 끝을 kind 로 바꾼 모양으로 읽어 온다. [조각 정보, 어느 끝]
-    def partner_seg(g, pt, kind)
+    def partner_seg(g, pt, kind, snew = nil)
       return nil unless g && g.valid?
       which = Finder.partner_end(g, pt)
       return nil unless which == 0 || which == 1
@@ -1342,21 +1432,27 @@ module DabinBaseboard
               k0: (g.get_attribute(DICT, 'k0') || 'flat').to_sym, k1: (g.get_attribute(DICT, 'k1') || 'flat').to_sym,
               spec: sp }
       seg[which == 0 ? :k0 : :k1] = kind
+      seg[which == 0 ? :s0 : :s1] = snew if snew        # 늘인 조각과 맞물릴 때: 끝 자리도 모서리에 맞춘다
       [seg, which]
     rescue StandardError
       nil
     end
 
     # 먼저 넣어 둔 상대 조각의, 이 모서리(pt)에 닿은 끝을 45도로 다시 자른다
-    def recut(g, pt, kind)
-      ps = partner_seg(g, pt, kind)
+    def recut(g, pt, kind, snew = nil)
+      ps = partner_seg(g, pt, kind, snew)
       return unless ps
       seg, which = ps
-      return if (g.get_attribute(DICT, which == 0 ? 'k0' : 'k1') || 'flat').to_sym == kind
+      return if snew.nil? && (g.get_attribute(DICT, which == 0 ? 'k0' : 'k1') || 'flat').to_sym == kind
       ge = g.respond_to?(:entities) ? g.entities : g.definition.entities
       ge.clear!
       BaseTool.build_solid(ge, section(seg, 0), section(seg, 1))
       g.set_attribute(DICT, which == 0 ? 'k0' : 'k1', kind.to_s)
+      if snew
+        sv = g.get_attribute(DICT, 'seg').to_a.dup
+        sv[which == 0 ? 7 : 8] = snew
+        g.set_attribute(DICT, 'seg', sv)
+      end
     end
 
     def onLButtonDown(flags, x, y, view)
@@ -1372,7 +1468,7 @@ module DabinBaseboard
       model.start_operation("#{DabinBaseboard.type_name} 넣기", true)
       begin
         fresh = ([fit] + (fit[:extra] || [])).map { |sg| make_piece(model, sg) }
-        (fit[:recut] || []).each { |g, pt, kind| recut(g, pt, kind) }
+        (fit[:recut] || []).each { |g, pt, kind, sn| recut(g, pt, kind, sn) }
         # 이어진 조각들을 한 묶음으로. 묶다가 문제가 생겨도 조각은 그대로 남게 따로 감싼다
         joined = begin
           Runs.join(model, fresh)
