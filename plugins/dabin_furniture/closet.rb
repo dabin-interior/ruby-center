@@ -157,7 +157,9 @@ module DabinFurniture
       hf = o[:half].to_s == 'l' || o[:half].to_s == 'r' ? 0.5 : 0.0       # 반통이 있으면 그만큼을 빼고 센다
       n = o[:n].to_i
       n = [(span / 1000.0 - hf).ceil, 1].max if n < 1
-      [[n, 1].max, [(span / 300.0 - hf).floor, 1].max].min
+      # 한 통이 400 보다 좁아지지 않게 한다 (전에는 300 까지 허용해서, 통 추가를 계속 누르거나 넓은 박스에서 정해 둔 통 수가 남아 있으면
+      # 좁은 박스가 문 한 짝짜리 300 통 여러 개로 잘게 나뉘었다)
+      [[n, 1].max, [(span / 400.0 - hf).floor, 1].max].min
     end
 
     # ------------------------------------------------------------------
@@ -1607,7 +1609,7 @@ module DabinFurniture
           outer = %i[door ep mould kick face].include?(part[1])
           pg = DabinFurniture::Builder.box(g.entities, part, outer ? nil : mat(model, part[1]))   # 문·EP·몰딩·좌대는 그룹 색을 따른다 (페인트통 한 번). 안쪽은 안쪽 색 그대로
           pg.set_attribute(DICT, 'paint', true) if pg && outer        # 마감재 루비가 '겉'만 칠하도록 표시
-          pg.layer = tag if pg && (part[1] == :door || part[1] == :metal)
+          pg.layer = tag if pg && (part[1] == :door || part[1] == :metal) && !part[0].to_s.include?('노출 서랍')      # 노출 서랍 앞판은 문 숨기기(안쪽 보기)를 해도 그대로 남는다
           hide_joint(pg, res[:hide]) if pg && part[0] == '윗면 막음'
         end
         res[:slabs].each do |nm, kind, pts, za, zb2|
@@ -1895,12 +1897,25 @@ module DabinFurniture
       model = Sketchup.active_model
       l = model.layers[DOOR_TAG] || model.layers.add(DOOR_TAG)
       l.visible = !l.visible?
+      view = model.active_view
       if l.visible?
         unfront(model)
+        # 문을 다시 보이게 하면 화면도 문을 숨기기 전에 보던 자리로 돌아간다
+        if @cam_back
+          eye, target, up, persp, val = @cam_back
+          @cam_back = nil
+          nc = Sketchup::Camera.new(eye, target, up, persp)
+          persp ? nc.fov = val : nc.height = val
+          view.camera = nc, 0.3
+        end
       else
+        cam = view.camera
+        @cam_back = [cam.eye, cam.target, cam.up, cam.perspective?, cam.perspective? ? cam.fov : cam.height]
         front_view(model, 0.3, tool)
       end
-      model.active_view.invalidate
+      view.invalidate
+    rescue StandardError => e
+      DabinFurniture.log("문 숨기기 오류: #{e.class}: #{e.message}")
     end
 
     # 문을 숨기면 붙박이장을 정면에서 보게 화면을 돌린다. 고른 붙박이장이 있으면 그것, 없으면 지금 화면에서 가장 가까운 것.
@@ -1938,8 +1953,13 @@ module DabinFurniture
       if cam.perspective?
         half = lambda { |fov| t = Math.tan(fov.degrees / 2.0); [h / 2.0 / t, w / 2.0 / (t * asp)].max * 1.12 }
         fov = cam.fov; need = half.call(fov)
-        hit = model.raytest([Geom::Point3d.new(mid.x, mid.y, z0 + h * 0.85).offset(out, 20.mm), out])
-        free = hit ? hit[0].distance(mid) - 80.mm : nil
+        # 뒤로 물러날 수 있는 거리: 카메라가 서는 높이(가운데)에서도 잰다.
+        # (위쪽에서만 재면, 가운데 높이에 튀어나온 벽·창틀이 있을 때 카메라가 그 속에 들어가 화면이 벽 뒷면으로 꽉 찼다)
+        frees = [0.5, 0.85].map do |k|
+          hit = model.raytest([Geom::Point3d.new(mid.x, mid.y, z0 + h * k).offset(out, 20.mm), out])
+          hit ? hit[0].distance(mid) - 80.mm : nil
+        end.compact
+        free = frees.min
         if free && free < need && free > 300.mm
           @fov_back ||= fov
           fov += 2.0 while fov < 100.0 && half.call(fov) > free
