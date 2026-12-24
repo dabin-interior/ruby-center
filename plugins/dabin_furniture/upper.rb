@@ -84,6 +84,7 @@ module DabinFurniture
       pt << ['EP(오른쪽)', :ep, w - ET, w, 0.0, epd, 0.0, h] if epr
       pt << ['속몰딩', :mould, la, rb, df - DT - 18.0, df - DT, h - MH, h] if ml == 'in'
       pt << ['서라운딩 몰딩', :mould, la, rb, df - DT, df, h - MH, h] if ml == 'surround'
+      pt << ['윗면 막음', :body, la, rb, 0.0, (ml == 'in' ? df - DT - 18.0 : df - DT), h - T, h] if ml != 'none'   # 윗면 막음: 몰딩이 있어도 장 위가 비어 보이지 않게 맨 위를 판으로 덮는다 (모든 가구 윗면 통일)
       fills = []
       [[cl, '왼쪽', la, x0], [cr, '오른쪽', x1, rb]].each do |c, side, a, b|
         next unless c
@@ -166,21 +167,32 @@ module DabinFurniture
     # 코너 찾기: 직각으로 놓인 다른 상부장을 보고 왼쪽·오른쪽 끝이 코너인지 정한다.
     #   옆 장이 이 장의 끝을 가로막고 있으면(벽에서부터) → :butt (그 장 앞면에서 시작)
     #   옆 장이 이 장 앞면 끝에 붙어 있으면            → :blind (그만큼은 가려지는 멍장)
-    def self.sense(model, plan, h, dd, skip = [], note = nil)
+    def self.sense(model, plan, h, dd, skip = [], note = nil, skip_uid = nil)
       res = { l: nil, r: nil, nb: [] }
       w = plan[:w]
       at = lambda { |p| v = p - plan[:origin]; [(v % plan[:right]) / MM, (v % plan[:out]) / MM, v.z.to_f / MM] }
       et = DabinFurniture.et
+      cands = []                                   # [묶음, 변환, 만든 상부장인가, xa, xb, h, d] — 맨 위의 상부장·박스 + 상부장 세트 안의 다리들
       model.active_entities.grep(Sketchup::Group).each do |g|
+        next unless g.valid?
+        if g.get_attribute(DICT, 'kind') == 'upperset' && defined?(Closet) && Closet.respond_to?(:shoe_legs_of)
+          Closet.shoe_legs_of(g).each do |lg|
+            next if skip_uid && lg['uid'] == skip_uid
+            a = lg['attrs'].is_a?(Hash) ? lg['attrs'] : {}
+            cands << [g, et * g.transformation * Geom::Transformation.new(lg['t']), false, a['xa'], a['xb'], a['h'], a['d']]
+          end
+          next
+        end
         made = g.get_attribute(DICT, 'kind') == 'upper'
-        next if !g.valid? || skip.include?(g) || !(made || (g.get_attribute(DICT, 'leg') && g.get_attribute(DICT, 'kind').nil?))   # 만든 상부장, 또는 ㄱ자 박스에서 나눠 둔 아직 안 만든 다리
-        tw = et * g.transformation
+        next if skip.include?(g) || !(made || (g.get_attribute(DICT, 'leg') && g.get_attribute(DICT, 'kind').nil?))   # 만든 상부장, 또는 ㄱ자 박스에서 나눠 둔 아직 안 만든 다리
+        cands << [g, et * g.transformation, made, g.get_attribute(DICT, 'xa'), g.get_attribute(DICT, 'xb'), g.get_attribute(DICT, 'h'), g.get_attribute(DICT, 'd')]
+      end
+      cands.each do |g, tw, made, xa, xb, hn, dn|
         dot = (tw.xaxis.normalize % plan[:right]).abs
         if dot > 0.2 || tw.zaxis.normalize.z < 0.9
           DabinFurniture.log("코너 찾기[#{note}]: #{g.name} 은 직각이 아님 (#{dot.round(2)})") if note
           next
         end
-        xa = g.get_attribute(DICT, 'xa'); xb = g.get_attribute(DICT, 'xb'); hn = g.get_attribute(DICT, 'h'); dn = g.get_attribute(DICT, 'd')
         pts = if xa && xb && hn && dn
                 [xa, xb].flat_map { |x| [0.0, -dn.to_f].flat_map { |y| [0.0, hn.to_f].map { |z| Geom::Point3d.new(x.to_f * MM, y * MM, z * MM).transform(tw) } } }
               else
@@ -404,10 +416,10 @@ module DabinFurniture
       def corners
         return { l: @box[:pre][:l], r: @box[:pre][:r], nb: [] } if @box[:split] && @box[:pre]      # ㄱ자 덩어리(아직 안 나눔): 모양에서 읽은 코너로 미리 보여 준다
         if @box[:trim] && @box[:pre]                               # 먼저 만든 가구 앞까지 줄인 박스: 그쪽은 코너(휠라)로 만난다
-          sn = (@cn0 ||= Upper.sense(Sketchup.active_model, plan, @box[:h], @box[:d], @box[:ents].grep(Sketchup::Group)))
+          sn = (@cn0 ||= Upper.sense(Sketchup.active_model, plan, @box[:h], @box[:d], @box[:ents].grep(Sketchup::Group), nil, (@box[:sset] ? @box[:uid] : nil)))
           return { l: @box[:pre][:l] || sn[:l], r: @box[:pre][:r] || sn[:r], nb: [] }
         end
-        @cn ||= Upper.sense(Sketchup.active_model, plan, @box[:h], @box[:d], @box[:ents].grep(Sketchup::Group))
+        @cn ||= Upper.sense(Sketchup.active_model, plan, @box[:h], @box[:d], @box[:ents].grep(Sketchup::Group), nil, (@box[:sset] ? @box[:uid] : nil))
       end
 
       def result; Upper.calc(Upper.opts.merge(cl: corners[:l], cr: corners[:r]), *size); end
@@ -441,6 +453,7 @@ module DabinFurniture
       def cancel; back; end
 
       def commit
+        return if @made                            # 이미 만든 도구(만들기가 여러 번 눌리거나 Enter 가 겹쳐 들어올 때)는 다시 만들지 않는다 — 가구가 겹쳐 생기지 않게
         model = Sketchup.active_model
         res = result
         return UI.messagebox("만들 수 없습니다.\n#{res[:error]}") if res[:error]
@@ -452,12 +465,15 @@ module DabinFurniture
             @box = nbx
             @cn = nil
           end
+          @box = Closet.open_sets(model, @box, 'upper') if defined?(Closet) && Closet.respond_to?(:open_sets)      # 근처의 상부장 세트는 다리별로 잠깐 풀어 놓고 만든다 (끝에 다시 합친다)
           uo = Upper.opts
           uo = uo.merge(cl: (@box[:pre] || {})[:l], cr: (@box[:pre] || {})[:r]) if @box[:trim]
           Build.build(model, plan, @box[:h], @box[:d], uo, @box[:ents].grep(Sketchup::Group))
           gone = @box[:ents].select(&:valid?)
           model.active_entities.erase_entities(gone) unless gone.empty?
+          Closet.wrap_legs(model, 'upper') if defined?(Closet) && Closet.respond_to?(:wrap_legs)      # ㄱ자·ㄴ자·ㄷ자로 만나는 상부장들은 한 묶음으로
           model.commit_operation
+          @made = true
         rescue StandardError => e
           model.abort_operation
           DabinFurniture.log("박스→상부장 오류: #{e.class}: #{e.message} | #{(e.backtrace || []).first(5).join(' | ')}")
@@ -585,7 +601,7 @@ label{display:inline-flex;align-items:center;gap:5px;margin-right:12px}
   </div>
 </div>
 <div class="row"><div class="box"><div id="notes"></div></div></div>
-<div class="foot"><button onclick="sketchup.change(JSON.stringify({reset:1}))" style="margin-right:auto" title="통 구성을 처음 상태로 되돌립니다 (손잡이·몰딩·EP 같은 설정은 그대로)">초기화</button><button onclick="sketchup.cancel()">취소</button><button class="ok" onclick="sketchup.apply()">만들기</button></div>
+<div class="foot"><button onclick="sketchup.change(JSON.stringify({reset:1}))" style="margin-right:auto" title="통 구성을 처음 상태로 되돌립니다 (손잡이·몰딩·EP 같은 설정은 그대로)">초기화</button><button onclick="sketchup.cancel()">취소</button><button class="ok" onclick="mk()">만들기</button></div>
 <script>
 var MOULDS=#{MOULDS.to_json},HALVES=#{HALVES.to_json},S=null,SEL=0;
 function el(i){return document.getElementById(i);}
@@ -633,7 +649,8 @@ function setState(s){S=s;if(SEL>=s.mods.length)SEL=s.mods.length-1;if(SEL<0)SEL=
   var ml=[];for(var k2 in MOULDS)ml.push([k2,MOULDS[k2]]);chips('mould',ml,s.mould,function(v){send({mould:v});});
   el('ep_l').checked=s.ep_l;el('ep_r').checked=s.ep_r;
   var n='';if(s.error)n+='<div class="err">'+s.error+'</div>';(s.notes||[]).forEach(function(t){n+='<div>· '+t+'</div>';});el('notes').innerHTML=n;pic();}
-document.addEventListener('keydown',function(e){if(e.target.tagName=='INPUT')return;if(e.key=='ArrowLeft'){sketchup.step(-1);e.preventDefault();}if(e.key=='ArrowRight'){sketchup.step(1);e.preventDefault();}if(e.key=='Enter'){sketchup.apply();}});
+var SENT=false;function mk(){if(SENT)return;SENT=true;sketchup.apply();setTimeout(function(){SENT=false;},1500);}
+document.addEventListener('keydown',function(e){if(e.target.tagName=='INPUT')return;if(e.key=='ArrowLeft'){sketchup.step(-1);e.preventDefault();}if(e.key=='ArrowRight'){sketchup.step(1);e.preventDefault();}if(e.key=='Enter'){e.preventDefault();if(!e.repeat)mk();}});
 el('ep_l').onchange=function(){send({ep_l:el('ep_l').checked?'1':'0'});};el('ep_r').onchange=function(){send({ep_r:el('ep_r').checked?'1':'0'});};
 setState(#{state(tool).to_json});
 </script></body></html>
