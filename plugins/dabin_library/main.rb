@@ -542,7 +542,7 @@ module DabinLibrary
     end
 
     # 소스를 놓을 자리. p: 마우스가 가리킨 점, n: 벽 면이 방을 보는 방향(벽이 아니면 nil), back: 뒤 방향 번호, embed: 벽 속으로 들어갈 깊이
-    def self.frame(defn, p, n, back, embed, rec = nil)
+    def self.frame(defn, p, n, back, embed, rec = nil, ceil = false)
       b = defn.bounds
       return frame_flat(defn, p, n, back, embed, rec) if n && rec && n.z.abs >= 0.3
       up = Geom::Vector3d.new(0, 0, 1)
@@ -568,7 +568,11 @@ module DabinLibrary
       dz = cs.map { |q| q.z.to_f }
       pu = Geom::Vector3d.new(p.x, p.y, p.z) % right; pi = Geom::Vector3d.new(p.x, p.y, p.z) % into
       shift = Geom::Vector3d.linear_combination(pu - du.min, right, pi - (di.max - embed), into)
-      shift = shift + Geom::Vector3d.new(0, 0, p.z.to_f - dz.min)
+      # 높이: 보통은 소스의 맨 아래를 가리킨 점에 맞춘다.
+      # 천장 면에 댔을 때는 소스를 만들 때 잡아 둔 기준면(z = 0)을 천장 면에 맞춘다: 환풍기처럼 천장 아래로 내려오는 것은 내려오고, 다운라이트처럼 속으로 들어가는 것은 들어간다.
+      base = dz.min
+      base = [[0.0, dz.min].max, dz.max].min if ceil && !n && back % 8 < 4
+      shift = shift + Geom::Vector3d.new(0, 0, p.z.to_f - base)
       tr = Geom::Transformation.translation(shift) * rot
       { tr: tr, into: into, right: right, up: up, corners: (0..7).map { |i| b.corner(i).transform(tr) } }
     end
@@ -973,9 +977,9 @@ module DabinLibrary
     end
 
     # 실제로 넣기. 돌려주는 값: [넣은 소스, 뚫은 겹 수]
-    def self.put(model, defn, p, n, back, rec)
+    def self.put(model, defn, p, n, back, rec, ceil = false)
       embed = (n && rec) ? rec[:embed] : 0.0
-      fr = frame(defn, p, n, back, embed, rec)
+      fr = frame(defn, p, n, back, embed, rec, ceil)
       inst = model.active_entities.add_instance(defn, model.edit_transform.inverse * fr[:tr])
       holes = 0
       if n && rec
@@ -1045,11 +1049,14 @@ module DabinLibrary
         @ip.pick(view, x, y)
         return nil unless @ip.valid?
         n = nil
+        @ceil = false
         f = @ip.face
         if f
           nn = f.normal.transform(@ip.transformation)
           if nn.length.to_f > 1.0e-9
             nn.normalize!
+            seen = nn % view.camera.direction > 0 ? nn.reverse : nn          # 보고 있는 쪽을 향한 면 방향
+            @ceil = seen.z < -0.7                                             # 아래를 보는 면 = 천장
             if nn.z.abs < 0.3 || @rec                              # 매립형은 벽뿐 아니라 상판·바닥·천장처럼 닿은 면 어디든 붙어서 뚫는다
               nn.reverse! if nn % view.camera.direction > 0       # 보고 있는 쪽이 방 쪽
               n = nn
@@ -1065,7 +1072,7 @@ module DabinLibrary
           end
         end
         @wall = n
-        @fr = Place.frame(@defn, @ip.position, n, @back, (n && @rec) ? @rec[:embed] : 0.0, @rec)
+        @fr = Place.frame(@defn, @ip.position, n, @back, (n && @rec) ? @rec[:embed] : 0.0, @rec, @ceil)
       rescue StandardError => e
         DabinLibrary.log("자리 찾기 오류: #{e.class}: #{e.message}")
         @fr = nil
@@ -1159,7 +1166,7 @@ module DabinLibrary
             inst = model.active_entities.add_instance(@defn, model.edit_transform.inverse * @fr[:tr]); holes = 0
             DabinLibrary.log('세면대 수전 구멍에 맞춰 넣음')
           else
-            inst, holes = Place.put(model, @defn, @ip.position, @wall, @back, @rec)
+            inst, holes = Place.put(model, @defn, @ip.position, @wall, @back, @rec, @ceil)
           end
           model.commit_operation
           model.selection.clear
@@ -1271,6 +1278,10 @@ body{margin:0;font-family:'Malgun Gothic','Segoe UI',sans-serif;background:#eef1
 .card:hover .del{display:block}
 .card .ren{display:none;position:absolute;top:3px;left:3px;width:20px;height:20px;line-height:18px;border-radius:10px;background:#fff;border:1px solid #d7dbe2;color:#2f7be5;font-size:12px}
 .card:hover .ren{display:block}
+.sub{display:none;gap:6px;padding:8px 12px;background:#fff;border-bottom:1px solid #dde2ea;flex-wrap:wrap}
+.sub button{border:1px solid #cfd5df;background:#fff;border-radius:16px;font-family:inherit;font-size:13px;color:#3c4654;padding:5px 14px;cursor:pointer}
+.sub button.on{background:#1f66d1;border-color:#1f66d1;color:#fff;font-weight:bold}
+.sec{grid-column:1/-1;font-size:12.5px;font-weight:bold;color:#4a5564;padding:2px 2px 0}
 .empty{grid-column:1/-1;text-align:center;color:#8a93a1;font-size:13px;padding:40px 10px;line-height:1.8}
 .foot{padding:6px 12px;font-size:11px;color:#8a93a1;background:#fff;border-top:1px solid #dde2ea;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 </style></head><body>
@@ -1283,11 +1294,16 @@ body{margin:0;font-family:'Malgun Gothic','Segoe UI',sans-serif;background:#eef1
   <div class="right">
     <div class="bar"><input id="nm" placeholder="저장할 이름 (비워 두면 소스 이름)">
       <button class="btn pri" onclick="save()">선택한 소스 저장</button></div>
+    <div class="sub" id="sub"></div>
     <div class="grid" id="grid"></div>
   </div>
 </div>
 <script>
-var st={tabs:[],tab:'',items:[]};
+var st={tabs:[],tab:'',items:[]},SUB={};
+// 이름에 'N인치'와 '확산형/집중형'이 들어 있는 탭(다운라이트): 위에 인치 버튼을 가로로 두고, 고른 인치의 소스만 확산형 · 집중형으로 나눠 보여 준다
+function inchOf(n){var m=String(n).match(/(\\d+)\\s*인치/);return m?m[1]:'';}
+function beamOf(n){return /확산형/.test(n)?'확산형':(/집중형/.test(n)?'집중형':'');}
+function shortName(n){var b=beamOf(n);if(!b)return n;var i=n.indexOf(b),rest=n.slice(i+b.length).trim(),front=n.slice(0,i).replace(/\\d+\\s*인치/,'').trim();return rest?(rest+' · '+front):front;}
 function el(id){return document.getElementById(id);}
 function esc(s){return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');}
 function render(s){
@@ -1303,20 +1319,44 @@ function render(s){
       var t=st.tabs[+d.getAttribute('data-i')].name,a=e.target.getAttribute('data-a');
       if(a=='del'){sketchup.del_tab(t);}
       else if(a=='ren'){rename(d,t);}
-      else{sketchup.select_tab(t);}
+      else{delete SUB[t];sketchup.select_tab(t);}          // 왼쪽 탭을 누르면 그 탭의 첫 화면(인치 고르기)부터
     };
   });
   var g='';
   if(!s.items.length){
     g='<div class="empty">이 탭은 아직 비어 있습니다.<br>모델에서 소스(그룹·컴포넌트)를 한 번 클릭해 선택한 뒤<br><b>선택한 소스 저장</b>을 누르세요.</div>';
   }
-  s.items.forEach(function(it,i){
-    g+='<div class="card" data-i="'+i+'" title="'+esc(it.name)+' — 누르면 모델에 넣습니다"><span class="ren" data-a="ren" title="이름 바꾸기">✎</span><span class="del" data-a="del" title="지우기">×</span>'+
-       '<div class="im">'+(it.img?'<img src="'+it.img+'">':'')+'</div><div class="nm">'+esc(it.name)+'</div></div>';
-  });
+  var inches=[],hasBeam=false;
+  s.items.forEach(function(it){var q=inchOf(it.name);if(q&&inches.indexOf(q)<0)inches.push(q);if(beamOf(it.name))hasBeam=true;});
+  inches.sort(function(a,b){return a-b;});
+  var grouped=hasBeam&&inches.length>=2,sub=el('sub');
+  function card(it,i,label){
+    return '<div class="card" data-i="'+i+'" title="'+esc(it.name)+' — 누르면 모델에 넣습니다"><span class="ren" data-a="ren" title="이름 바꾸기">✎</span><span class="del" data-a="del" title="지우기">×</span>'+
+       '<div class="im">'+(it.img?'<img src="'+it.img+'">':'')+'</div><div class="nm">'+esc(label)+'</div></div>';
+  }
+  if(grouped){
+    var cur=SUB[s.tab];if(inches.indexOf(cur)<0){cur='';}
+    var sh='';inches.forEach(function(q){sh+='<button data-q="'+q+'" class="'+(q==cur?'on':'')+'">'+q+'인치</button>';});
+    sub.innerHTML=sh;sub.style.display='flex';
+    Array.prototype.forEach.call(sub.children,function(bt){bt.onclick=function(){SUB[st.tab]=bt.getAttribute('data-q');render(st);};});
+    if(!cur){      // 탭을 처음 누르면: 인치를 고르는 큰 버튼들만 보여 준다. 하나를 누르면 그 인치의 확산형 · 집중형이 뜬다
+      inches.forEach(function(q){var n=0;s.items.forEach(function(it){if(inchOf(it.name)==q)n++;});
+        g+='<div class="card pick" data-q="'+q+'" title="'+q+'인치 보기"><div class="im" style="font-size:24px;font-weight:bold;color:#1f66d1">'+q+'인치</div><div class="nm">'+n+'개</div></div>';});
+    }else{
+      ['확산형','집중형',''].forEach(function(bm){
+        var part='';
+        s.items.forEach(function(it,i){if(inchOf(it.name)==cur&&beamOf(it.name)==bm)part+=card(it,i,shortName(it.name));});
+        if(part)g+='<div class="sec">'+(bm||'그 밖')+'</div>'+part;
+      });
+    }
+  }else{
+    sub.style.display='none';sub.innerHTML='';
+    s.items.forEach(function(it,i){g+=card(it,i,it.name);});
+  }
   el('grid').innerHTML=g;
   Array.prototype.forEach.call(el('grid').querySelectorAll('.card'),function(d){
     d.onclick=function(e){
+      var pq=d.getAttribute('data-q');if(pq){SUB[st.tab]=pq;render(st);return;}
       var n=st.items[+d.getAttribute('data-i')].name;
       var a=e.target.getAttribute('data-a');
       if(a=='del'){sketchup.del_item(st.tab,n);}else if(a=='ren'){renameItem(d,n);}else{sketchup.place(st.tab,n);}
