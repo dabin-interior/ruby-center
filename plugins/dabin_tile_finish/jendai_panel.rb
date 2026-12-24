@@ -1,6 +1,7 @@
 # encoding: UTF-8
 # 젠다이 · 조적파티션 — 화면 아래 막대
 #   도구모음 버튼 하나로 켜고, 화면 아래 막대에서 종류(인조대리석 젠다이 / 졸리컷 젠다이 / 조적파티션 / 하프파티션)를 고른다. 따로 뜨는 창은 없다.
+#   롱젠다이는 따로 된 종류가 아니라, 인조대리석 젠다이·졸리컷 젠다이와 같이 켜지는 윗줄 칸이다 (둘 다 롱젠다이로 만들 수 있다).
 #   젠다이: '샤워공간'을 끄면 벽 좌우로 꽉 차고, 켜면 남길 폭(− / + / 숫자 입력)을 정한다. 젠다이는 마우스가 있는 쪽 벽에 붙고, Tab 으로 모양(기둥 쪽)을 바꾼다.
 #   조적파티션: 두께(− / + / 숫자 입력). 하프파티션은 젠다이 높이까지만 올라가는 조적파티션이다.
 require 'json'
@@ -12,7 +13,14 @@ module Dabin
 
       def panel_mode
         v = Sketchup.read_default(PREF, 'p_mode', 'stone').to_s
+        v = 'stone' if v == 'long'          # 예전의 '롱젠다이' 종류 = 인조대리석 + 롱젠다이 체크
         MODES.include?(v) ? v : 'stone'
+      end
+
+      # 롱젠다이 체크 (인조대리석 젠다이·졸리컷 젠다이 둘 다에 쓰는 옵션)
+      def panel_long?
+        return true if Sketchup.read_default(PREF, 'p_mode', 'stone').to_s == 'long'
+        Sketchup.read_default(PREF, 'p_long', false) ? true : false
       end
 
       def panel_state
@@ -49,12 +57,16 @@ module Dabin
       def run(mode)
         m = Sketchup.active_model
         return UI.messagebox('그룹 편집을 종료하고 실행하세요.') if m.active_path
+        long = panel_long?
+        if mode == 'long'
+          long = true; mode = 'stone'
+        end
+        Sketchup.write_default(PREF, 'p_long', long)
         Sketchup.write_default(PREF, 'p_mode', mode) if MODES.include?(mode)
         case mode
         when 'part', 'half' then m.select_tool(Partition::Tool.new)
-        when 'jolly' then m.select_tool(Tool.new(:jolly))
-        when 'long' then m.select_tool(LongTool.new(:stone))
-        else m.select_tool(Tool.new(:stone))
+        when 'jolly' then m.select_tool(long ? LongTool.new(:jolly) : Tool.new(:jolly))
+        else m.select_tool(long ? LongTool.new(:stone) : Tool.new(:stone))
         end
       end
 
@@ -74,8 +86,6 @@ module Dabin
       def tool_mode(tool)
         if tool.is_a?(Partition::Tool)
           tool.instance_variable_get(:@ps)[:height_mode] == '젠다이 높이' ? 'half' : 'part'
-        elsif tool.is_a?(LongTool)
-          'long'
         else
           tool.instance_variable_get(:@jolly) ? 'jolly' : 'stone'
         end
@@ -85,6 +95,11 @@ module Dabin
       def bar_click(tool, id, view)
         st = panel_state
         case id
+        when 'm_long'                         # 롱젠다이: 인조대리석·졸리컷과 같이 켜지는 칸 (다시 누르면 꺼짐)
+          jm = tool.is_a?(Partition::Tool) ? 'stone' : tool_mode(tool)
+          Sketchup.write_default(PREF, 'p_long', !tool.is_a?(LongTool))
+          Sketchup.write_default(PREF, 'p_mode', jm)
+          return run(jm)
         when /\Am_(\w+)\z/ then return run($1)
         when 'space' then Sketchup.write_default(PREF, 'p_space', !st['space'])
         when 'w-' then Sketchup.write_default(PREF, 'p_width', [st['width'] - 50.0, 50.0].max)
@@ -143,13 +158,13 @@ module Dabin
         def self.rows(tool)
           st = Jendai.panel_state
           mode = Jendai.tool_mode(tool)
-          r1 = TYPES.map { |id, t, w| [id, t, w, id == "m_#{mode}" ? :on : :btn] }
+          r1 = TYPES.map { |id, t, w| [id, t, w, (id == "m_#{mode}" || (id == 'm_long' && tool.is_a?(LongTool))) ? :on : :btn] }
           if tool.is_a?(Partition::Tool)
             r2 = [[nil, '두께', 40, :lab], ['t-', '', 34, :minus], [nil, st['pt'].round.to_s, 72, :val], ['t+', '', 34, :plus], [nil, 'mm', 30, :lab],
                   [nil, mode == 'half' ? '젠다이 높이까지' : '타일 높이까지', 120, :lab]]
-          elsif mode == 'long'
+          elsif tool.is_a?(LongTool)
             r2 = [[nil, '샤워 쪽 폭', 76, :lab], ['w-', '', 34, :minus], [nil, st['width'].round.to_s, 72, :val], ['w+', '', 34, :plus], [nil, 'mm', 30, :lab],
-                  [nil, '마우스 쪽이 선반 · J: 졸리컷', 210, :lab]]
+                  [nil, '마우스 쪽이 선반', 120, :lab]]
           else
             r2 = [['space', '샤워공간', 104, st['space'] ? :chk_on : :chk]]
             if st['space']
@@ -341,7 +356,7 @@ module Dabin
             Sketchup.write_default(PREF, 'p_leg', @side)
             Sketchup.write_default(PREF, 'p_rside', @reserve_side)
             Sketchup.write_default(PREF, 'p_space', @exclude ? true : false) if [83, 115].include?(key)
-            Sketchup.write_default(PREF, 'p_mode', @jolly ? 'jolly' : 'stone') if [74, 106].include?(key) && !is_a?(LongTool)
+            Sketchup.write_default(PREF, 'p_mode', @jolly ? 'jolly' : 'stone') if [74, 106].include?(key)
             Jendai.bar_vcb(self)
             view.invalidate
           end
