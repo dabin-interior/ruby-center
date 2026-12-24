@@ -1241,6 +1241,17 @@ load();
     menu.add_item('상부장: 벽에 두 점 찍어 넣기') { DabinFurniture.start }
     tb = UI::Toolbar.new('가구')
     tb.add_item(cmd)
+    # 가구 안쪽 보기: 붙박이장·신발장의 문을 숨겼다가 다시 보이게 한다 (설정창을 열지 않아도 된다)
+    cmd2 = UI::Command.new('가구 안쪽 보기') { DabinFurniture::Closet.toggle_doors if defined?(DabinFurniture::Closet) }
+    icon2 = File.join(File.dirname(__FILE__), 'icon_open.png')
+    if File.exist?(icon2)
+      cmd2.small_icon = icon2
+      cmd2.large_icon = icon2
+    end
+    cmd2.tooltip = '가구 안쪽 보기 (문 숨기기 / 다시 보이기)'
+    cmd2.status_bar_text = '붙박이장·신발장의 문을 숨겨 안쪽을 정면에서 봅니다. 한 번 더 누르면 문이 다시 보이고 화면도 돌아옵니다.'
+    menu.add_item(cmd2)
+    tb.add_item(cmd2)
     tb.restore
   end
 end
