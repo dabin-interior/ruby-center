@@ -104,7 +104,7 @@ module DabinSash
       nil
     end
 
-    TIDY = 14               # 소스 다듬기 판 번호 (다듬는 방법을 바꾸면 올린다)
+    TIDY = 15               # 소스 다듬기 판 번호 (다듬는 방법을 바꾸면 올린다)
     BODY = %w[frame frame2 white].freeze      # 틀·창짝 몸통에 입혀 둔 색 이름
     WIDE = 45.0            # 앞면 폭이 이 값(mm) 이상이면 틀·창짝 대의 앞면으로 보고 칠해지는 면으로 둔다
     WHITE = '샤시 흰색'    # 칠해지지 않는 속(레일 안쪽 등)에 입히는 흰색 플라스틱
@@ -195,7 +195,7 @@ module DabinSash
       end
       grow.call(narrow).each { |r| vis[r[:f]] = true }
       vis.each { |_f, show| stat[show ? :paint : :inner] += 1 }
-      # 색을 모두 뺀다 (유리처럼 비치는 것만 그대로 둔다): 샤시 묶음에 색을 한 번 칠하면 틀·창짝·속·손잡이까지 다 칠해진다
+      # 틀·창짝의 색을 모두 뺀다 (유리처럼 비치는 것과 손잡이 같은 잔 부속은 그대로 둔다): 샤시 묶음에 색을 한 번 칠하면 틀·창짝·속이 다 칠해진다
       strip(top, {})
       top.set_attribute(DICT, 'tidy', TIDY) if mark
       @last_stat = stat
@@ -217,6 +217,8 @@ module DabinSash
           e.material = nil unless e.material.nil? || glass.call(e.material)
           e.back_material = nil unless e.back_material.nil? || glass.call(e.back_material)
         elsif inst?(e)
+          b = e.definition.bounds
+          next if [b.width, b.height, b.depth].max.to_f < 400 * MM        # 손잡이·잠금장치 같은 잔 부속(KCC 손잡이 등)은 제품 색·무늬 그대로 둔다
           e.material = nil unless e.material.nil? || glass.call(e.material)
           strip(e.definition, seen)
         end
@@ -353,6 +355,24 @@ module DabinSash
     end
 
     # fit: { o: 왼쪽 아래 꼭짓점(월드), x: 폭 방향, y: 벽 속으로 들어가는 방향, w:, h: }  flip: 실내·실외 뒤집기
+    # 개구부 옆 벽의 두께: 개구부 양옆 벽 속에서 벽 반대쪽 면까지 잰다 (못 재면 nil)
+    def self.wall_thick(model, fit)
+      up = Geom::Vector3d.new(0, 0, 1)
+      ds = []
+      [-30.0 * MM, fit[:w] + 30.0 * MM].each do |dx|
+        [0.3, 0.7].each do |k|
+          s = fit[:o].offset(fit[:x], dx).offset(up, fit[:h] * k).offset(fit[:y], 1.0 * MM)
+          hit = model.raytest([s, fit[:y]], true)
+          next unless hit
+          d = s.distance(hit[0]).to_f + 1.0 * MM
+          ds << d if d >= 50.0 * MM && d <= 600.0 * MM
+        end
+      end
+      ds.min
+    rescue StandardError
+      nil
+    end
+
     def self.build(model, fit, flip)
       spec, why = DabinSash.pick
       raise why unless spec
@@ -375,6 +395,19 @@ module DabinSash
       x0 = bb.min.x.to_f; z0 = bb.min.z.to_f
       y0, y1 = depth(g.entities, Geom::Transformation.new)      # 손잡이는 빼고 틀 면을 기준으로 맞춘다
       y0 ||= bb.min.y.to_f; y1 ||= bb.max.y.to_f
+      # 분합창: 벽이 샤시보다 얇으면 샤시 깊이를 벽 두께에 맞춰 줄인다 (집 안쪽으로 나오는 10 은 그대로, 뒤쪽은 벽 바깥 면에 맞춘다)
+      if spec[0].to_s.include?('분합')
+        th = wall_thick(model, fit)
+        want = th ? th + INTO_ROOM * MM : nil
+        if want && (y1 - y0) > want + 1.0 * MM
+          k = want / (y1 - y0)
+          g.entities.transform_entities(Geom::Transformation.scaling(Geom::Point3d.new(0, y0, 0), 1.0, k, 1.0), g.entities.to_a)
+          DabinSash.log("분합창 깊이 줄임: 벽 두께 #{(th / MM).round} → 샤시 깊이 #{((y1 - y0) / MM).round} 를 #{(want / MM).round} 로")
+          y1 = y0 + want
+        else
+          DabinSash.log("분합창 깊이 그대로: 벽 두께 #{th ? (th / MM).round : '못 잼'}, 샤시 깊이 #{((y1 - y0) / MM).round}")
+        end
+      end
       xa = fit[:x]; ya = fit[:y]
       base = fit[:o].offset(ya, -INTO_ROOM * MM)       # 벽 면에서 집 안쪽으로 10 나온 자리에서 시작해 벽 속으로 들어간다
       if flip                       # 뒤집기: 같은 자리에서 앞뒤만 바꾼다 (세로축으로 반 바퀴)
