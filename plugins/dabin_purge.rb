@@ -8,6 +8,6 @@ rescue Exception
 end
 return unless defined?(DabinCenter::Lic) && (DabinCenter::Lic.respond_to?(:allowed?) ? DabinCenter::Lic.allowed?('dabin_purge') : DabinCenter::Lic.ok?)
 # -----------------------------------------------------------
-# 다빈 정리 (DabinPurge) - 로더
+# 다빈 [관리] 정리 (DabinPurge) - 로더
 require 'sketchup.rb'
 load File.join(File.dirname(__FILE__), 'dabin_purge', 'main.rb')
