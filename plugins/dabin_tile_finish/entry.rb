@@ -1160,6 +1160,7 @@ module Dabin
           ph = view.pick_helper
           ph.do_pick(x, y, 12)
           seen = {}
+          ray = view.pickray(x, y)
           ph.count.times do |i|
             path = ph.path_at(i) || []
             next if path.any? { |e| skip?(e) }
@@ -1172,7 +1173,7 @@ module Dabin
             faces.each do |f|
               next if !f.valid? || seen[f]
               seen[f] = true
-              pf = plan_face(f, tr)
+              pf = plan_face(f, tr, ray)
               return pf if pf
             end
           end
@@ -1183,7 +1184,7 @@ module Dabin
         end
 
         # 턱 면: 높이가 낮고(400 이하) 옆으로 긴 세로 면. 그 면의 폭 = 개구부 폭
-        def plan_face(f, tr)
+        def plan_face(f, tr, ray = nil)
           n = f.normal.transform(tr)
           return nil if n.length.to_f < 1.0e-9 || (n.z.to_f / n.length.to_f).abs > 0.05
           bd = Geom::Vector3d.new(n.x, n.y, 0).normalize
@@ -1210,10 +1211,79 @@ module Dabin
           else
             return nil
           end
+          # 턱 면은 문 자리보다 길게(옆 벽 밑·방 모서리까지) 이어져 있을 수 있다. 그 길이를 그대로 쓰면 문턱이 문 옆으로 넘어간다.
+          # (1) 그 턱 위에 다빈 문이 서 있으면 그 문틀 폭으로 만든다
+          cur = ray ? Geom.intersect_line_plane(ray, [a, bd]) : nil
+          sc = cur ? (cur - a) % wv : len / 2.0
+          sc = len / 2.0 unless sc > 0.0 && sc < len
+          dr = door_over(a, wv, bd, len, ztop, sc)
+          if dr
+            pd = plan_for(*dr)
+            return pd if pd
+          end
+          # (2) 문이 없으면 마우스가 있는 자리의 개구부(양옆 벽 사이)까지만
+          ls = []; rs = []
+          [20.0, 50.0].each do |dp|
+            st = a.offset(wv, sc).offset(bd, -dp * MM)
+            st = Geom::Point3d.new(st.x, st.y, ztop + 150.0 * MM)
+            hl = wall_hit(st, wv.reverse, nil)
+            hr = wall_hit(st, wv, nil)
+            ls << sc - hl.distance(st).to_f if hl
+            rs << sc + hr.distance(st).to_f if hr
+          end
+          s0 = [ls.max || 0.0, 0.0].max
+          s1 = [rs.min || len, len].min
+          if s1 - s0 >= 300.0 * MM && (s0 > 1.0 * MM || s1 < len - 1.0 * MM)
+            a = a.offset(wv, s0)
+            len = s1 - s0
+          end
           o = a.offset(wv, -INSET * MM)
           shape(Geom::Point3d.new(o.x, o.y, ztop), wv, len + 2 * INSET * MM, bd, zlow, ztop, nil).merge(open: true)
         rescue StandardError => e
           Entry.log("문턱 자리(턱 면) 찾기 오류: #{e.class}: #{e.message}")
+          nil
+        end
+
+        # 모델 안의 다빈 문들 [문, 놓인 자리]. 3초에 한 번만 다시 읽는다 (마우스를 옮길 때마다 읽지 않는다)
+        def dabin_doors
+          now = Time.now.to_f
+          return @doors if @doors && now - (@doors_at || 0.0) < 3.0
+          out = []
+          walk = lambda do |ents, tr, depth|
+            ents.each do |e|
+              next unless e.is_a?(Sketchup::Group) || e.is_a?(Sketchup::ComponentInstance)
+              next unless e.visible? && e.layer.visible?
+              if e.get_attribute('DabinDoorFit', 'door')
+                out << [e, tr * e.transformation]
+              elsif depth < 2 && e.is_a?(Sketchup::Group)
+                walk.call(e.entities, tr * e.transformation, depth + 1)
+              end
+            end
+          end
+          walk.call(@model.entities, Geom::Transformation.new, 0)
+          @doors_at = now
+          @doors = out
+        rescue StandardError
+          @doors = []
+        end
+
+        # 그 턱 면(a 에서 wv 로 len) 바로 위에 서 있는 다빈 문
+        def door_over(a, wv, bd, len, ztop, sc)
+          best = nil
+          dabin_doors.each do |door, tr|
+            next unless door.valid?
+            cs = (0..7).map { |k| door.definition.bounds.corner(k).transform(tr) }
+            zmin = cs.map { |q| q.z.to_f }.min
+            next if (zmin - ztop).abs > 80.0 * MM
+            c = Geom::Point3d.new(cs.sum { |q| q.x.to_f } / 8.0, cs.sum { |q| q.y.to_f } / 8.0, ztop)
+            s = (c - a) % wv
+            d = ((c - a) % bd).abs
+            next if s < -100.0 * MM || s > len + 100.0 * MM || d > 400.0 * MM
+            k = (s - sc).abs
+            best = [k, door, tr] if best.nil? || k < best[0]
+          end
+          best ? [best[1], best[2]] : nil
+        rescue StandardError
           nil
         end
 
@@ -1365,9 +1435,20 @@ module Dabin
           "욕실 문턱#{@plan[:open] ? ' (문틀 없음)' : ''} · 길이 #{(@plan[:w] / MM).round} · 높이 #{((@plan[:ztop] - @plan[:zlow]) / MM).round} · 나오는 두께 #{Entry.sill_t.round}#{@plan[:tile] > 0 ? " (+벽 타일 #{(@plan[:tile] / MM).round})" : ''}"
         end
 
+        # 화면 아래 막대 (타일 · 라인유가 · 트렌치유가 · 식기): 식기 도구에서도 보이고, 눌러서 다른 것으로 넘어갈 수 있다
+        def bar
+          defined?(TileFinish::Drain::DBar) ? TileFinish::Drain::DBar : nil
+        end
+
         def onMouseMove(_flags, x, y, view)
           @last = [x, y]
           UI.stop_timer(@timer) if @timer
+          if bar && bar.hit(view, x, y, 'sill')
+            @timer = nil
+            @plan = nil
+            view.tooltip = '타일 / 라인유가 / 트렌치유가 / 식기 를 고릅니다'
+            return view.invalidate
+          end
           @timer = UI.start_timer(0.1, false) do
             @timer = nil
             @plan = find(view, *@last)
@@ -1384,6 +1465,7 @@ module Dabin
         end
 
         def draw(view)
+          bar.draw(view, 'sill') if bar
           return unless @plan
           hi = @plan[:hi]; lo = @plan[:lo]
           view.line_stipple = ''
@@ -1402,6 +1484,11 @@ module Dabin
           @last = [x, y]
           UI.stop_timer(@timer) if @timer
           @timer = nil
+          id = bar ? bar.hit(view, x, y, 'sill') : nil
+          if id
+            bar.switch(id) unless id == :bar || id == 'k_sill'
+            return
+          end
           plan = find(view, x, y)
           return UI.beep unless plan
           @model.start_operation('욕실 문턱 만들기', true)
@@ -1470,5 +1557,328 @@ module Dabin
         [st, sk, si]
       end
     end
+  end
+end
+
+# ---------------------------------------------------------------
+# 칠 나누기: 타일 묶음(바닥 타일 · 벽 타일 · 젠다이가 한 묶음)을 밖에서 페인트통으로 칠하면 스케치업은 묶음 전체를 칠한다.
+# 그래서 칠한 순간 마우스가 가리키던 것(바닥 타일이면 바닥 타일만)에만 색이 가게 옮겨 준다.
+# 무엇을 가리켰는지 못 읽으면 아무것도 바꾸지 않는다(전처럼 묶음 전체가 칠해진다).
+# ---------------------------------------------------------------
+module Dabin
+  module TileFinish
+    module PaintSplit
+      extend self
+      @obs ||= {}
+      @seen ||= {}
+      @seenb ||= {}
+      @busy = false
+
+      class MObs < Sketchup::ModelObserver
+        def onTransactionCommit(model)
+          Dabin::TileFinish::PaintSplit.check(model)
+        end
+      end
+
+      class AObs < Sketchup::AppObserver
+        def onNewModel(model)
+          Dabin::TileFinish::PaintSplit.attach(model)
+        end
+
+        def onOpenModel(model)
+          Dabin::TileFinish::PaintSplit.attach(model)
+        end
+      end
+
+      def masters(model)
+        TileFinish.finish_groups(model).select { |g| TileFinish.finish_master?(g) }
+      end
+
+      def attach(model)
+        return unless model
+        @seen.delete_if { |g, _| !g.valid? }
+        masters(model).each { |g| @seen[g] = g.material unless @seen.key?(g) }
+        @seenb.delete_if { |b, _| !b.valid? }
+        masters(model).each { |g| g.entities.grep(Sketchup::Group).each { |b| @seenb[b] = b.material unless @seenb.key?(b) } }
+        return if @obs[model]
+        o = MObs.new
+        model.add_observer(o)
+        @obs[model] = o
+      rescue StandardError => e
+        Entry.log("칠 나누기 준비 오류: #{e.class}: #{e.message}")
+      end
+
+      # 지금 마우스가 있는 자리 (보기 창 안의 좌표). 못 읽으면 nil
+      def cursor_xy(view)
+        return nil unless Sketchup.platform == :platform_win
+        require 'fiddle'
+        @u32 ||= Fiddle.dlopen('user32')
+        @f_pos ||= Fiddle::Function.new(@u32['GetCursorPos'], [Fiddle::TYPE_VOIDP], Fiddle::TYPE_INT)
+        @f_win ||= Fiddle::Function.new(@u32['WindowFromPoint'], [Fiddle::TYPE_LONG_LONG], Fiddle::TYPE_VOIDP)
+        @f_cli ||= Fiddle::Function.new(@u32['ScreenToClient'], [Fiddle::TYPE_VOIDP, Fiddle::TYPE_VOIDP], Fiddle::TYPE_INT)
+        @f_rect ||= Fiddle::Function.new(@u32['GetClientRect'], [Fiddle::TYPE_VOIDP, Fiddle::TYPE_VOIDP], Fiddle::TYPE_INT)
+        pt = Fiddle::Pointer.malloc(8)
+        return nil if @f_pos.call(pt).zero?
+        x, y = pt[0, 8].unpack('l2')
+        v = ((y & 0xffffffff) << 32) | (x & 0xffffffff)
+        v -= 2**64 if v >= 2**63
+        hwnd = @f_win.call(v)
+        return nil if hwnd.null?
+        return nil if @f_cli.call(hwnd, pt).zero?
+        cx, cy = pt[0, 8].unpack('l2')
+        rc = Fiddle::Pointer.malloc(16)
+        return nil if @f_rect.call(hwnd, rc).zero?
+        _l, _t, rw, rh = rc[0, 16].unpack('l4')
+        return nil if rw < 50 || rh < 50 || cx < 0 || cy < 0 || cx > rw || cy > rh
+        # 마우스 밑의 창이 보기 창이어야 한다 (크기 비율이 가로·세로 같아야 한다)
+        sx = view.vpwidth.to_f / rw; sy = view.vpheight.to_f / rh
+        return nil if (sx - sy).abs > 0.03 || sx < 0.4 || sx > 4.0
+        [(cx * sx).round, (cy * sy).round]
+      rescue StandardError, LoadError
+        nil
+      end
+
+      def check(model)
+        return if @busy
+        hit = nil
+        masters(model).each do |g|
+          m = g.material
+          prev = @seen[g]
+          next if m == prev
+          if m.nil?
+            @seen[g] = m
+            next
+          end
+          (hit ||= []) << g
+        end
+        redo_list = nil
+        masters(model).each do |g|
+          g.entities.grep(Sketchup::Group).each do |b|
+            mb = b.material
+            next if @seenb.key?(b) ? mb == @seenb[b] : mb.nil?
+            @seenb[b] = mb
+            (redo_list ||= []) << [g, b] if needs_remap?(b, mb)
+          end
+        end
+        UI.start_timer(0, false) { redo_list.each { |g, b| relay(model, g, b) } } if redo_list
+        return unless hit
+        target = {}
+        UI.start_timer(0, false) { fix(model, hit, target) }
+      rescue StandardError => e
+        Entry.log("칠 나누기 확인 오류: #{e.class}: #{e.message}")
+      end
+
+      # 줄눈 맞추기: 덩어리(바닥 타일 · 벽 타일 …)에 무늬 있는 마감재를 칠하면, 면마다 따로 놀던 무늬를
+      # 온 집이 같은 기준(가로는 모델 원점, 세로는 그 덩어리의 맨 아래)으로 이어지게 다시 놓는다.
+      # 그래야 바닥의 줄눈과 턱·벽의 줄눈이 모서리에서 딱 맞는다. 디딤판처럼 따로 색을 준 면은 건드리지 않는다.
+      def own_faces(b)
+        b.entities.grep(Sketchup::Face).select { |f| f.material.nil? || f.get_attribute(PREF, 'pm') }
+      end
+
+      def needs_remap?(b, m)
+        fs = b.entities.grep(Sketchup::Face)
+        if m && m.texture
+          k = b.get_attribute(PREF, 'rot', 0).to_i % 4
+          fs.any? { |f| (f.material.nil? || f.get_attribute(PREF, 'pm')) && !(f.material == m && f.get_attribute(PREF, 'pm') == m.name && f.get_attribute(PREF, 'pr', 0).to_i == k) }
+        else
+          fs.any? { |f| f.get_attribute(PREF, 'pm') }
+        end
+      end
+
+      def map_world(f, m, tr, zmin, k = 0)
+        w = m.texture.width.to_f; h = m.texture.height.to_f
+        n = f.normal.transform(tr); n.normalize!
+        zax = Geom::Vector3d.new(0, 0, 1)
+        if n.parallel?(zax)
+          u = Geom::Vector3d.new(1, 0, 0); v = Geom::Vector3d.new(0, 1, 0); off = 0.0
+        else
+          u = zax * n; u.normalize!
+          v = n * u; v.normalize!
+          v.reverse! if v.z < 0
+          off = zmin * v.z
+        end
+        # 면 위의 세 점 (꼭짓점 세 개가 한 줄로 늘어선 면도 있어서, 꼭짓점 대신 면 위에 직각으로 세 점을 잡는다)
+        q0 = f.vertices.first.position
+        far = f.vertices.map(&:position).max_by { |q| q.distance(q0) }
+        ax = far - q0
+        return false if ax.length < 0.001
+        ax.normalize!
+        ay = f.normal * ax
+        ay.normalize!
+        pts = []
+        [q0, q0.offset(ax, 10.0), q0.offset(ay, 10.0)].each do |q|
+          pw = q.transform(tr)
+          pv = Geom::Vector3d.new(pw.x, pw.y, pw.z)
+          ca = pv % u; cb = (pv % v) - off              # ca = 가로 방향 자리, cb = 위쪽(바닥이면 세로) 방향 자리
+          st = case k % 4
+               when 1 then [cb / w, -ca / h]             # 90도: 무늬의 가로가 위쪽으로 선다 (300×600 을 세로로)
+               when 2 then [-ca / w, -cb / h]
+               when 3 then [-cb / w, ca / h]
+               else [ca / w, cb / h]
+               end
+          pts << q << Geom::Point3d.new(st[0], st[1], 0)
+        end
+        f.position_material(m, pts, true)
+      end
+
+      def floor_part?(b)
+        b.is_a?(Sketchup::Group) && b.name.to_s.start_with?('바닥')
+      end
+
+      # 한 번에 같이 칠할 것들: 바닥 타일을 누르면 바닥 타일만, 벽·젠다이·파티션을 누르면 그 묶음의 벽 쪽 전부(바닥 타일만 빼고)
+      def mates(g, t)
+        return [t] if floor_part?(t)
+        g.entities.grep(Sketchup::Group).reject { |q| floor_part?(q) }
+      end
+
+      # 세로 줄눈의 기준 높이: 바닥 타일은 자기 맨 아래, 벽 쪽은 그 묶음 벽 쪽 전체의 맨 아래 (벽과 젠다이의 가로 줄눈이 같은 높이로 이어지게)
+      def zref(g, b)
+        list = floor_part?(b) ? [b] : [g] + g.entities.grep(Sketchup::Group).reject { |q| floor_part?(q) }
+        zs = list.flat_map do |q|
+          tr = q == g ? g.transformation : g.transformation * q.transformation
+          q.entities.grep(Sketchup::Face).flat_map { |f| f.vertices.map { |v| v.position.transform(tr).z.to_f } }
+        end
+        zs.min || 0.0
+      end
+
+      # g = 타일 묶음, b = 그 안의 덩어리 (b 가 g 자신이면 묶음에 바로 든 면)
+      def relay_faces(g, b, m, only = nil)
+        tr = b == g ? g.transformation : g.transformation * b.transformation
+        fs = only ? b.entities.grep(Sketchup::Face).select { |f| f.material == only } : own_faces(b)
+        return if fs.empty?
+        if m && m.texture
+          zmin = zref(g, b)
+          k = b.get_attribute(PREF, 'rot', 0).to_i % 4
+          bad = 0
+          fs.each do |f|
+            begin
+              map_world(f, m, tr, zmin, k)
+              f.set_attribute(PREF, 'pm', m.name)
+              f.set_attribute(PREF, 'pr', k)
+            rescue StandardError => e
+              bad += 1                                   # 이 면만 건너뛴다 (칠은 그대로 남는다)
+              Entry.log("줄눈 맞추기: 면 하나 건너뜀 #{e.class}: #{e.message}") if bad == 1
+            end
+          end
+        else                                             # 무늬 없는 색: 면에 넣어 둔 예전 무늬를 빼서 새 색이 그대로 보이게
+          fs.each do |f|
+            next unless f.get_attribute(PREF, 'pm')
+            f.material = nil
+            f.delete_attribute(PREF, 'pm')
+          end
+        end
+      end
+
+      # 타일 방향 90도 돌리기 (마감재 루비에서 Tab 을 누르면 부른다): 그 덩어리(벽 타일이면 벽 타일 전체)만 돈다.
+      # 줄눈 기준은 그대로라 돌린 뒤에도 바닥에서 온장으로 시작한다. 돌린 방향은 덩어리에 적어 둬서 다시 칠해도 유지된다.
+      def turn(model, g, b)
+        return '타일 묶음이 아님' unless g && g.valid? && b && b.valid?
+        m = b == g ? g.material : (b.material || g.material)
+        only = nil
+        unless m && m.texture
+          # 묶음째가 아니라 안에 들어가서 면에 바로 칠한 경우: 그 덩어리 면에 가장 많이 칠해진 무늬를 돌린다
+          tally = b.entities.grep(Sketchup::Face).map(&:material).compact.select(&:texture).tally
+          m = tally.max_by { |_q, n| n }&.first
+          only = m
+        end
+        return '무늬 있는 마감재가 아님' unless m && m.texture
+        k = (b.get_attribute(PREF, 'rot', 0).to_i + 1) % 4
+        @busy = true
+        begin
+          model.start_operation('타일 방향 돌리기', true)
+          b.make_unique if b.is_a?(Sketchup::Group)
+          b.set_attribute(PREF, 'rot', k)
+          relay_faces(g, b, m, only)
+          model.commit_operation
+          Entry.log("타일 방향: #{b.name} #{k * 90}도")
+          Sketchup.status_text = "#{b.name}: 타일 방향 #{k * 90}도. Tab = 90도 더 돌리기"
+          nil
+        rescue StandardError => e
+          model.abort_operation
+          Entry.log("타일 방향 돌리기 오류: #{e.class}: #{e.message}")
+          "오류 #{e.message}"
+        ensure
+          @busy = false
+        end
+      end
+
+      def relay(model, g, b)
+        return unless g.valid? && b.valid?
+        m = b.material
+        return unless needs_remap?(b, m)
+        @busy = true
+        begin
+          model.start_operation('타일 줄눈 맞추기', true, false, true)
+          b.make_unique
+          relay_faces(g, b, m)
+          model.commit_operation
+          Entry.log("줄눈 맞추기: #{b.name} #{m ? m.name : '색 없음'}")
+        rescue StandardError => e
+          model.abort_operation
+          Entry.log("줄눈 맞추기 오류: #{e.class}: #{e.message} | #{(e.backtrace || []).first(3).join(' | ')}")
+        ensure
+          @busy = false
+        end
+      end
+
+      # 묶음을 칠하면 그 안의 전부(바닥 타일 · 벽 타일 · 젠다이 · 바로 든 면)가 한 번에 칠해지고, 줄눈도 같은 기준으로 맞는다
+      def fix(model, list, _target = nil)
+        list.each do |g|
+          next unless g.valid?
+          m = g.material
+          unless m
+            @seen[g] = m
+            next
+          end
+          @busy = true
+          begin
+            model.start_operation('타일 칠하기', true, false, true)
+            # 마감재 창에서 바닥 타일 · 벽 타일을 한 벌로 골라 두었으면: 바닥 타일에는 바닥 것, 나머지(벽 · 젠다이 · 파티션)에는 벽 것을 칠한다
+            set = defined?(DabinFinish) && DabinFinish.respond_to?(:tile_set) ? DabinFinish.tile_set(m) : nil
+            mfl = set ? (set[:floor] || m) : m
+            mwl = set ? (set[:wall] || m) : m
+            parts = g.entities.grep(Sketchup::Group)
+            parts.each do |q|
+              q.make_unique
+              mq = floor_part?(q) ? mfl : mwl
+              q.set_attribute(PREF, 'rot', floor_part?(q) ? 0 : set[:rot].to_i) if set
+              q.material = mq
+              relay_faces(g, q, mq)
+              @seenb[q] = mq
+            end
+            g.set_attribute(PREF, 'rot', set[:rot].to_i) if set
+            # 묶음에 바로 든 면: 무늬가 있으면 줄눈을 맞춰 넣고, 없는 색이면 그대로 면에 칠한다
+            if mwl.texture
+              relay_faces(g, g, mwl)
+            else
+              g.entities.grep(Sketchup::Face).each do |f|
+                next unless f.material.nil? || f.get_attribute(PREF, 'pm')
+                f.material = mwl
+                f.set_attribute(PREF, 'pm', mwl.name)
+              end
+            end
+            # 묶음 자체의 색은 비워 둔다: 그래야 같은 타일로 다시 눌러도(방향·바닥 타일만 바꿨을 때) 매번 새로 칠해진다
+            g.material = nil
+            model.commit_operation
+            Entry.log(set ? "한 번에 칠하기: 바닥 #{mfl.name} · 벽 #{mwl.name} (#{set[:rot].to_i == 1 ? '세로' : '가로'}) — #{parts.map(&:name).join(' · ')}" : "한 번에 칠하기: #{parts.map(&:name).join(' · ')} 에 #{m.name}")
+          rescue StandardError => e
+            model.abort_operation
+            Entry.log("한 번에 칠하기 오류: #{e.class}: #{e.message} | #{(e.backtrace || []).first(3).join(' | ')}")
+          ensure
+            @busy = false
+          end
+          @seen[g] = g.material
+        end
+      end
+
+      def boot
+        unless @app
+          @app = AObs.new
+          Sketchup.add_observer(@app)
+        end
+        UI.start_timer(1.0, false) { attach(Sketchup.active_model) }
+      end
+    end
+    PaintSplit.boot
   end
 end
