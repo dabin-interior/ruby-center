@@ -413,6 +413,10 @@ module DabinFurniture
           sb = DabinFurniture.read_snap(top)
           return sb if sb
         end
+        if path.first.equal?(top) && defined?(Closet) && Closet.respond_to?(:set_tab) && Closet.set_tab(top)      # 가구 세트(ㄱ자·ㄴ자·ㄷ자 한 덩어리): 마우스가 올라간 쪽 다리를 고친다
+          ip = view.inputpoint(x, y)
+          return ip && ip.valid? ? Closet.read_set_leg(top, ip.position) : nil
+        end
         return nil unless path.first.equal?(top) && defined?(Lower) && Lower.respond_to?(:read_made)
         if top.get_attribute(DICT, 'kind') == 'set'      # 코너로 이어진 세트(한 덩어리): 마우스가 올라간 쪽 다리를 고친다
           ip = view.inputpoint(x, y)
@@ -481,6 +485,10 @@ module DabinFurniture
         next if !g.valid? || g.get_attribute(DICT, 'kind').nil?
         if g.get_attribute(DICT, 'kind') == 'set' && defined?(Lower) && Lower.respond_to?(:legs_of)
           Lower.legs_of(g).each { |lg| recs << [et * g.transformation * Geom::Transformation.new(lg['t']), lg['dim'], nil] unless lg['pend'] }
+          next
+        end
+        if defined?(Closet) && Closet.respond_to?(:set_tab) && Closet.set_tab(g)
+          Closet.shoe_legs_of(g).each { |lg| recs << [et * g.transformation * Geom::Transformation.new(lg['t']), lg['dim'], nil] unless box[:sset] && box[:uid] == lg['uid'] }
           next
         end
         next if box[:ents].include?(g)
@@ -1109,8 +1117,8 @@ el('ep_l').onchange=function(){epl=el('ep_l').checked;send();};el('ep_r').onchan
 if(LIVE){v.h=BH;v.d=BD;}
 function send(){sketchup.change(JSON.stringify(v),mould,ep,epl?1:0,epr?1:0,hood);}
 function setDoors(n){v.doors=n;if(el('doors'))el('doors').value=n;}
-function ok(){sketchup.apply(JSON.stringify(v),mould,ep,epl?1:0,epr?1:0,hood);}
-document.addEventListener('keydown',function(e){if(e.key=='Enter'){ok();}if(e.key=='Escape'){sketchup.cancel();}
+var SENT=false;function ok(){if(SENT)return;SENT=true;sketchup.apply(JSON.stringify(v),mould,ep,epl?1:0,epr?1:0,hood);setTimeout(function(){SENT=false;},1500);}
+document.addEventListener('keydown',function(e){if(e.key=='Enter'){e.preventDefault();if(!e.repeat)ok();}if(e.key=='Escape'){sketchup.cancel();}
   if(LIVE&&(e.key=='ArrowLeft'||e.key=='ArrowRight')&&e.target.tagName!='INPUT'){sketchup.step(e.key=='ArrowLeft'?-1:1);e.preventDefault();}
   if(LIVE&&(e.key=='ArrowUp'||e.key=='ArrowDown')&&e.target.tagName!='INPUT'){sketchup.hoodstep(e.key=='ArrowUp'?1:-1);e.preventDefault();}});
 load();
