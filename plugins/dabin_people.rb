@@ -14,7 +14,7 @@ require 'extensions.rb'
 
 module DabinPeople
   unless file_loaded?(__FILE__)
-    ext = SketchupExtension.new('[조명·소품] 사람', 'dabin_people/main')
+    ext = SketchupExtension.new('사람', 'dabin_people/main')
     ext.description = '바닥을 클릭해 사람을 배치하면, 팔다리를 움직이며 방 안을 걸어 다닙니다. 벽을 만나면 방향을 바꿉니다.'
     ext.version     = '0.1.0'
     ext.creator     = '다빈인테리어'
