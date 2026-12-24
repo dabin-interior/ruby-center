@@ -1,5 +1,5 @@
 {
-  "published": "2026-12-24 17:35",
+  "published": "2026-12-24 17:39",
   "plugins": [
     {
       "id": "dabin_appliance",
@@ -1359,31 +1359,6 @@
           "dabin_light.rb",
           "07c6ee30b1ec6d3fd5171559524d200c935d0434",
           971
-        ],
-        [
-          "dabin_light/_dump_tall.txt",
-          "1a23721d453c696adbc49ccb85d6d5a4d917e90b",
-          132
-        ],
-        [
-          "dabin_light/_info_diag_bath_19232.txt",
-          "4932114eaee12d20989ceff547610593d2f3931d",
-          197
-        ],
-        [
-          "dabin_light/_info_diag_reuse_19232.txt",
-          "d21daedd72f349d3aa28d97a187a0df462100286",
-          2879
-        ],
-        [
-          "dabin_light/_info_diag_shoe.txt",
-          "406a973cd73c760386cc9f7fb1fe284d42080d3c",
-          25
-        ],
-        [
-          "dabin_light/_info_diag_tile.txt",
-          "ae2d3fafc6cdafed467a886851b97c4472bf1852",
-          1184
         ],
         [
           "dabin_light/ac_filter.jpg",
