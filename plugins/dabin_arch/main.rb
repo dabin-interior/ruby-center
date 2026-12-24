@@ -460,7 +460,195 @@ module DabinArch
       soften(g, i, einv)
       g.name = "아치게이트 문선 #{((i[:hi] - i[:lo]) * 25.4).round}×#{((i[:apex] - i[:floor]) * 25.4).round}"
       g.set_attribute(DICT, 'kind', 'trim')
+      Wrap.attach(g)
       g
+    end
+  end
+
+  # ---------------------------------------------------------------
+  # 무늬 잇기: 문선에 무늬(질감) 있는 마감재를 칠하면, 둥근 면을 따라 무늬가 끊기지 않고 한 장처럼 이어지게 한다.
+  # 문선 묶음이나 그 안의 면 색이 바뀔 때만 움직인다 (평소에는 아무 일도 하지 않는다).
+  # ---------------------------------------------------------------
+  module Wrap
+    @obs ||= {}
+    @q ||= {}
+    @busy = false
+
+    class GObs < Sketchup::EntityObserver
+      def onChangeEntity(e)
+        DabinArch::Wrap.queue(e)
+      end
+    end
+
+    class EObs < Sketchup::EntitiesObserver
+      def initialize(g)
+        super()
+        @g = g
+      end
+
+      def onElementModified(_ents, e)
+        DabinArch::Wrap.queue(@g) if e.is_a?(Sketchup::Face)
+      end
+    end
+
+    class AObs < Sketchup::AppObserver
+      def onNewModel(model)
+        DabinArch::Wrap.attach_all(model)
+      end
+
+      def onOpenModel(model)
+        DabinArch::Wrap.attach_all(model)
+      end
+    end
+
+    def self.trims(model)
+      model.definitions.select(&:group?).flat_map(&:instances).select { |g| g.valid? && g.get_attribute(DICT, 'kind') == 'trim' }
+    end
+
+    def self.attach(g)
+      return if @obs[g]
+      go = GObs.new
+      eo = EObs.new(g)
+      g.add_observer(go)
+      g.entities.add_observer(eo)
+      @obs[g] = [go, eo]
+    end
+
+    def self.attach_all(model)
+      return unless model
+      @obs.delete_if { |g, _| !g.valid? }
+      trims(model).each do |g|
+        attach(g)
+        queue(g, false)
+      end
+    rescue StandardError => e
+      DabinArch.log("무늬 잇기 준비 오류: #{e.class}: #{e.message}")
+    end
+
+    def self.queue(g, merge = true)
+      return if @busy
+      return unless g.is_a?(Sketchup::Group) && g.valid?
+      @q[g] = merge unless @q.key?(g)
+      @timer ||= UI.start_timer(0.15, false) do
+        @timer = nil
+        flush
+      end
+    end
+
+    def self.flush
+      q = @q
+      @q = {}
+      q.each { |g, merge| apply(g, merge) if g.valid? }
+    end
+
+    # 옆면(둘레를 따라 도는 면)들을 이어진 순서대로: [면, 들어오는 쪽 점, 둘레 방향, 거기까지의 둘레 길이]
+    def self.chain(side, tl)
+      set = {}
+      side.each { |f| set[f] = true }
+      rungs = lambda { |f| f.edges.select { |e| e.line[1].parallel?(tl) } }
+      cur = side.min_by { |f| f.bounds.center.z.to_f }
+      rs = rungs.call(cur)
+      return nil unless rs.size == 2
+      r_in = rs[0]
+      s = 0.0
+      seen = {}
+      out = []
+      while cur && !seen[cur]
+        rs = rungs.call(cur)
+        return nil unless rs.size == 2
+        r_out = rs.find { |e| e != r_in }
+        return nil unless r_out
+        pin = r_in.start.position
+        v = r_out.start.position - pin
+        k = v % tl
+        v = Geom::Vector3d.new(v.x - tl.x * k, v.y - tl.y * k, v.z - tl.z * k)
+        len = v.length.to_f
+        return nil if len < 1.0e-4
+        v.normalize!
+        out << [cur, pin, v, s]
+        seen[cur] = true
+        s += len
+        nxt = r_out.faces.find { |x| x != cur && set[x] }
+        r_in = r_out
+        cur = nxt
+      end
+      out
+    end
+
+    def self.plan(g)
+      faces = g.entities.grep(Sketchup::Face)
+      return [] if faces.size < 6
+      gm = g.material
+      wm = g.get_attribute(DICT, 'wm')
+      tl = faces.max_by(&:area).normal
+      side = faces.select { |f| (f.normal % tl).abs < 0.02 }
+      ch = chain(side, tl)
+      return [] unless ch
+      out = []
+      ch.each do |f, pin, d, s0|
+        fm = f.material
+        auto = fm.nil? || (wm && fm.name == wm)      # 비어 있거나 내가 넣어 둔 면 → 묶음에 칠한 것을 따른다
+        target = auto ? gm : fm
+        tex = target && target.texture
+        if tex.nil?
+          out << [f, nil, nil, nil] if fm && auto
+          next
+        end
+        tw = tex.width.to_f
+        th = tex.height.to_f
+        next if tw <= 0.0 || th <= 0.0
+        key = "#{target.name}|#{tw.round(3)}|#{th.round(3)}"
+        next if fm == target && f.get_attribute(DICT, 'wk') == key
+        vs = f.outer_loop.vertices.map(&:position)
+        next if vs.size < 3
+        pts = []
+        vs.first(3).each do |p|
+          w = p - pin
+          tc = p.x * tl.x + p.y * tl.y + p.z * tl.z
+          pts << p << Geom::Point3d.new(tc / tw, (s0 + (w % d)) / th, 0)
+        end
+        out << [f, target, pts, key]
+      end
+      out
+    end
+
+    def self.apply(g, merge)
+      pl = plan(g)
+      gm = g.material
+      want = gm && gm.texture ? gm.name : nil
+      return if pl.empty? && g.get_attribute(DICT, 'wm') == want
+      model = g.model
+      @busy = true
+      model.start_operation('아치게이트 무늬 잇기', true, false, merge ? true : false)
+      pl.each do |f, target, pts, key|
+        next unless f.valid?
+        if target
+          f.position_material(target, pts, true)
+          f.set_attribute(DICT, 'wk', key)
+        else
+          f.material = nil
+          f.delete_attribute(DICT, 'wk')
+        end
+      end
+      want ? g.set_attribute(DICT, 'wm', want) : g.delete_attribute(DICT, 'wm')
+      model.commit_operation
+    rescue StandardError => e
+      begin
+        model.abort_operation if model
+      rescue StandardError
+        nil
+      end
+      DabinArch.log("무늬 잇기 오류: #{e.class}: #{e.message} | #{(e.backtrace || []).first(3).join(' | ')}")
+    ensure
+      @busy = false
+    end
+
+    def self.boot
+      unless @app
+        @app = AObs.new
+        Sketchup.add_observer(@app)
+      end
+      UI.start_timer(1.0, false) { attach_all(Sketchup.active_model) }
     end
   end
 
@@ -547,6 +735,8 @@ draw();
     return unless License.require_license
     Sketchup.active_model.select_tool(Tool.new)
   end
+
+  Wrap.boot
 
   unless file_loaded?(__FILE__)
     file_loaded(__FILE__)
