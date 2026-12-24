@@ -258,12 +258,7 @@ module DabinWell
       walls(e, outer, cx, cy, zc - md, zc + up, inv, none, false) # 바깥면
       walls(e, inner, cx, cy, zc - md, zc + up, inv, none, true)  # 안쪽면
       soften(e, {})
-      mat = model.materials['다빈_몰딩']
-      unless mat
-        mat = model.materials.add('다빈_몰딩')
-        mat.color = Sketchup::Color.new(245, 245, 242)
-      end
-      g.material = mat
+      g.material = nil          # 색 없이 만든다 (한 번 칠하면 칠해진다)
       g.name = '등박스 몰딩'
       g.layer = model.layers['몰딩'] || model.layers.add('몰딩')
       settle_rim(model, g, cx, cy, zc - md, w, l, mw)
