@@ -1,5 +1,5 @@
 {
-  "published": "2026-12-24 16:42",
+  "published": "2026-12-24 17:18",
   "plugins": [
     {
       "id": "dabin_appliance",
@@ -249,6 +249,11 @@
           "dabin_center/icons/dabin_tour.png",
           "a322bd88a4050e898107852c13a23e3ae12e2749",
           18110
+        ],
+        [
+          "dabin_center/icons/dabin_wall_tracer.png",
+          "9df16f81e65c99c67c40f44dca350b1ad2df806c",
+          15796
         ],
         [
           "dabin_center/icons/dabin_well.png",
@@ -1357,8 +1362,8 @@
         ],
         [
           "dabin_light/_dump_tall.txt",
-          "1365c63809bbdeac58e6018696dfcc11ade04e4b",
-          281
+          "e77a90991e3e85c11ccd243ee88fa13cbbafa816",
+          22
         ],
         [
           "dabin_light/_info_diag_bath_19232.txt",
@@ -1477,8 +1482,8 @@
         ],
         [
           "dabin_light/main.rb",
-          "24a6578cb6130787c590f9077f602fda727e8fee",
-          206123
+          "9cca5b1eaef8f478f5329ffe2b555026bf146c9b",
+          207846
         ],
         [
           "dabin_light/multi_m10.json",
@@ -2154,6 +2159,43 @@
           "dabin_tour/main.rb",
           "2246206465fab83ad01bcc78100a59ef059e0c58",
           65091
+        ]
+      ]
+    },
+    {
+      "id": "dabin_wall_tracer",
+      "name": "벽라인 그리기",
+      "desc": "오늘의집 도면 이미지에서 벽만 골라 테두리를 따라 벽 면/벽체를 자동으로 만듭니다.",
+      "files": [
+        [
+          "dabin_wall_tracer.rb",
+          "64e83e1204ee848f858a9aab67d43d117ca520e7",
+          1079
+        ],
+        [
+          "dabin_wall_tracer/icons/plan_16.png",
+          "0c59e83d46ac418358b97da81998169ba80def1c",
+          6539
+        ],
+        [
+          "dabin_wall_tracer/icons/plan_24.png",
+          "07e57f59171a8fa24234bda9b44114bfa0503495",
+          6873
+        ],
+        [
+          "dabin_wall_tracer/icons/wall_16.png",
+          "a06ddec3836398646f8c536fd7a4152bdc665a90",
+          649
+        ],
+        [
+          "dabin_wall_tracer/icons/wall_24.png",
+          "7f81ba98ed56318337d01bbe52e253357a93c7d2",
+          939
+        ],
+        [
+          "dabin_wall_tracer/main.rb",
+          "3cee578d9b26e1aee5c9a21a84c85c7ef298e3a0",
+          35036
         ]
       ]
     },
