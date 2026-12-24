@@ -754,6 +754,26 @@ module DabinDoorFit
       m && m.respond_to?(:alpha) && m.alpha.to_f < 0.99
     end
 
+    # 금속·고무처럼 원래 제 색이 있어야 하는 재질(스텐 문턱, 손잡이 받침 등): 벗기지 않는다 → 문에 색을 칠해도 같이 칠해지지 않는다
+    KEEP_MAT_WORDS = /metal|금속|스텐|스테인|sus|steel|chrome|크롬|니켈|nickel|알루미늄|alumi|고무|rubber/i unless defined?(KEEP_MAT_WORDS)
+
+    def self.keep_mat?(m)
+      clear_mat?(m) || (m && m.display_name.to_s =~ KEEP_MAT_WORDS ? true : false)
+    end
+
+    # 색이 없는 철물(도어클로저·경첩 등)에는 철물 색을 입혀 둔다 → 문 묶음에 색을 칠해도 철물은 그대로
+    def self.lock_hardware(e)
+      return if e.material
+      m = e.model.materials['다빈 문 철물']
+      unless m
+        m = e.model.materials.add('다빈 문 철물')
+        m.color = Sketchup::Color.new(206, 208, 211)
+      end
+      e.material = m
+    rescue StandardError
+      nil
+    end
+
     def self.hardware?(e, acc)
       return true if "#{e.name} #{e.definition.name}" =~ HARDWARE_WORDS
       bb = e.definition.bounds
@@ -767,7 +787,7 @@ module DabinDoorFit
       ents.grep(Sketchup::Face).each do |f|
         [[f.material, :material=], [f.back_material, :back_material=]].each do |m, setter|
           next unless m
-          next if clear_mat?(m)
+          next if keep_mat?(m)
           st[:mats][m.display_name] = true
           f.send(setter, nil)
           st[:faces] += 1
@@ -777,9 +797,10 @@ module DabinDoorFit
         next unless grp?(e)
         if hardware?(e, acc)
           st[:kept] << (e.name.to_s.empty? ? e.definition.name.to_s : e.name.to_s)
+          lock_hardware(e)
           next
         end
-        if e.material && !clear_mat?(e.material)
+        if e.material && !keep_mat?(e.material)
           st[:mats][e.material.display_name] = true
           e.material = nil
           st[:parts] += 1
@@ -789,6 +810,30 @@ module DabinDoorFit
         seen[d] = true
         strip_walk(d.entities, acc * e.transformation, seen, st, depth + 1)
       end
+    end
+
+    # 방화문 하단 턱: 현관문 하단 턱과 같은 금속 재질을 기본으로 입혀 둔다 (문에 색을 칠해도 턱은 그대로)
+    #   문틀(가장 넓은 키 큰 부품) 안에서, 바닥에서 80 안쪽에만 있는 면이 하단 턱이다
+    def self.sill_metal(model, defn)
+      frame = defn.entities.select { |e| grp?(e) }.select { |e| (e.bounds.max.z - e.bounds.min.z).to_f > 1500.0.mm }
+                  .max_by { |e| (e.bounds.max.x - e.bounds.min.x).to_f }
+      return unless frame
+      m = model.materials['metal_무광']
+      unless m
+        m = model.materials.add('metal_무광')
+        m.color = Sketchup::Color.new(186, 188, 190)
+      end
+      ents = frame.definition.entities
+      z0 = frame.definition.bounds.min.z.to_f
+      n = 0
+      ents.grep(Sketchup::Face).each do |f|
+        next unless f.bounds.max.z.to_f - z0 < 80.0.mm
+        f.material = m
+        n += 1
+      end
+      DabinDoorFit.log("방화문 하단 턱: 면 #{n}개에 금속 재질") if DabinDoorFit.respond_to?(:log)
+    rescue StandardError => e
+      DabinDoorFit.log("방화문 하단 턱 오류: #{e.class}: #{e.message}") if DabinDoorFit.respond_to?(:log)
     end
 
     def self.strip_colors(defn)
@@ -900,6 +945,7 @@ module DabinDoorFit
         defn = g.definition
       end
       strip_colors(defn)
+      sill_metal(model, defn) if style[:id] == 'banghwa'
       mn = defn.bounds.min
       # 불러온 소스가 원본 크기 그대로인지 확인 (이 파일 안에서 이미 변형된 소스가 대신 잡히는 경우를 막음)
       if style[:size]
