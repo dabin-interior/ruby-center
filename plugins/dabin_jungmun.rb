@@ -14,7 +14,7 @@ require 'extensions.rb'
 
 module DabinJungmun
   unless file_loaded?(__FILE__)
-    ext = SketchupExtension.new('[도어·창] 중문', 'dabin_jungmun/main')
+    ext = SketchupExtension.new('중문', 'dabin_jungmun/main')
     ext.description = '개구부 옆면을 클릭하면 옵션에 맞춰 중문(3연동 등)을 치수에 맞게 그려 넣습니다.'
     ext.version     = '1.1.0'
     ext.creator     = '다빈인테리어'
