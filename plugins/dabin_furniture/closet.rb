@@ -208,11 +208,7 @@ module DabinFurniture
             c = { t: :butt, x: [b, 0.0].max.round(1) }
           end
           res[side] ||= c if c
-          # 모서리만 맞닿는 ㄱ자 (내 박스는 옆 장 앞면에서 시작하고, 옆 장은 내 앞면에서 시작): 두 장 사이 구석(깊이 × 깊이)이 어느 박스에도 안 들어가 위에서 보면 뚫려 보인다.
-          #   두 장 가운데 한쪽(가로 방향이 X 축에 가까운 쪽)만 그 구석 윗면을 판으로 덮는다
-          if c.nil? && b.abs <= 60.0 && b - a >= 150.0 && b - a <= 900.0 && ds[0] >= dd - 60.0 && ds[0] <= dd + 100.0 && plan[:right].x.abs >= plan[:right].y.abs
-            res[side == :l ? :dl : :dr] ||= { g: (b - a).round(1), d: ds[0].round(1) }
-          end
+          # (모서리만 맞닿는 ㄱ자·ㄷ자의 빈 구석은 세트로 합칠 때 '코너 막음'으로 한꺼번에 채운다 → fill_nooks. 만드는 순서와 상관없이 모든 구석이 막힌다)
         end
       end
       DabinFurniture.log("신발장 코너 찾기: 왼쪽 #{res[:l].inspect} · 오른쪽 #{res[:r].inspect} · 구석 #{res[:dl].inspect} #{res[:dr].inspect}")
@@ -296,6 +292,9 @@ module DabinFurniture
       base = set.transformation; m = set.material; ly = set.layer
       set.material = nil                           # (풀 때 세트 색이 부재마다 박히지 않게)
       items = (set.explode || []).select { |x| x.is_a?(Sketchup::Drawingelement) && x.valid? }
+      nk = items.select { |x| x.get_attribute(DICT, 'nook') }      # 코너 막음은 다리 것이 아니다: 지웠다가 다시 합칠 때 새로 만든다
+      items -= nk
+      ae.erase_entities(nk) unless nk.empty?
       out = {}
       legs.each do |lg|
         ps = items.select { |x| x.valid? && x.get_attribute(DICT, 'lg') == lg['uid'] }
@@ -381,7 +380,61 @@ module DabinFurniture
         set.set_attribute(DICT, 'kind', "#{tab}set")
         set.set_attribute(DICT, 'legs', legs.to_json)
         set.layer = model.layers[DabinFurniture::TAG] || model.layers.add(DabinFurniture::TAG)
+        fill_nooks(set, legs)
       end
+    end
+
+    # 코너 막음: ㄱ자·ㄷ자에서 두 다리가 모서리만 맞닿아 생기는 빈 구석(한 다리의 끝 옆 × 다른 다리의 끝 옆)을 꽉 찬 덩어리로 채운다.
+    #   위에서 봐도 옆에서 봐도 뚫려 보이지 않는다. 색 없이 만들어 세트를 칠하면 같이 칠해진다. 만드는 순서·방향과 상관없이 세트의 모든 구석에 적용
+    def self.fill_nooks(set, legs)
+      recs = legs.map do |lg|
+        t = Geom::Transformation.new(lg['t'])
+        ux = Geom::Vector3d.new(t.xaxis.x, t.xaxis.y, 0); uo = Geom::Vector3d.new(-t.yaxis.x, -t.yaxis.y, 0)
+        next nil if ux.length.to_f < 1.0e-9 || uo.length.to_f < 1.0e-9
+        ux.normalize!; uo.normalize!
+        w, h, d = lg['dim'].map(&:to_f)
+        { o: t.origin, ux: ux, uo: uo, w: w, h: h, d: d }
+      end.compact
+      pt = lambda { |r, x, dd| r[:o].offset(r[:ux], x * MM).offset(r[:uo], dd * MM) }
+      # 다리 r 의 끝(e = 0 왼쪽 / 1 오른쪽) 옆으로 폭 g 만큼의 자리 [네 모서리, 가운데]
+      spot = lambda do |r, e, g|
+        xa, xb = e.zero? ? [-g, 0.0] : [r[:w], r[:w] + g]
+        [[pt.call(r, xa, 0.0), pt.call(r, xb, 0.0), pt.call(r, xb, r[:d]), pt.call(r, xa, r[:d])], pt.call(r, (xa + xb) / 2.0, r[:d] / 2.0)]
+      end
+      inside = lambda do |r, q|
+        v = q - r[:o]
+        x = (v % r[:ux]) / MM; dd = (v % r[:uo]) / MM
+        x > 5.0 && x < r[:w] - 5.0 && dd > 5.0 && dd < r[:d] - 5.0
+      end
+      done = []
+      recs.each do |p|
+        recs.each do |q|
+          next if q.equal?(p) || (p[:ux] % q[:ux]).abs > 0.2
+          [0, 1].each do |e|
+            cs, c = spot.call(p, e, q[:d])
+            next unless [0, 1].any? { |e2| _c2, cc = spot.call(q, e2, p[:d]); Math.hypot(cc.x - c.x, cc.y - c.y) < 15.0 * MM }
+            next if recs.any? { |r| inside.call(r, c) }
+            next if done.any? { |k| Math.hypot(k.x - c.x, k.y - c.y) < 15.0 * MM }
+            done << c
+            z0 = [p[:o].z, q[:o].z].min
+            z1 = [p[:o].z + p[:h] * MM, q[:o].z + q[:h] * MM].min
+            next unless z1 - z0 > 50.0 * MM
+            # 전에 만든 다리에는 그 구석을 덮는 윗면 판이 이미 달려 있을 수 있다: 그 판과 같은 자리에 또 겹쳐 만들지 않게, 판 아래까지만 채운다
+            tp = Geom::Point3d.new(c.x, c.y, z1 - 9.0 * MM)
+            z1 -= T * MM if set.entities.grep(Sketchup::Group).any? { |k| !k.get_attribute(DICT, 'nook') && k.bounds.contains?(tp) }
+            g = set.entities.add_group
+            f = g.entities.add_face(cs.map { |k| Geom::Point3d.new(k.x, k.y, z0) })
+            f.reverse! if f.normal.z < 0
+            f.pushpull(z1 - z0)
+            g.name = '코너 막음'
+            g.set_attribute(DICT, 'nook', true)
+            g.set_attribute(DICT, 'paint', true)
+          end
+        end
+      end
+      DabinFurniture.log("코너 막음: #{done.size}곳") unless done.empty?
+    rescue StandardError => er
+      DabinFurniture.log("코너 막음 오류: #{er.class}: #{er.message}")
     end
 
     # 바닥 단차 찾기: 박스 밑이 바닥에서 떠 있는 구간(현관 바닥처럼 한쪽이 낮은 곳)을 찾는다. 박스 바로 앞에서 밑으로 쏘아 바닥까지의 거리를 잰다.
@@ -524,7 +577,7 @@ module DabinFurniture
       end
       return out if out[:error]
       if o[:empty]
-        out[:error] = "통이 없습니다 — '+ 통 추가'를 눌러 통을 넣으세요 ('자동' = 가로에 맞춰 한 번에 채우기)."
+        out[:error] = "통이 없습니다 — 통 수의 '+'를 눌러 통을 넣으세요 ('자동' = 가로에 맞춰 한 번에 채우기)."
         out[:info] = { n: 0, nf: 0, half: nil, mw: 0.0, mods: [], doors: [], df: df }
         return out
       end
@@ -561,15 +614,7 @@ module DabinFurniture
           next unless md[k]['op'] == 1
           a = first[k]; b = a + dns[k] - 1
           (a..b).each { |c| copen[c] = true }
-          ex = md[k]['ox'].to_i
-          r = b + 1
-          while ex.positive? && r < acc
-            copen[r] = true; r += 1; ex -= 1
-          end
-          l = a - 1
-          while ex.positive? && l >= 0
-            copen[l] = true; l -= 1; ex -= 1
-          end
+          # ('옆으로 넓히기'는 뺐다: 오픈장은 켠 통에만 생기고, 그 통에서 끄면 그 통에서는 다 빠진다. 전에 저장된 넓히기 값은 쓰지 않는다)
         end
       end
       mods = []; doors = []; kickp = nil
@@ -919,7 +964,7 @@ module DabinFurniture
       end
       return out if out[:error]
       if o[:empty]                                                 # 새로 시작한 빈 상태: 통을 하나씩 넣는다
-        out[:error] = "통이 없습니다 — '+ 통 추가'를 눌러 통을 넣으세요 ('자동' = 가로에 맞춰 한 번에 채우기)."
+        out[:error] = "통이 없습니다 — 통 수의 '+'를 눌러 통을 넣으세요 ('자동' = 가로에 맞춰 한 번에 채우기)."
         out[:info] = { n: 0, nf: 0, half: nil, mw: 0.0, mods: [], doors: [], df: df }
         return out
       end
@@ -2001,7 +2046,8 @@ module DabinFurniture
           mods: (0...n).map { |k| tool.scope == 'shoe' ? Closet.shoe_fix(o[:mods][k]) : (o[:mods][k] || Closet.fix(DEF_MOD)) }, info: res[:info],
           shoe: (tool.scope == 'shoe' ? { sn: o[:sn].to_i, sna: (res[:info][:sn] || 0), ch: o[:ch] ? 1 : 0, float: o[:float] ? 1 : 0, fh: o[:fh].to_f.round, lf: o[:lf] ? 1 : 0, lo: o[:lo] ? 1 : 0, oz: o[:oz].to_f.round, oh: o[:oh].to_f.round, cove: defined?(DabinCove::Builder) ? 1 : 0 } : nil),
           parts: res[:parts].map { |q| [q[1].to_s] + q[2, 6].map { |v| v.round(1) } }, fronts: res[:polys].reject { |q| q[1] == :hwhite || q[1] == :kick }.map { |q| [q[2][0][0].round(1), q[2][1][0].round(1)] + q[5].map { |v| v.round(1) } },
-          rods: res[:rods].map { |r| [r[:x0].round(1), r[:x1].round(1), r[:z].round(1)] }, notes: DabinFurniture::Hub.door_notes(res[:parts]) + res[:notes], error: res[:error] }
+          rods: res[:rods].map { |r| [r[:x0].round(1), r[:x1].round(1), r[:z].round(1)] }, notes: DabinFurniture::Hub.door_notes(res[:parts]) + res[:notes], error: res[:error],
+          glows: (res[:glows] || []).map { |g| q = g[:pts]; [q[0][0].round(1), q[1][0].round(1), q[2][2].round(1), q[0][2].round(1)] } }   # 간접등 빛 (가로 두 끝 · 사라지는 높이 · 밝은 높이) → 미리보기 그림
       end
 
       def self.push(tool)
@@ -2044,7 +2090,7 @@ label{display:inline-flex;align-items:center;gap:5px;margin-right:12px}
     <div id="shoebox" style="display:none">
       <div class="line"><div class="chips" id="s_tg"></div></div>
       <div id="s_opset">
-        <div class="line" style="margin-top:8px"><b>옆으로 넓히기</b><div class="chips"><button onclick="so(-1)">− 한 칸</button><span class="num" id="s_ox"></span><button onclick="so(1)">+ 한 칸 추가</button></div></div>
+        
         <h4 style="margin-top:10px">오픈장 (모든 통 공통)</h4>
         <div class="line"><b>바닥 높이</b><div class="chips"><button onclick="sg('oz',-50)">−</button><span class="num" id="s_oz"></span><button onclick="sg('oz',50)">+</button></div></div>
         <div class="line"><b>칸 높이</b><div class="chips"><button onclick="sg('oh',-50)">−</button><span class="num" id="s_oh"></span><button onclick="sg('oh',50)">+</button></div></div>
@@ -2080,9 +2126,9 @@ label{display:inline-flex;align-items:center;gap:5px;margin-right:12px}
     <div class="line"><b>노출 서랍</b><div class="chips"><button onclick="bump('xd',-1)">−</button><span class="num" id="xd"></span><button onclick="bump('xd',1)">+</button><span style="color:#7a8494;font-size:12px">문 밑에 밖으로 보이는 서랍</span></div></div></div>
     <div class="line" id="copyrow"><b></b><div class="chips"><button onclick="copyAll()">이 구성을 모든 통에</button></div></div>
   </div>
-  <div class="box"><div id="cntbox"><h4>통 수 (가로에 맞춰 자동 · ← → 키로도 바꿉니다)</h4>
-    <div class="chips"><button onclick="sketchup.step(-1)">◀</button><b id="cn" style="min-width:130px;text-align:center;font-size:14px"></b><button onclick="sketchup.step(1)">▶</button><button id="cauto" onclick="sketchup.auto()">자동</button><button onclick="sketchup.step(1)">+ 통 추가</button><button id="hadd" onclick="send({half:(S.half=='none'?'r':'none')})">+ 반통 추가</button></div>
-    <div class="line" style="margin-top:8px"><b>반통</b><div class="chips" id="half"></div></div></div>
+  <div class="box"><div id="cntbox"><h4>통 수</h4>
+    <div class="chips"><button onclick="sketchup.step(-1)" title="통 하나 빼기 (← 키)">−</button><b id="cn" style="min-width:130px;text-align:center;font-size:14px"></b><button onclick="sketchup.step(1)" title="통 하나 추가 (→ 키)">+</button><button id="cauto" onclick="sketchup.auto()" title="가로에 맞춰 자동으로 채우기">자동</button></div>
+    <div class="line" style="margin-top:8px"><b>반통</b><div class="chips"><button id="hadd" onclick="send({half:(S.half=='none'?'r':'none')})" title="문 한 짝짜리 반통을 넣습니다. 그림에서 반통을 끌어 원하는 자리로 옮깁니다"></button></div></div></div>
     <h4 style="margin-top:12px">손잡이</h4><div class="chips" id="handle"></div>
     <h4 style="margin-top:12px">위 몰딩</h4><div class="chips" id="mould"></div>
     <h4 style="margin-top:12px">옆 마감</h4><label><input type="checkbox" id="ep_l"> 왼쪽 EP</label><label><input type="checkbox" id="ep_r"> 오른쪽 EP</label>
@@ -2111,7 +2157,6 @@ function lowBy(by){var m=cur();m.low=Math.max(400,Math.min(1600,(m.low||900)+by)
 function tog(id,label,on,fn){chips(id,[[1,label]],on?1:-1,function(){fn(on?0:1);});}
 function sv(k,by,lo,hi,def){var m=cur();m[k]=Math.max(lo,Math.min(hi,(m[k]||def)+by));send();}
 function su(by){var m=cur();m.uw=Math.max(120,Math.min(400,(m.uw||180)+by));send();}
-function so(by){var m=cur();m.ox=Math.max(0,Math.min(24,(m.ox||0)+by));send();}
 function sb(by){var sh=S.shoe||{},v=Math.max(0,Math.min(20,((sh.sn||0)?sh.sn:(sh.sna||0))+by));send({sn:v});}
 function sg(k,by){var x={};x[k]=(S.shoe[k]||0)+by;send(x);}
 function copyAll(){var j=JSON.stringify(cur());S.mods=S.mods.map(function(){return JSON.parse(j);});send();}
@@ -2129,6 +2174,11 @@ function pic(){var o='',W=S.w,H=S.h,k=Math.min(640/W,270/H),x0=(680-W*k)/2,by=29
         o+='<path d="M'+cx+' '+(zb-8*k)+' L'+cx+' '+(top+10)+'" stroke="#4a4f57" stroke-width="1.2" fill="none"/>';
         o+='<path d="M'+cx+' '+(top+10)+' q0 -7 5 -7 q5 0 5 6" stroke="#4a4f57" stroke-width="1.6" fill="none"/>';
         o+='<path d="M'+cx+' '+(zb-8*k)+' L'+(cx-uw*0.11)+' '+(cz-380*k)+' Q'+cx+' '+(cz-520*k)+' '+(cx+uw*0.11)+' '+(cz-380*k)+' Z" fill="'+q[1]+'" stroke="#2f3338" stroke-width="0.7"/>';});});}
+  // 간접등: 켜면 미리보기에도 빛이 보인다 (밝은 쪽에 등 줄, 아래로 갈수록 옅어지는 빛)
+  if((S.glows||[]).length){o+='<defs><linearGradient id="glw" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffb81f" stop-opacity="0.95"/><stop offset="1" stop-color="#ffd76a" stop-opacity="0.05"/></linearGradient></defs>';
+    S.glows.forEach(function(g){var up=g[3]>=g[2],za=Math.min(g[2],g[3]),zb=Math.max(g[2],g[3]),gx=x0+g[0]*k,gw=Math.max((g[1]-g[0])*k,1),gy=by-zb*k,gh=Math.max((zb-za)*k,2);
+      o+='<rect x="'+gx+'" y="'+gy+'" width="'+gw+'" height="'+gh+'" fill="url(#glw)" style="pointer-events:none"'+(up?'':' transform="rotate(180 '+(gx+gw/2)+' '+(gy+gh/2)+')"')+'/>';
+      o+='<line x1="'+gx+'" y1="'+(up?gy+1:gy+gh-1)+'" x2="'+(gx+gw)+'" y2="'+(up?gy+1:gy+gh-1)+'" stroke="#ff9d00" stroke-width="2.4" style="pointer-events:none"/>';});}
   (S.fronts||[]).forEach(function(q){o+=R(q[0],q[1],q[2],q[3],'#f3f1ec','#5d6877',0.8);var cx=x0+(q[0]+q[1])/2*k,y=by-q[3]*k;o+='<path d="M'+(cx-9)+' '+y+' l3 5 h12 l3 -5" fill="#fbfbf9" stroke="#5d6877" stroke-width="0.8"/>';});
   (S.rods||[]).forEach(function(r){var y=by-r[2]*k;o+='<line x1="'+(x0+r[0]*k)+'" y1="'+y+'" x2="'+(x0+r[1]*k)+'" y2="'+y+'" stroke="#2a2a2c" stroke-width="3.2" stroke-linecap="round"/>';
     for(var i=1;i<=3;i++){var hx=x0+(r[0]+(r[1]-r[0])*i/4)*k;o+='<path d="M'+hx+' '+y+' v6 l-9 7 h18 l-9 -7" fill="none" stroke="#b9bdc4" stroke-width="1"/>';}});
@@ -2152,7 +2202,7 @@ function pic(){var o='',W=S.w,H=S.h,k=Math.min(640/W,270/H),x0=(680-W*k)/2,by=29
   (f.mods||[]).forEach(function(m,i){if(S.scope=='shoe'||(m.cells||[]).length<2)return;m.cells.forEach(function(c){var on=(i==SEL&&c[0]==SELC);
     o+='<rect data-i="'+i+'" data-c="'+c[0]+'" x="'+(x0+c[1]*k)+'" y="'+(by-c[4]*k)+'" width="'+((c[2]-c[1])*k)+'" height="'+((c[4]-c[3])*k)+'" fill="#f08a24" fill-opacity="'+(on?0.13:0)+'" stroke="'+(on?'#f08a24':'none')+'" stroke-width="2.2" style="cursor:pointer"/>';});});
   o+='<text x="340" y="'+(by+33)+'" font-size="11.5" fill="#7a8494" text-anchor="middle">전체 '+Math.round(W)+' × '+Math.round(H)+' — 통(나눈 칸)을 누르면 안쪽 구성 · 끌면 자리 옮기기 · Delete = 그 통 빼기 (점선 = 문)</text>';
-  if(!(f.mods||[]).length&&S.scope!='vanity'){o+=R(0,W,0,H,'#fbfbf9','#9aa3b0',1,'stroke-dasharray="6 5"');o+='<text x="340" y="'+(by-H*k/2+5)+'" font-size="15" font-weight="bold" fill="#7a8494" text-anchor="middle">빈 화면 — 아래에서 \\'+ 통 추가\\'를 누르세요</text>';}
+  if(!(f.mods||[]).length&&S.scope!='vanity'){o+=R(0,W,0,H,'#fbfbf9','#9aa3b0',1,'stroke-dasharray="6 5"');o+='<text x="340" y="'+(by-H*k/2+5)+'" font-size="15" font-weight="bold" fill="#7a8494" text-anchor="middle">빈 화면 — 아래 통 수에서 + 를 누르세요</text>';}
   o+='<rect id="mk" x="0" y="'+(by-H*k-4)+'" width="4" height="'+(H*k+8)+'" rx="2" fill="#f08a24" style="display:none;pointer-events:none"/>';PG={x0:x0,k:k};
   (S.parts||[]).forEach(function(p){if(p[0]!='door'||p[2]-p[1]<80||p[6]-p[5]<60)return;o+='<text x="'+(x0+(p[1]+p[2])/2*k)+'" y="'+(by-(p[5]+p[6])/2*k+(p[6]-p[5]>400?-14:4))+'" font-size="10.5" font-weight="bold" fill="#1857c2" text-anchor="middle" style="pointer-events:none">'+Math.round(p[2]-p[1])+'</text>';});
   el('pic').innerHTML=o;}
@@ -2191,7 +2241,7 @@ function setState(s){S=s;if(SEL>=s.mods.length)SEL=s.mods.length-1;if(SEL<0)SEL=
     // 켜고 끄는 것은 버튼 하나: 누르면 파랗게 켜지고 그에 딸린 설정이 아래에 나온다
     var th='';[['op','오픈장'],['dw','중간 서랍'],['um','우산꽂이']].forEach(function(q){th+='<button data-k="'+q[0]+'" class="'+(m[q[0]]?'on':'')+'">'+q[1]+'</button>';});el('s_tg').innerHTML=th;
     Array.prototype.forEach.call(el('s_tg').children||[],function(b){b.onclick=function(){var k=b.getAttribute('data-k');m[k]=m[k]?0:1;send();};});
-    el('s_opset').style.display=m.op?'':'none';el('s_uwrow').style.display=el('s_uhrow').style.display=m.um?'flex':'none';el('s_dhrow').style.display=m.dw?'flex':'none';el('s_dzrow').style.display=(m.dw&&!im.op)?'flex':'none';el('s_dz').textContent=(im.dq?Math.round(im.dq[1]):Math.round(m.dz||900));el('s_dh').textContent=Math.round(m.dh||160);el('s_uh').textContent=Math.round(m.uh||1150);el('s_uw').textContent=Math.round(m.uw||180);el('s_ox').textContent='+'+(m.ox||0)+'칸';
+    el('s_opset').style.display=m.op?'':'none';el('s_uwrow').style.display=el('s_uhrow').style.display=m.um?'flex':'none';el('s_dhrow').style.display=m.dw?'flex':'none';el('s_dzrow').style.display=(m.dw&&!im.op)?'flex':'none';el('s_dz').textContent=(im.dq?Math.round(im.dq[1]):Math.round(m.dz||900));el('s_dh').textContent=Math.round(m.dh||160);el('s_uh').textContent=Math.round(m.uh||1150);el('s_uw').textContent=Math.round(m.uw||180);
     el('s_ss').textContent=(sh.sn||0)?sh.sn+'단':'자동 · '+(sh.sna||0)+'단';el('s_sslab').textContent='선반 (모든 통 · 높이 맞춤)';el('s_fh').textContent=sh.fh;el('s_oz').textContent=sh.oz;el('s_oh').textContent=sh.oh;
     chips('s_ch',[[0,'손잡이'],[1,'목찬넬']],sh.ch||0,function(v){send({ch:+v});});
     tog('s_float','하부 띄움',sh.float,function(v){send({float:v});});el('s_flset').style.display=sh.float?'':'none';
@@ -2216,7 +2266,7 @@ function setState(s){S=s;if(SEL>=s.mods.length)SEL=s.mods.length-1;if(SEL<0)SEL=
   var ns=(ci[6]==null?c.sh:ci[6]),nd=(ci[5]==null?c.dr:ci[5]);
   el('sh').textContent=c.sh+(ns!=c.sh?' → '+ns:'');el('dr').textContent=(c.dr||0)+(nd!=(c.dr||0)?' → '+nd:'');el('xd').textContent=(m.xd||0)+((im.xd||[]).length!=(m.xd||0)?' → '+(im.xd||[]).length:'');
   el('cn').textContent=s.nf+'통'+(s.half!='none'?' + 반통':'')+' · 한 통 '+Math.round(s.info.mw);
-  var hv=[];for(var k3 in HALVES)hv.push([k3,HALVES[k3]]);chips('half',hv,s.half,function(v){send({half:v});});el('cauto').className=s.auto?'on':'';el('hadd').textContent=(s.half=='none')?'+ 반통 추가':'− 반통 빼기';
+  el('hadd').textContent=(s.half=='none')?'+ 반통 추가':'− 반통 빼기';el('hadd').className=(s.half=='none')?'':'on';el('cauto').className=s.auto?'on':'';
   var hl=[];for(var k in HANDLES)hl.push([k,HANDLES[k]]);chips('handle',hl,s.handle,function(v){send({handle:v});});
   var ml=[];for(var k2 in MOULDS)ml.push([k2,MOULDS[k2]]);chips('mould',ml,s.mould,function(v){send({mould:v});});
   el('dtog').textContent=s.doors_on?'모델의 붙박이장 문 숨기기 (안쪽 보기)':'모델의 붙박이장 문 다시 보이기';
