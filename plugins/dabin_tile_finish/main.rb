@@ -635,38 +635,52 @@ module Dabin
         raise "#{group.name}: 닫힌 입체를 만들 수 없는 면입니다. 작은 모서리 또는 겹친 면을 확인해 주세요." if group.entities.grep(Sketchup::Face).empty?
         group
       end
-      # 이 면들 바로 옆에 이미 만든 타일 묶음이 있으면 거기에 이어 넣는다 (한 욕실 = 한 묶음). 없으면 새로 만든다
+      # 같은 공간에 이미 만든 타일 묶음이 있으면 거기에 이어 넣는다 (한 공간 = 한 묶음). 없으면 새로 만든다.
+      # 같은 공간인지는 '서로 보이는가'로 가린다: 새로 누른 면 앞에서 그 묶음의 타일까지 벽에 막히지 않고 닿으면 같은 공간이다.
+      # (전에는 가까이 있기만 하면 이어 넣어서, 벽 하나 사이의 옆 공간 타일까지 한 묶음이 됐다 → 칠하면 옆 공간까지 칠해졌다)
       def master_for(list)
-        mg=100.0.mm
         ms=TileFinish.finish_groups(@model).select { |q| TileFinish.finish_master?(q) && !q.locked? }
-        near=ms.select do |q|
+        far=6000.0.mm
+        cand=ms.select do |q|
           b=q.bounds
-          list.any? do |p|
-            h=p[:hit]
-            h[0]>b.min.x-mg && h[0]<b.max.x+mg && h[1]>b.min.y-mg && h[1]<b.max.y+mg && h[2]>b.min.z-mg && h[2]<b.max.z+mg
-          end
+          list.any? { |p| h=p[:hit]; h[0]>b.min.x-far && h[0]<b.max.x+far && h[1]>b.min.y-far && h[1]<b.max.y+far && h[2]>b.min.z-far && h[2]<b.max.z+far }
         end
-        # 벽 면 자체가 그 묶음에 닿아 있어도 같은 방으로 본다 (맞붙은 벽을 하나씩 누를 때)
-        if near.empty?
-          near=ms.select do |q|
-            b=q.bounds
-            list.any? do |p|
-              lo,hi=G.bounds(p[:clipped])
-              lo[0]<b.max.x+mg && hi[0]>b.min.x-mg && lo[1]<b.max.y+mg && hi[1]>b.min.y-mg && lo[2]<b.max.z+mg && hi[2]>b.min.z-mg
-            end
-          end
-        end
+        near=cand.select { |q| same_room?(q,list) }
         g=near.min_by { |q| q.bounds.diagonal }
-        # 이 도구로 방금 만든 묶음이 가까이(3m 안) 있으면 거기에 이어 넣는다 (마주 보는 벽을 차례로 누를 때)
-        if g.nil? && @last_master && @last_master.valid? && ms.include?(@last_master)
-          b=@last_master.bounds; far=3000.0.mm
-          g=@last_master if list.any? { |p| h=p[:hit]; h[0]>b.min.x-far && h[0]<b.max.x+far && h[1]>b.min.y-far && h[1]<b.max.y+far }
-        end
         if g
           g.make_unique
           return(@last_master=TileFinish.mark_master(g))
         end
         @last_master=TileFinish.mark_master(@model.entities.add_group)
+      end
+      # 묶음 q 의 타일이 새로 누른 면들 앞에서 (벽에 막히지 않고) 보이는가
+      def same_room?(q,list)
+        tr0=q.transformation
+        targets=[]
+        (q.entities.grep(Sketchup::Group)+[q]).each do |b|
+          tr=b.equal?(q) ? tr0 : tr0*b.transformation
+          b.entities.grep(Sketchup::Face).sort_by { |f| -f.area }.first(12).each { |f| targets << f.bounds.center.transform(tr) }
+        end
+        return false if targets.empty?
+        list.each do |p|
+          h=p[:hit]; n=p[:normal]
+          hp=Geom::Point3d.new(h[0],h[1],h[2])
+          nv=n ? Geom::Vector3d.new(n[0],n[1],n[2]) : Geom::Vector3d.new(0,0,1)
+          next unless nv.valid?
+          nv.normalize!
+          (p[:kind]==:floor ? [300.0.mm,1000.0.mm] : [40.0.mm,300.0.mm]).each do |off|     # 누른 면의 앞쪽(공간 쪽)에서만 본다
+            s=hp.offset(nv,off)
+            targets.each do |t|
+              d=s.distance(t)
+              hit=@model.raytest([s,t-s],true)
+              return true if hit.nil? || s.distance(hit[0])>=d-80.0.mm || hit[1].include?(q)
+            end
+          end
+        end
+        false
+      rescue StandardError => e
+        puts "같은 공간 확인 오류: #{e.message}"
+        false
       end
       # '벽 타일' 그룹에 넣은 벽 면들 (모델 좌표, 인치)
       def wall_parts(bucket)
@@ -814,7 +828,7 @@ module Dabin
         end
         on ? MF_CHECKED : MF_UNCHECKED
       end
-      @toolbar=UI::Toolbar.new('타일 마감'); @toolbar.add_item(cmd); @toolbar.add_item(opt); @toolbar.add_separator; @toolbar.add_item(jd); @toolbar.add_item(ba); en=Entry.commands; en.each { |c| @toolbar.add_item(c) }; @toolbar.add_separator; @toolbar.add_item(vis); @toolbar.restore
+      @toolbar=UI::Toolbar.new('타일 마감'); @toolbar.add_item(cmd); @toolbar.add_item(opt); @toolbar.add_separator; @toolbar.add_item(jd); @toolbar.add_item(ba); en=Entry.commands; en.first(2).each { |c| @toolbar.add_item(c) }; @toolbar.add_separator; @toolbar.add_item(vis); @toolbar.restore
       @toolbar.show if @toolbar.get_last_state==TB_NEVER_SHOWN
       menu=UI.menu('Extensions').add_submenu('타일 마감'); menu.add_item(cmd); menu.add_item(opt); menu.add_item(vis); menu.add_separator; menu.add_item(jd); menu.add_item(js); menu.add_item(ba); menu.add_item(bt); en.each { |x| menu.add_item(x) }; menu.add_item('기존 젠다이·파티션 접합부 통합') { Join.repair }; menu.add_item('기존 젠다이 마감 전환') { Jendai.start(:convert) }; menu.add_separator; menu.add_item('선택한 타일·젠다이 그룹 통합') { TileFinish.merge_finish_groups }
       @entry_ui=true; @sill_ui=true; @jen_ui=true
