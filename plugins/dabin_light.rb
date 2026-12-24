@@ -14,7 +14,7 @@ require 'extensions.rb'
 
 module DabinLight
   unless file_loaded?(__FILE__)
-    ext = SketchupExtension.new('소스넣기', 'dabin_light/main')
+    ext = SketchupExtension.new('[조명·소품] 소스넣기', 'dabin_light/main')
     ext.description = '조명 종류와 크기를 고른 뒤 천장을 클릭하면, 타공(개구부)을 내고 조명을 넣습니다.'
     ext.version     = '0.1.0'
     ext.creator     = '다빈인테리어'
