@@ -8,6 +8,6 @@ rescue Exception
 end
 return unless defined?(DabinCenter::Lic) && (DabinCenter::Lic.respond_to?(:allowed?) ? DabinCenter::Lic.allowed?('dabin_tour') : DabinCenter::Lic.ok?)
 # -----------------------------------------------------------
-# 다빈 [제안·영상] 둘러보기 (DabinTour) - 로더
+# 다빈 둘러보기 (DabinTour) - 로더
 require 'sketchup.rb'
 load File.join(File.dirname(__FILE__), 'dabin_tour', 'main.rb')
