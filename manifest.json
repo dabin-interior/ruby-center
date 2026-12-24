@@ -1,5 +1,5 @@
 {
-  "published": "2026-12-24 17:39",
+  "published": "2026-12-24 23:33",
   "plugins": [
     {
       "id": "dabin_appliance",
@@ -38,8 +38,8 @@
         ],
         [
           "dabin_appliance/main.rb",
-          "5ffbacc1c4810b028f318e38091b3a3796bccb43",
-          53329
+          "b74acd8bf5ea0cad395006f3e27c34414d97dfcf",
+          53692
         ],
         [
           "dabin_appliance/parts.rb",
@@ -48,8 +48,8 @@
         ],
         [
           "dabin_appliance/robot.rb",
-          "7dcd5ce09ad04535c61986d17f2aa83fbcf07670",
-          61903
+          "4d3748f287cf7fb1b313a00eedb782a4921ccc24",
+          63788
         ],
         [
           "dabin_appliance/tv.rb",
@@ -124,8 +124,8 @@
         ],
         [
           "dabin_baseboard/main.rb",
-          "1a847e89108f78b458ac5a07dd4355bae04c5af0",
-          72914
+          "7bab959bd35446d0681314a09a187dad974673fa",
+          74444
         ]
       ],
       "log": [
@@ -461,8 +461,8 @@
         ],
         [
           "dabin_doorfit/handles/도무스 782NI.skp",
-          "c4ded6ac38434c8a18b70f91cfe23e52f0901db4",
-          109741
+          "81f2d08892873561e09a32695ba621895b452675",
+          109767
         ],
         [
           "dabin_doorfit/handles/도무스 909SS.skp",
@@ -583,8 +583,8 @@
         ],
         [
           "dabin_furniture/closet.rb",
-          "b3beed156b398832f2d85be80d63340afe17509e",
-          164131
+          "e3563aaf6122bcaddc7bf4cbda3a3cd30c123ee3",
+          165495
         ],
         [
           "dabin_furniture/cursor.png",
@@ -608,13 +608,13 @@
         ],
         [
           "dabin_furniture/lower.rb",
-          "6f48c71f8e6c1e4688beaadfbc442fbaa9ffef83",
-          158064
+          "a249b94b715cfb929da546ecd1237a06c2030b4a",
+          158377
         ],
         [
           "dabin_furniture/main.rb",
-          "1e6f647e91c15f1ba9840211de62a51c06d38960",
-          65385
+          "d854ad222f7eb31d97214d7e83daeda6b784a86a",
+          66107
         ],
         [
           "dabin_furniture/parts.rb",
@@ -668,8 +668,8 @@
         ],
         [
           "dabin_furniture/tall.rb",
-          "4d9e8eda0fd7f02f8e9d2356c8b6d3b3388ebcf9",
-          90607
+          "e03a5d90e17e94d0ea29b2fd9f1a21c37891004b",
+          93328
         ],
         [
           "dabin_furniture/tex/alu_hairline.png",
@@ -835,8 +835,13 @@
         ],
         [
           "dabin_library/main.rb",
-          "6ee932fedcde021bc8f0ad374fa90fb8af55714b",
-          64086
+          "12266b2b919fca5b8af92e8cdb7eac4c1f168f49",
+          71396
+        ],
+        [
+          "dabin_library/sources/_renamed.json",
+          "3693258075ee2fa36bab79d72f364346a950620a",
+          22
         ],
         [
           "dabin_library/sources/다운라이트/2인치 다운라이트.json",
@@ -914,19 +919,19 @@
           357606
         ],
         [
-          "dabin_library/sources/수건걸이/에떼르노 수건걸이 무광 니켈 ESS-300NBM.json",
+          "dabin_library/sources/수건걸이/트랜드 VIVANT 수건걸이 스텐 TC01A.json",
           "27fc704fe024046b538c166267557b76bf0b18dd",
           11
         ],
         [
-          "dabin_library/sources/수건걸이/에떼르노 수건걸이 무광 니켈 ESS-300NBM.png",
-          "bee734c0656a3869378199a804f8bd164b45aaff",
-          4832
+          "dabin_library/sources/수건걸이/트랜드 VIVANT 수건걸이 스텐 TC01A.png",
+          "85e5b453d1a11f465a9b9193708a0caed46c6e20",
+          4112
         ],
         [
-          "dabin_library/sources/수건걸이/에떼르노 수건걸이 무광 니켈 ESS-300NBM.skp",
-          "46f6e52dd8885976a028fd4b49b04ee211a6805c",
-          288597
+          "dabin_library/sources/수건걸이/트랜드 VIVANT 수건걸이 스텐 TC01A.skp",
+          "73aad62eb077750ea29bd8344eebc1114f742b5b",
+          282124
         ],
         [
           "dabin_library/sources/시스템에어컨/LG 휘센 1Way 거실용.json",
@@ -1160,8 +1165,8 @@
         ],
         [
           "dabin_library/sources/욕조수전/젠다이 VIVANT 샤워욕조수전 VAR600 MS 비반트 슬라이드바 무광니켈 CA307MS.png",
-          "9f948e97090ba6c85a6f868d564eb9a04d6edfef",
-          6001
+          "87c9709542107d67dc579383bf96c068eaa9c965",
+          11263
         ],
         [
           "dabin_library/sources/욕조수전/젠다이 VIVANT 샤워욕조수전 VAR600 MS 비반트 슬라이드바 무광니켈 CA307MS.skp",
@@ -1245,13 +1250,13 @@
         ],
         [
           "dabin_library/sources/콘센트/르그랑 빌트인 매립 콘센트 2구 LR202MMG.json",
-          "1c18fc1dcbef026fb62e493bf553558f9fff8c6c",
-          10
+          "299298dccd4a6782390084f3449b0f31eb40573e",
+          20
         ],
         [
           "dabin_library/sources/콘센트/르그랑 빌트인 매립 콘센트 2구 LR202MMG.png",
-          "2838995c72d39126f7a723b5f06755bc576d7d9e",
-          4972
+          "be7bcf6d8a4923d06610e4305a802fa1a7c121e4",
+          17133
         ],
         [
           "dabin_library/sources/콘센트/르그랑 빌트인 매립 콘센트 2구 LR202MMG.skp",
@@ -1528,9 +1533,14 @@
           6552
         ],
         [
+          "dabin_lintel/icon_top.png",
+          "c1b4ff7c57ddf7615780d5fe07bc4a82333fc55e",
+          6476
+        ],
+        [
           "dabin_lintel/main.rb",
-          "b05b120849fde4e4ef6bc5edc82a8de02c61c224",
-          33459
+          "df7b6fa9127d081cc241b5f60c083e9cbff536f8",
+          35089
         ]
       ],
       "log": [
@@ -1705,8 +1715,8 @@
         ],
         [
           "dabin_sash/main.rb",
-          "a4cb248121b86eaef78aa446355a211ccc2e9af1",
-          32961
+          "5cc4d8f5a276137bd46e89a5e3acbaa9f4cb132c",
+          34711
         ],
         [
           "dabin_sash/src/sash_all.skp",
@@ -1851,8 +1861,8 @@
         ],
         [
           "dabin_tile_finish/bath_auto.rb",
-          "ba9dcbfb1cf59966bf6c386c1fc4da164a9fce90",
-          20524
+          "b8d2c8e727c33251c26adc3e6eea78f3d2d7a25d",
+          22755
         ],
         [
           "dabin_tile_finish/bath_cursor.png",
@@ -1981,13 +1991,13 @@
         ],
         [
           "dabin_tile_finish/main.rb",
-          "26789f068a1f84377af467ff6652b184f6119d65",
-          44245
+          "e4ab8e85245f5505f9639e1fd33eaf61e083eeb4",
+          46881
         ],
         [
           "dabin_tile_finish/partition.rb",
-          "638b672f0590522df1114eb57f5ebcf47c656b17",
-          6276
+          "be143ff088c10f81617f90739966ba89c138b22f",
+          6703
         ],
         [
           "dabin_tile_finish/partition24.png",
