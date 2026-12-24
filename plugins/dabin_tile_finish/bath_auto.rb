@@ -18,6 +18,8 @@ module Dabin
       module Space
         extend self
         FAR = 6000.0
+        WIDE = 900.0 unless defined?(WIDE)        # 짧은 쪽이 이보다 넓으면 욕조 자리가 아니라 욕실 전체다
+        TUB_W = 750.0 unless defined?(TUB_W)      # 그때 잡는 욕조 폭
 
         def world_normal(path)
           f = path.last
@@ -29,15 +31,20 @@ module Dabin
         end
 
         # 젠다이 위의 인조대리석 상판(끝이 10 나와 있음)과 욕조 옆 타일은 벽으로 치지 않는다
+        # 세면대·수전·욕실장·양변기 같은 소스(소스 보관함·소스넣기로 넣은 것)도 벽이 아니다.
+        # (이것들을 벽으로 쳐서, 세면대나 욕실장이 있는 욕실에서는 욕조 자리가 그 앞까지만 좁게 잡혔다)
         def skip?(e)
-          return true if e.is_a?(Sketchup::Group) && e.get_attribute(Jendai::PREF, 'stone_cap')
+          if e.is_a?(Sketchup::ComponentInstance) || e.is_a?(Sketchup::Group)
+            return true if e.get_attribute(Jendai::PREF, 'stone_cap')
+            return true if e.definition.get_attribute('DabinLibrary', 'src') || e.get_attribute('DabinLibrary', 'src') || e.get_attribute('DabinLight', 'light')
+          end
           e.is_a?(Sketchup::Face) && e.get_attribute(PREF, 'apron') ? true : false
         end
 
         # 그 점에서 그 쪽으로 처음 닿는 곳까지의 거리 (욕조는 지나친다). 안 닿으면 nil
         def reach(model, pt, dir)
           o = pt
-          5.times do
+          40.times do            # 소스 하나를 지나는 데 면을 여러 번 만난다
             h = model.raytest([o, dir], true)
             return nil unless h
             return [h[0].distance(pt).to_f, h[1]] unless (h[1] || []).any? { |e| Bath.bath?(e) || skip?(e) }
@@ -103,6 +110,20 @@ module Dabin
           return [nil, '벽으로 둘러싸인 욕조 자리에 올려 주세요 (또는 바닥에 네모를 그려 주세요)'] if dist.any? { |q| q >= far - 1.0 }
           c = lambda { |a, b| Geom::Point3d.new(p0.x, p0.y, p0.z).offset(av, a).offset(bv, b) }
           pts = [c.call(-dist[1], -dist[3]), c.call(dist[0], -dist[3]), c.call(dist[0], dist[2]), c.call(-dist[1], dist[2])]
+          # 욕조 자리가 따로 없는 넓은 욕실(짧은 쪽이 900 넘음): 방 전체를 욕조로 잡지 않는다.
+          # 욕조는 방의 짧은 쪽으로 벽에서 벽까지 놓고(길이), 긴 쪽의 두 끝 가운데 마우스에 가까운 끝 벽에 붙인다. 폭은 TUB_W
+          sa = dist[0] + dist[1]
+          sb = dist[2] + dist[3]
+          if [sa, sb].min > WIDE.mm.to_f
+            tw = TUB_W.mm.to_f
+            if sa <= sb          # 짧은 쪽 = av 방향 → 욕조 길이는 av 로, 끝은 bv 의 가까운 벽
+              b0, b1 = dist[2] <= dist[3] ? [dist[2] - tw, dist[2]] : [-dist[3], -dist[3] + tw]
+              pts = [c.call(-dist[1], b0), c.call(dist[0], b0), c.call(dist[0], b1), c.call(-dist[1], b1)]
+            else                 # 짧은 쪽 = bv 방향
+              a0, a1 = dist[0] <= dist[1] ? [dist[0] - tw, dist[0]] : [-dist[1], -dist[1] + tw]
+              pts = [c.call(a0, -dist[3]), c.call(a1, -dist[3]), c.call(a1, dist[2]), c.call(a0, dist[2])]
+            end
+          end
           fit = Bath.layout(pts, flip)
           lmm = fit[:l] * 25.4; wmm = fit[:w] * 25.4
           if lmm < LIMIT[:l][0] || lmm > LIMIT[:l][1] || wmm < LIMIT[:w][0] || wmm > LIMIT[:w][1]
@@ -360,8 +381,18 @@ module Dabin
         end
 
         # 그려 둔 네모가 먼저, 없으면 공간을 읽는다
-        def probe(view, x, y)
+        # 그려 둔 네모로 잡힌 것이 욕조 폭보다 훨씬 넓으면(짧은 쪽 900 넘음) 욕조 네모가 아니라 욕실 바닥 면이다 → 네모로 치지 않는다
+        def plain_rect(view, x, y)
           h = probe_plain(view, x, y)
+          if h && h[:fit] && h[:fit][:w].to_f > Space::WIDE.mm.to_f
+            @msg = nil
+            return nil
+          end
+          h
+        end
+
+        def probe(view, x, y)
+          h = plain_rect(view, x, y)
           return h if h || @broken
           keep = @msg
           a, why = Space.find(view, x, y, @flip)
@@ -383,7 +414,7 @@ module Dabin
             help
             return view.invalidate
           end
-          @hit = probe_plain(view, x, y)
+          @hit = plain_rect(view, x, y)
           if @hit.nil? && !@broken
             # 공간 읽기는 마우스가 잠깐 멈췄을 때만 한다 (가볍게)
             @tm = UI.start_timer(0.12, false) do
