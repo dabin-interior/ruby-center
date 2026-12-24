@@ -36,8 +36,8 @@ module DabinAppliance
       'LG' => ['벽면 재질·강도와 타공 가능 여부를 먼저 확인', '무타공(TV 링크) 설치는 화면 대각선 125~217cm 제품 대상', '콘센트가 바닥에서 35cm 미만이거나 가로형 2구면 무타공 설치가 안 될 수 있음']
     }.freeze
 
-    COL = { screen: [40, 70, 130], glass: [9, 9, 11], rim: [128, 130, 134], bezel: [26, 27, 30], body: [34, 35, 38], back: [52, 53, 57], nub: [48, 49, 53], led: [200, 60, 50], mount: [70, 72, 76] }.freeze
-    NAMES = { screen: '화면 (뉴스 날씨 2)', glass: '유리', rim: '금속 테', bezel: '테두리', body: '몸통', back: '뒤 함', nub: '수신부', led: '전원 표시등', mount: '벽걸이 브라켓' }.freeze
+    COL = { screen: [10, 10, 12], glass: [9, 9, 11], rim: [128, 130, 134], bezel: [26, 27, 30], body: [34, 35, 38], back: [52, 53, 57], nub: [48, 49, 53], led: [200, 60, 50], mount: [70, 72, 76] }.freeze
+    NAMES = { screen: '화면 (꺼짐)', glass: '유리', rim: '금속 테', bezel: '테두리', body: '몸통', back: '뒤 함', nub: '수신부', led: '전원 표시등', mount: '벽걸이 브라켓' }.freeze
     SCREEN_FILE = File.join(File.dirname(__FILE__), 'tv_screen.jpg') unless defined?(SCREEN_FILE)
 
     def self.find(id)
@@ -109,7 +109,7 @@ module DabinAppliance
       end
 
       def self.definition(model, f)
-        d, fresh = DabinAppliance::Builder.take(model, Tv.full_name(f), 6)
+        d, fresh = DabinAppliance::Builder.take(model, Tv.full_name(f), 7)
         return d unless fresh
         Tv.shape(f).group_by { |m, _| m }.each do |mk, list|
           mesh = Geom::PolygonMesh.new
@@ -117,11 +117,8 @@ module DabinAppliance
           m = mat(model, mk)
           d.entities.add_faces_from_mesh(mesh, 0, m, m)
         end
-        # 화면: 뉴스 화면 그림을 화면 크기에 꼭 맞게 입힌다 (그림 파일이 없으면 짙은 파란 면)
+        # 화면: 그림 없이 꺼진 화면(검은 면)으로 둔다
         sm = mat(model, :screen)
-        if sm.texture.nil? && File.exist?(SCREEN_FILE)
-          sm.texture = SCREEN_FILE      # 그림을 입힌 뒤에 색을 다시 주면 그림이 그 색으로 물들어 흑백처럼 보이므로 색은 건드리지 않는다
-        end
         pts = Tv.picture(f).map { |x, y, z| Geom::Point3d.new(x * MM, y * MM, z * MM) }
         fc = d.entities.add_face(pts)
         if fc
