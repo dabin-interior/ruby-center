@@ -1,5 +1,5 @@
 {
-  "published": "2026-12-24 17:18",
+  "published": "2026-12-24 17:34",
   "plugins": [
     {
       "id": "dabin_appliance",
@@ -267,8 +267,8 @@
         ],
         [
           "dabin_center/main.rb",
-          "c6df2fc37545007765e5282ad862f9e7ab5e7b02",
-          18835
+          "ad8222d6a33233a7a9901aec4ab73ef7c6adcd7f",
+          19294
         ]
       ],
       "log": [
@@ -1362,8 +1362,8 @@
         ],
         [
           "dabin_light/_dump_tall.txt",
-          "e77a90991e3e85c11ccd243ee88fa13cbbafa816",
-          22
+          "1a23721d453c696adbc49ccb85d6d5a4d917e90b",
+          132
         ],
         [
           "dabin_light/_info_diag_bath_19232.txt",
