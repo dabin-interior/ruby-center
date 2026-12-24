@@ -163,6 +163,7 @@ module DabinFurniture
         res[:robo][:xc] += xs if res[:robo]
         res[:info][:gdoors] = res[:info][:gdoors].map { |g| [g[0] + xs, g[1] + xs, g[2], g[3], g[4] + xs, g[5]] } if res[:info][:gdoors]
       end
+      res[:info][:fit] = [xs.round(1), (xs + wn).round(1)]      # 실제로 장이 서는 가로 범위 (설정창 미리보기가 홈바·밥솥 같은 표시를 이 범위에 맞춰 그린다)
       res[:notes] << "#{rf[:brand]} #{rf[:name]}: 장 폭을 스테이션에 맞춰 #{wn.round} 으로 만들었습니다 (박스 폭 #{w.round} 중 #{xs > 0.0 ? '오른쪽' : '왼쪽'} 끝에 붙임, 남는 #{(w - wn).round} 은 비워 둠)."
       res
     end
@@ -311,6 +312,13 @@ module DabinFurniture
         need = sp ? sp[0] : (rf ? rf[:sw] + 10.0 : 0.0)
         rnm = rf ? "#{rf[:brand]} #{rf[:name]}" : '로봇청소기'
         gtx = sp ? "설치 가이드 공간 폭 #{sp[0].round} · 높이 #{sp[1].round}" : (rf ? "스테이션 폭 #{rf[:sw].round} + 여유 10 · 높이 #{rf[:sh].round} + 여유 20" : '')
+        # 히든스테이션(걸레받이 높이에 들어가는 것): EP 때문에만 자리가 모자라면 알아서 맞춘다 — EP 를 스테이션 자리 위에서부터 세워 아래는 박스 폭 전체를 쓴다
+        if bay <= 200.0 && inw < need - 0.5 && w >= need - 0.5
+          pt.each { |q| q[6] = bay if q[1] == :ep && q[6].to_f.abs < 0.01 }
+          inw = w
+          out[:robo][:xc] = w / 2.0 if out[:robo]
+          out[:notes] << "#{rnm}: 스테이션 자리(폭 #{need.round})가 나오도록 EP 를 스테이션 자리 위(#{bay.round})에서부터 세웠습니다."
+        end
         # 박스가 가이드 공간보다 작으면 만들지 않고 왜 안 되는지 알려 준다
         if inw < need - 0.5
           lose = w - inw                                           # 박스 폭에서 옆판·EP 로 빠지는 몫
@@ -343,7 +351,7 @@ module DabinFurniture
         end
         pt << ["옆판(#{nm}) 아래", :body, a, b, db, dc, zz, za - 30.0]
         pt << ["옆판(#{nm}) 따냄", :body, a, b, db, cd - T, za - 30.0, zb]     # 목찬넬 자리는 따낸다 (찬넬이 전체 폭으로 지나간다)
-        pt << ["옆판(#{nm}) 열린 칸", (lined ? :wood : :body), a, b, (bopen ? [e0, 0.0].min : db), mf, zb, zq] unless (bopen == :l && nm == '왼쪽') || (bopen == :r && nm == '오른쪽')            # ㅁ자 테두리의 양옆: 찬넬 위에서 윗장 문 밑 3mm 아래까지만 문 앞선으로 나온다
+        pt << ["옆판(#{nm}) 열린 칸", (lined ? :wood : :open), a, b, (bopen ? [e0, 0.0].min : db), mf, zb, zq] unless (bopen == :l && nm == '왼쪽') || (bopen == :r && nm == '오른쪽')            # ㅁ자 테두리의 양옆: 찬넬 위에서 윗장 문 밑 3mm 아래까지만 문 앞선으로 나온다
         pt << ["옆판(#{nm}) 문 틈", :body, a, b, db, dc, zq, zl]
         pt << ["옆판(#{nm}) 윗장", :body, a, b, db, dc, zl, hb]
       end
@@ -357,8 +365,12 @@ module DabinFurniture
       if bopen                                                 # 트인 홈바: 통 뒷판은 홈바 칸 아래·위로만 (칸 안에 흰 판이 서지 않게)
         pt << ['뒷판 (아래)', :back, ia, ib, db, db + BACK, base + T, zb]
         pt << ['뒷판 (위)', :back, ia, ib, db, db + BACK, zq, hb - T]
-      else
+      elsif lined
         pt << ['뒷판', :back, ia, ib, db, db + BACK, base + T, hb - T]
+      else                                                     # 밥솥·전자레인지 칸: 열린 칸 안쪽은 겉으로 보이는 면이라 색 없이 만든다 (가구를 칠하면 같이 칠해진다) → 뒷판도 그 높이만 따로
+        pt << ['뒷판 (아래)', :back, ia, ib, db, db + BACK, base + T, zb]
+        pt << ['뒷판 (열린 칸)', :open, ia, ib, db, db + BACK, zb, zq]
+        pt << ['뒷판 (위)', :back, ia, ib, db, db + BACK, zq, hb - T]
       end
       pt << ['목찬넬', :chan, x0, x1, cd - T, cd, za - 30.0, zb]             # 문 뒤로 내려가는 부분까지 한 장 (따로 만들면 중간에 가로선이 생긴다)
       pt << ['목찬넬 턱', :chanh, x0, x1, cd, dc, za - 30.0, za - 12.0]
@@ -367,8 +379,8 @@ module DabinFurniture
       end
       # 밥솥 칸 · 전자레인지 칸
       zr = zb + T                                              # 밥솥 칸 바닥 윗면
-      pt << [(bar ? '홈바 칸 바닥 (ㅁ자 아래)' : (glass ? '유리장 칸 바닥' : '밥솥 칸 바닥 (ㅁ자 아래)')), (lined ? :wood : :body), na, nb, (yn || db + BACK), mf, zb, zr]
-      pt << [(glass ? '유리장 칸 윗판' : '열린 칸 윗판 (ㅁ자 위)'), (lined ? :wood : :body), na, nb, (yn || db + BACK), mf, zq - T, zq]
+      pt << [(bar ? '홈바 칸 바닥 (ㅁ자 아래)' : (glass ? '유리장 칸 바닥' : '밥솥 칸 바닥 (ㅁ자 아래)')), (lined ? :wood : :open), na, nb, (yn || db + BACK), mf, zb, zr]
+      pt << [(glass ? '유리장 칸 윗판' : '열린 칸 윗판 (ㅁ자 위)'), (lined ? :wood : :open), na, nb, (yn || db + BACK), mf, zq - T, zq]
       pt << ['윗장 문 밑 틈 막이', :body, ia, ib, db + BACK, dc, zq, zl]
       pt << ['윗장 밑판', :body, ia, ib, db + BACK, dc, zl, zl + T]
       zs2 = zl + T + (hb - T - zl - T) / 2.0
@@ -417,7 +429,7 @@ module DabinFurniture
       else
         hn = (zq - T - zr - T) / 2.0                             # 두 칸 높이 (같게)
         zm = zr + hn                                             # 칸 사이 선반 밑
-        pt << ['전자레인지 칸 바닥', :body, ia, ib, db + BACK, df, zm, zm + T]
+        pt << ['전자레인지 칸 바닥', :open, ia, ib, db + BACK, df, zm, zm + T]
         out[:info][:rice] = [zr, zm]; out[:info][:micro] = [zm + T, zq - T]
         out[:notes] << "밥솥 칸 높이 #{hn.round} · 전자레인지 칸 높이 #{hn.round} · 안쪽 폭 #{(ib - ia).round}. 윗장 문은 푸시로 엽니다 (손잡이·찬넬 없음)."
         out[:notes] << '칸 높이가 300 보다 낮습니다. 박스 높이나 냉장고장 윗장 선을 확인해 주세요.' if hn < 300.0
@@ -635,7 +647,7 @@ module DabinFurniture
             wg ||= g.entities.add_group
             DabinFurniture::Builder.box(wg.entities, part, nil)
           else
-            DabinFurniture::Builder.box(g.entities, part, %i[door ep mould chan fill kick].include?(part[1]) ? nil : mat(model, part[1]))   # 겉면(문·EP·몰딩·좌대)은 색 없이 → 가구를 한 번 칠하면 칠해진다. 속(통·뒷판·선반)과 목대는 정해 둔 제 색
+            DabinFurniture::Builder.box(g.entities, part, %i[door ep mould chan fill kick open].include?(part[1]) ? nil : mat(model, part[1]))   # 겉면(문·EP·몰딩·좌대)은 색 없이 → 가구를 한 번 칠하면 칠해진다. 속(통·뒷판·선반)과 목대는 정해 둔 제 색
           end
         end
         wg.name = '우드 칸 (우드)' if wg          # 우드 칸도 색 없이: 가구 안에서 이 묶음을 한 번 칠하면 우드만 따로 칠해진다
@@ -808,9 +820,10 @@ module DabinFurniture
         green = Sketchup::Color.new(20, 140, 70)
         [[inf[:rice], '밥솥 (레일 선반)'], [inf[:micro], '전자레인지'], [inf[:bar], '홈바'], [inf[:glass], '유리장']].each do |zz, name|
           next unless zz
-          fr = [[18.0, zz[0]], [plan[:w] - 18.0, zz[0]], [plan[:w] - 18.0, zz[1]], [18.0, zz[1]]].map { |x, z| world(x, inf[:df], z) }
+          fa, fb = inf[:fit] || [0.0, plan[:w]]                      # 장이 박스보다 좁게 설 때(로봇청소기 스테이션 폭에 맞춤)는 그 범위에 그린다
+          fr = [[fa + 18.0, zz[0]], [fb - 18.0, zz[0]], [fb - 18.0, zz[1]], [fa + 18.0, zz[1]]].map { |x, z| world(x, inf[:df], z) }
           view.drawing_color = green; view.line_width = 2; view.draw(GL_LINE_LOOP, fr)
-          sc = view.screen_coords(world(plan[:w] / 2.0, inf[:df], (zz[0] + zz[1]) / 2.0))
+          sc = view.screen_coords(world((fa + fb) / 2.0, inf[:df], (zz[0] + zz[1]) / 2.0))
           begin
             view.draw_text(Geom::Point3d.new(sc.x - 40, sc.y - 8, 0), name, color: green, size: 12, bold: true)
           rescue StandardError
@@ -878,7 +891,7 @@ label{display:inline-flex;align-items:center;gap:5px;margin-right:12px}
   <div class="pic"><svg id="pic" width="300" height="470" viewBox="0 0 300 470"></svg></div>
   <div class="side">
     <div class="box" id="lowbox"><h4>아래 칸</h4><div class="chips" id="low"></div><select id="robo" style="display:none"></select></div>
-    <div class="box"><h4>문 짝수 (가로에 맞춰 자동 · ← → 키로도 바꿉니다)</h4><div class="chips" style="align-items:center"><button onclick="sketchup.step(-1)">◀</button><b id="dn" style="min-width:150px;text-align:center;font-size:14px"></b><button onclick="sketchup.step(1)">▶</button><button id="dauto" onclick="sketchup.auto()">자동</button></div></div>
+    <div class="box"><h4>문 짝수</h4><div class="chips" style="align-items:center"><button onclick="sketchup.step(-1)" title="문 한 짝 빼기 (← 키)">−</button><b id="dn" style="min-width:150px;text-align:center;font-size:14px"></b><button onclick="sketchup.step(1)" title="문 한 짝 추가 (→ 키)">+</button><button id="dauto" onclick="sketchup.auto()" title="가로에 맞춰 자동으로 채우기">자동</button></div></div>
     <div class="box" id="bsbox"><h4>홈바 칸 안쪽 (뒷판에서 310 나옴)</h4><div class="chips" id="bin"></div><h4 style="margin-top:8px">홈바 칸 옆 트임</h4><div class="chips" id="bside"></div></div>
     <div class="box"><h4>몰딩</h4><div class="chips" id="mould"></div></div>
     <div class="box"><h4>옆 마감 (냉장고장 쪽은 알아서 뺍니다)</h4><label><input type="checkbox" id="ep_l"> 왼쪽 EP</label><label><input type="checkbox" id="ep_r"> 오른쪽 EP</label></div>
@@ -892,22 +905,23 @@ function el(i){return document.getElementById(i);}
 function send(x){var v={low:S.low,robo:el('robo').value||S.robo};if(x)for(var k in x)v[k]=x[k];sketchup.change(JSON.stringify(v));}
 function pic(){var o='',W=S.w,H=S.h,k=Math.min(240/W,400/H),x0=(300-W*k)/2,by=436;
   o+='<rect x="0" y="0" width="300" height="470" rx="8" fill="#eceef2"/><rect x="0" y="'+by+'" width="300" height="34" fill="#d9d2c4"/>';
-  var col={body:'#f8f8f5',ep:'#e1dfd8',kick:'#d0cec7',chan:'#9a9a9c',shelf:'#efefeb',rail:'#b4b7bb',mould:'#dcd9d0',door:'#ebe9e3',wood:'#b98f6b',frame:'#3e3c3a'},ord=['body','wood','ep','kick','shelf','rail','chan','mould','door','frame'];
-  ord.forEach(function(kind){(S.parts||[]).forEach(function(p){if(p[0]!=kind)return;if(kind=='body'&&(p[2]-p[1])>60&&(p[6]-p[5])>60)return;
+  var col={body:'#f8f8f5',ep:'#e1dfd8',kick:'#d0cec7',chan:'#9a9a9c',shelf:'#efefeb',rail:'#b4b7bb',mould:'#dcd9d0',door:'#ebe9e3',wood:'#b98f6b',frame:'#3e3c3a',open:'#f8f8f5'},ord=['body','open','wood','ep','kick','shelf','rail','chan','mould','door','frame'];
+  ord.forEach(function(kind){(S.parts||[]).forEach(function(p){if(p[0]!=kind)return;if((kind=='body'||kind=='open')&&(p[2]-p[1])>60&&(p[6]-p[5])>60)return;
     o+='<rect x="'+(x0+p[1]*k)+'" y="'+(by-p[6]*k)+'" width="'+((p[2]-p[1])*k)+'" height="'+((p[6]-p[5])*k)+'" fill="'+col[kind]+'" stroke="#5d6877" stroke-width="0.8"/>';});});
-  var f=S.info||{};
+  var f=S.info||{},FX=f.fit||[0,W],fa=FX[0],fw=FX[1]-FX[0],cx=x0+(fa+fw/2)*k;      // 장이 박스보다 좁게 설 때(로봇청소기 스테이션 폭에 맞춤)는 그 범위에 맞춰 그린다
   (S.parts||[]).forEach(function(p){if(p[0]!='pane')return;o+='<rect x="'+(x0+p[1]*k)+'" y="'+(by-p[6]*k)+'" width="'+((p[2]-p[1])*k)+'" height="'+((p[6]-p[5])*k)+'" fill="#c9b8a4" fill-opacity="0.45" stroke="#3e3c3a" stroke-width="0.6"/>';});
   (f.gdoors||[]).forEach(function(g){o+='<rect x="'+(x0+g[0]*k+1.5)+'" y="'+(by-g[3]*k+1.5)+'" width="'+((g[1]-g[0])*k-3)+'" height="'+((g[3]-g[2])*k-3)+'" fill="none" stroke="#3e3c3a" stroke-width="3"/><line x1="'+(x0+g[4]*k)+'" y1="'+(by-g[3]*k)+'" x2="'+(x0+g[4]*k)+'" y2="'+(by-g[2]*k)+'" stroke="#111" stroke-width="2.6"/>';});
-  if(f.glass&&!(f.gdoors||[]).length){o+='<text x="150" y="'+(by-(f.glass[0]+f.glass[1])/2*k+4)+'" font-size="12" font-weight="bold" fill="#fff" text-anchor="middle">유리문</text>';}
+  if(f.glass&&!(f.gdoors||[]).length){o+='<text x="'+cx+'" y="'+(by-(f.glass[0]+f.glass[1])/2*k+4)+'" font-size="12" font-weight="bold" fill="#fff" text-anchor="middle">유리문</text>';}
   [[f.rice,'밥솥 (레일 선반)'],[f.micro,'전자레인지'],[f.bar,'홈바']].forEach(function(q){if(!q[0])return;var y0=by-q[0][1]*k,y1=by-q[0][0]*k;
-    var bar=q[1]=='홈바';o+='<rect x="'+(x0+20*k)+'" y="'+y0+'" width="'+((W-40)*k)+'" height="'+(y1-y0)+'" fill="'+(bar?'none':'#f7f7f4')+'" stroke="#17844f" stroke-width="1.2"/><text x="150" y="'+((bar?y0+(y1-y0)*0.68:(y0+y1)/2)+4)+'" font-size="12" font-weight="bold" fill="'+(bar?'#fff':'#17844f')+'" text-anchor="middle">'+q[1]+'</text>';});
-  if(f.flap){o+='<rect x="'+(x0+24*k)+'" y="'+(by-f.flap[1]*k)+'" width="'+((W-48)*k)+'" height="'+((f.flap[1]-f.flap[0])*k)+'" fill="#a37a58" stroke="#5d4630" stroke-width="0.8"/>';o+='<text x="150" y="'+(by-(f.flap[0]+f.flap[1])/2*k+4)+'" font-size="11.5" font-weight="bold" fill="#fff" text-anchor="middle">플랩장 ▲</text>';}
+    var bar=q[1]=='홈바';o+='<rect x="'+(x0+(fa+20)*k)+'" y="'+y0+'" width="'+((fw-40)*k)+'" height="'+(y1-y0)+'" fill="'+(bar?'none':'#f7f7f4')+'" stroke="#17844f" stroke-width="1.2"/><text x="'+cx+'" y="'+((bar?y0+(y1-y0)*0.68:(y0+y1)/2)+4)+'" font-size="12" font-weight="bold" fill="'+(bar?'#fff':'#17844f')+'" text-anchor="middle">'+q[1]+'</text>';});
+  if(f.flap){o+='<rect x="'+(x0+(fa+24)*k)+'" y="'+(by-f.flap[1]*k)+'" width="'+((fw-48)*k)+'" height="'+((f.flap[1]-f.flap[0])*k)+'" fill="#a37a58" stroke="#5d4630" stroke-width="0.8"/>';o+='<text x="'+cx+'" y="'+(by-(f.flap[0]+f.flap[1])/2*k+4)+'" font-size="11.5" font-weight="bold" fill="#fff" text-anchor="middle">플랩장 ▲</text>';}
   (S.parts||[]).forEach(function(p){if(p[0]!='shelf'&&p[0]!='rail'&&p[0]!='rail2')return;if(p[6]-p[5]>70)return;if(!f.rice||p[5]<f.rice[0]||p[6]>f.rice[1])return;o+='<rect x="'+(x0+p[1]*k)+'" y="'+(by-p[6]*k)+'" width="'+((p[2]-p[1])*k)+'" height="'+((p[6]-p[5])*k)+'" fill="#d7d9dc" stroke="#5d6877" stroke-width="0.6"/>';});
-  if(f.open_h){o+='<rect x="'+(x0+20*k)+'" y="'+(by-f.open_h*k)+'" width="'+((W-40)*k)+'" height="'+(f.open_h*k)+'" fill="#3a3d44"/><text x="150" y="'+(by-f.open_h*k/2+4)+'" font-size="10" fill="#fff" text-anchor="middle">로봇청소기</text>';}
+  if(f.open_h){o+='<rect x="'+(x0+(fa+20)*k)+'" y="'+(by-f.open_h*k)+'" width="'+((fw-40)*k)+'" height="'+(f.open_h*k)+'" fill="#3a3d44"/><text x="'+cx+'" y="'+(by-f.open_h*k/2+4)+'" font-size="10" fill="#fff" text-anchor="middle">로봇청소기</text>';}
   if(f.zs){o+='<text x="'+(x0+W*k+6)+'" y="'+(by-f.zs*k+4)+'" font-size="10.5" fill="#4a5564">찬넬 '+Math.round(f.zs)+'</text>';}
   if(f.zl){o+='<text x="'+(x0+W*k+6)+'" y="'+(by-f.zl*k+4)+'" font-size="10.5" fill="#4a5564">'+Math.round(f.zl)+'</text>';}
   o+='<text x="150" y="'+(by+20)+'" font-size="12" font-weight="bold" fill="#4a5564" text-anchor="middle">'+Math.round(W)+' × '+Math.round(H)+'</text>';
   (S.parts||[]).forEach(function(p){if(p[0]!='door'||p[2]-p[1]<80||p[6]-p[5]<60)return;o+='<text x="'+(x0+(p[1]+p[2])/2*k)+'" y="'+(by-(p[5]+p[6])/2*k+(p[6]-p[5]>400?-14:4))+'" font-size="10.5" font-weight="bold" fill="#1857c2" text-anchor="middle" style="pointer-events:none">'+Math.round(p[2]-p[1])+'</text>';});
+  if(S.error){o+='<rect x="20" y="150" width="260" height="92" rx="8" fill="#fff" stroke="#c0392b" stroke-width="1.5"/><text x="150" y="186" font-size="14" font-weight="bold" fill="#c0392b" text-anchor="middle">이 박스로는 만들 수 없습니다</text><text x="150" y="212" font-size="12" fill="#c0392b" text-anchor="middle">이유는 아래 빨간 글을 봐 주세요</text>';}
   el('pic').innerHTML=o;}
 function setState(s){S=s;
   el('size').textContent=s.ghost?'예시 크기 — 박스 앞면을 클릭하면 그 자리에 만듭니다':'박스 '+Math.round(s.w)+' × '+Math.round(s.h)+' × '+Math.round(s.d);
@@ -997,7 +1011,7 @@ setState(#{state(tool).to_json});
            'shoe' => %w[shoe_mods closet_handle shoe_mould shoe_half shoe_hpos shoe_n shoe_ep_l shoe_ep_r shoe_float shoe_fh shoe_lf shoe_lo shoe_oz shoe_oh shoe_ch shoe_sn ep_side],
            'vanity' => %w[vanity_mod closet_handle vanity_mould vanity_ep_l vanity_ep_r ep_side],
            'tall' => %w[tall_dn tall_kind tall_bar_side tall_bar_in tall_shelves tall_mould tall_low tall_ep_l tall_ep_r ep_side],
-           'upper' => %w[up_mods up_n up_half up_mould up_ep_l up_ep_r ep_side] }.freeze
+           'upper' => %w[up_mods up_n up_half up_mould up_ep_l up_ep_r up_hood_auto ep_side] }.freeze
 
   def self.snap(g, tab, w, h, d)
     pf = {}
@@ -1065,6 +1079,24 @@ setState(#{state(tool).to_json});
     class PickWatch < Sketchup::SelectionObserver
       def onSelectionBulkChange(sel); DabinFurniture::Hub.picked(sel); end
       def onSelectionAdded(sel, _e = nil); DabinFurniture::Hub.picked(sel); end
+    end
+
+    # 새 박스를 처음 인식했을 때: 앞에 만든 가구의 구성을 이어 쓰지 않고, 모든 탭을 기본 구성(가로에 맞춰 자동)으로 채운다.
+    #   각 탭의 '초기화' 버튼과 같은 범위다 — 통 수 자동 · 반통 없음 · 통(칸) 안쪽 구성 기본. 손잡이·몰딩·EP·띄움·걸레받이 같은 설정은 그대로 둔다.
+    #   만들어 둔 가구를 클릭해서 고칠 때는 부르지 않는다 (그때는 그 가구의 설정을 불러온다)
+    def self.fresh!
+      w = lambda { |k, v| Sketchup.write_default(DICT, k, v) }
+      %w[closet shoe].each do |pk|
+        w.call("#{pk}_mods", '[]'); w.call("#{pk}_n", 0); w.call("#{pk}_half", 'none')
+        w.call("#{pk}_hpos", -1); w.call("#{pk}_manual", 0); w.call("#{pk}_empty", 0)
+      end
+      w.call('shoe_sn', 0)
+      w.call('vanity_mod', '{}')
+      w.call('tall_dn', 0); w.call('tall_shelves', 1); w.call('tall_low', 'door')
+      w.call('up_mods', '[]'); w.call('up_n', 0); w.call('up_half', 'none'); w.call('up_hood_auto', 1)
+      w.call('lower_mods', '[]'); w.call('isl_mods', '[]'); w.call('lower_rmods', '[]'); w.call('isl_rmods', '[]')
+    rescue StandardError => e
+      DabinFurniture.log("새 박스 기본 구성 오류: #{e.class}: #{e.message}")
     end
 
     def self.picked(sel)
@@ -1227,6 +1259,18 @@ setState(#{state(tool).to_json});
       end
       DabinFurniture.log("설정창: 새로 띄움 (#{@owner})")
       @shared = UI::HtmlDialog.new(opts.merge(dialog_title: '가구', preferences_key: 'DabinFurnitureOne'))
+      # 버튼 동작은 이름마다 창에 딱 한 번만 단다. 같은 이름을 다시 달면 '지금 것'으로 바꿔 끼우기만 한다.
+      #   (창을 이어 쓰면서 같은 이름을 달 때마다 동작이 하나씩 더 쌓여, 버튼 한 번에 여러 번 불렸다 → '통 추가' 한 번에 통이 둘씩 늘고, 만들기가 두세 번 불렸다)
+      def @shared.add_action_callback(name, &blk)
+        @dabin_cb ||= {}
+        first = !@dabin_cb.key?(name)
+        @dabin_cb[name] = blk
+        return unless first
+        super(name) do |*args|
+          cb = @dabin_cb[name]
+          cb.call(*args) if cb
+        end
+      end
       # 창이 뜨기 전에 모든 버튼 이름을 미리 달아 둔다: 창이 뜬 뒤에 처음 다는 이름은 버튼을 눌러도 불리지 않는다
       #   (기다리는 화면처럼 탭 버튼만 있는 화면으로 창이 처음 뜨면, 나중에 그 창에 들어오는 가구 설정의 버튼이 전부 먹지 않았다)
       %w[apply auto cancel change doors hoodstep kind pick space step tab].each { |nm| @shared.add_action_callback(nm) { |*_a| nil } }
