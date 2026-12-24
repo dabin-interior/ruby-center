@@ -140,7 +140,34 @@ module DabinFurniture
     end
 
     # 계산. sn = sense 결과. 돌려주는 것: { parts:, outlets:, robo:, notes:, error:, info: }
+    # 걸레받이 공간형 로봇청소기(히든스테이션)를 고르면: 박스가 더 넓어도 장 폭을 스테이션 폭(600)에 딱 맞춰 만든다 (옆에 틈·좌대 없이).
+    # 자리는 옆에 붙은 장 쪽으로 붙이고(오른쪽에만 장이 있으면 오른쪽), 없으면 박스 왼쪽 끝에 맞춘다
     def self.calc(o, sn, w, h, dd)
+      rf = o[:low] == 'robo' ? o[:robo] : nil
+      sp = rf && rf[:space] ? rf[:space][0] : nil
+      return calc0(o, sn, w, h, dd) unless sp && sp[1] <= 200.0 && o[:kind] != 'glass'
+      r0 = calc0(o, sn, w, h, dd)
+      return r0 if r0[:error]
+      wn = sp[0] + (r0[:info][:ep_l] ? ET : 0.0) + (r0[:info][:ep_r] ? ET : 0.0)
+      return r0 unless w > wn + 1.0
+      res = calc0(o, sn, wn, h, dd)
+      return res if res[:error]
+      sides = [sn[:side], sn[:side2]].compact
+      xs = sides.include?(:r) && !sides.include?(:l) ? w - wn : 0.0
+      if xs > 0.0
+        res[:parts] = res[:parts].map { |q| q[0, 2] + [q[2] + xs, q[3] + xs] + q[4..-1] }
+        res[:polys] = res[:polys].map { |nm, kind, pts, d0, d1| [nm, kind, pts.map { |x, z| [x + xs, z] }, d0, d1] } if res[:polys]
+        res[:profs] = res[:profs].map { |nm, kind, pts, z0, z1| [nm, kind, pts.map { |x, d| [x + xs, d] }, z0, z1] } if res[:profs]
+        (res[:outlets] || []).each { |q| q[:x] += xs }
+        (res[:plates] || []).each { |q| q[:x] += xs }
+        res[:robo][:xc] += xs if res[:robo]
+        res[:info][:gdoors] = res[:info][:gdoors].map { |g| [g[0] + xs, g[1] + xs, g[2], g[3], g[4] + xs, g[5]] } if res[:info][:gdoors]
+      end
+      res[:notes] << "#{rf[:brand]} #{rf[:name]}: 장 폭을 스테이션에 맞춰 #{wn.round} 으로 만들었습니다 (박스 폭 #{w.round} 중 #{xs > 0.0 ? '오른쪽' : '왼쪽'} 끝에 붙임, 남는 #{(w - wn).round} 은 비워 둠)."
+      res
+    end
+
+    def self.calc0(o, sn, w, h, dd)
       out = { parts: [], outlets: [], robo: nil, notes: [], error: nil, info: {} }
       pt = out[:parts]
       side = sn[:side]
@@ -150,7 +177,7 @@ module DabinFurniture
       x0 = ep_l ? ET : 0.0; x1 = w - (ep_r ? ET : 0.0)
       df = sn[:df] && sn[:df] > 300.0 ? sn[:df] : dd            # 문 앞선
       db = [df - BODY_D, 0.0].max                               # 통 뒤 (박스가 깊어도 밥솥장 깊이까지만)
-      db = 0.0 if o[:kind] == 'bar'                             # 홈바장은 뒤에 틈이 남지 않게 통을 벽(박스 뒤)까지 붙인다
+      db = 0.0 unless o[:kind] == 'glass'                       # 밥솥장(기능장)·홈바장은 뒤에 틈이 남지 않게 통을 벽(박스 뒤)까지 채운다
       dc = df - DT - BUMP
       cd = dc - CR
       zs = sn[:zs] && sn[:zs] > 400.0 && sn[:zs] < 1300.0 ? sn[:zs] : ZS
@@ -282,7 +309,18 @@ module DabinFurniture
         out[:notes] << "아래 칸: #{rf ? "#{rf[:brand]} #{rf[:name]}" : '로봇청소기'} 자리 (안 높이 #{bay.round} · 입구 #{open_h.round})#{sp ? " — 설치 가이드 공간 폭 #{sp[0].round} · 높이 #{sp[1].round}" : ''}."
         inw = bay > 200.0 ? x1 - x0 - 2 * T : x1 - x0
         need = sp ? sp[0] : (rf ? rf[:sw] + 10.0 : 0.0)
-        out[:notes] << "로봇청소기 자리 안쪽 폭 #{inw.round} 이 좁습니다 (#{need.round} 이상 필요)." if inw < need - 0.5
+        rnm = rf ? "#{rf[:brand]} #{rf[:name]}" : '로봇청소기'
+        gtx = sp ? "설치 가이드 공간 폭 #{sp[0].round} · 높이 #{sp[1].round}" : (rf ? "스테이션 폭 #{rf[:sw].round} + 여유 10 · 높이 #{rf[:sh].round} + 여유 20" : '')
+        # 박스가 가이드 공간보다 작으면 만들지 않고 왜 안 되는지 알려 준다
+        if inw < need - 0.5
+          lose = w - inw                                           # 박스 폭에서 옆판·EP 로 빠지는 몫
+          out[:error] = "#{rnm}: 이 박스에는 들어가지 않습니다. 필요한 안쪽 폭은 #{need.round} (#{gtx}) 인데, 이 박스(폭 #{w.round})는 #{bay > 200.0 ? '옆판' : 'EP'}#{lose > 0.5 ? " #{lose.round} 을 빼면" : ''} 안쪽이 #{inw.round} 입니다. 박스를 #{(need - inw).ceil} 이상 넓게 그리거나 다른 로봇청소기를 골라 주세요."
+          return out
+        end
+        if za - 30.0 - (bay + T) < 150.0
+          out[:error] = "#{rnm}: 이 박스에는 들어가지 않습니다. 스테이션 자리 높이가 #{bay.round} (#{gtx}) 인데, 그 위 목찬넬(#{za.round})까지 남는 높이가 #{(za - 30.0 - bay - T).round} 뿐이라 아래 문을 달 수 없습니다. 다른 로봇청소기를 고르거나 아래 칸을 문·서랍으로 바꿔 주세요."
+          return out
+        end
       end
       bar = o[:kind] == 'bar'
       glass = o[:kind] == 'glass'
@@ -362,10 +400,8 @@ module DabinFurniture
           out[:info][:flap] = [nz1 - fh, nz1]
         end
         out[:info][:bside] = bopen.to_s if bopen
-        # 콘센트: 코너 콘센트 대신 쿠스코 ZC-C90 3구 (211 × 59) 를 뒷벽 아래에 가로로 (트인 쪽의 반대편, 막힌 홈바는 왼쪽)
-        out[:plates] = [{ x: (bopen == :l ? ib - 60.0 - 211.0 : ia + 60.0), d: f0, z: nz0 + 60.0 }] if ib - ia >= 211.0 + 120.0
+        # 콘센트는 넣지 않는다 (쿠스코 콘센트는 소스 보관함의 소스로 직접 넣는다)
         out[:notes] << "홈바 칸 높이 #{(nz1 - nz0).round} · 안쪽 폭 #{(ib - ia).round} · 우드 마감#{bopen ? " · #{bopen == :l ? '왼쪽' : '오른쪽'} 트임 (그쪽은 옆판·EP 없이 열림 · 뒷면은 벽까지)" : ''}. 안쪽 위에 #{inner == 'shelf' ? "선반 한 단 (깊이 #{dep.round})" : "플랩장 (높이 #{fh.round} · 깊이 #{fd.round} · 문 #{fn}짝)"}. 윗장 문은 푸시로 엽니다."
-        out[:notes] << "콘센트: 쿠스코 ZC-C90 3구 (브라운) · 뒷벽 아래 #{bopen == :l ? '오른쪽' : '왼쪽'} (옆에서 60 · 바닥에서 60)." if out[:plates]
       elsif glass
         # 유리장: 같은 틀에 가운데 칸만 유리문(가는 프레임 + 브론즈 유리). 안쪽은 우드 뒷판과 우드 선반
         nz0 = zr; nz1 = zq - T
