@@ -48,6 +48,14 @@ module DabinLight
   require 'json'
   TEMPS = { 'warm' => '전구색 3000K', 'soft' => '온백색 3500K', 'neutral' => '주백색 4000K', 'cool' => '주광색 6500K' }.freeze unless defined?(TEMPS)
   TEMP_KINDS = %w[down multi edge line rail pend].freeze unless defined?(TEMP_KINDS)
+  # 다운라이트 배광: 확산형(유백 커버 · 넓게 퍼짐) / 집중형(COB 칩이 보이는 깊은 반사판 · 좁게 모임)
+  BEAMS = { 'wide' => '확산형', 'spot' => '집중형' }.freeze unless defined?(BEAMS)
+
+  def self.beam
+    v = Sketchup.read_default(DICT, 'beam', 'wide').to_s
+    BEAMS.key?(v) ? v : 'wide'
+  end
+
   def self.temp
     v = Sketchup.read_default(DICT, 'temp', 'neutral').to_s
     TEMPS.key?(v) ? v : 'neutral'
@@ -388,7 +396,7 @@ module DabinLight
       sp = fan_specs[fan_size]
       "실링팬 #{sp[:name]} Φ#{(sp[:tip] * 2).round} · #{fan_colors[fan_color][0]}"
     else
-      "호른형 다운라이트 #{size}인치 #{color == 'black' ? '블랙' : '화이트'} · 타공 Φ#{hole.round} · 외경 Φ#{(spec[:flange_r] * 2).round}"
+      "호른형 다운라이트 #{size}인치 #{BEAMS[beam]} #{color == 'black' ? '블랙' : '화이트'} · 타공 Φ#{hole.round} · 외경 Φ#{(spec[:flange_r] * 2).round}"
     end
   end
 
@@ -1468,7 +1476,8 @@ module DabinLight
       return edge_definition(model) if DabinLight.kind == 'edge'
       return pend_definition(model) if DabinLight.kind == 'pend'
       sz = DabinLight.size; s = DabinLight.spec; black = DabinLight.color == 'black'
-      name = "호른형 다운라이트 #{sz}인치 확산형 #{black ? '블랙' : '화이트'}"
+      spot = DabinLight.beam == 'spot'
+      name = "호른형 다운라이트 #{sz}인치 #{spot ? '집중형' : '확산형'} #{black ? '블랙' : '화이트'}"
       d, fresh = take(model, name, 2)
       unless fresh
         d.set_attribute(DICT, 'hole', s[:hole])
@@ -1483,12 +1492,19 @@ module DabinLight
       lathe(e, body_profile(s), body, (1..n).to_a + [n + 1, n + 2, n + 3], '본체(테+호른 반사판)')
       # 2) 확산 커버: 호른 목에 끼워진 유백색 볼록 커버
       r = s[:throat_r]; tz = s[:throat_z]; m = 8
-      bottom = (0..m).map { |i| [r * i / m.to_f, tz - 0.9 - 1.5 * Math.cos(Math::PI / 2 * i / m)] }
-      lathe(e, bottom + [[r, tz + 0.6], [0, tz + 0.6]], glow, (0...m).to_a, '확산 커버')
+      if spot
+        # 집중형: 확산 커버 없이 호른 목 안쪽에 은색 반사 바닥과 노란 COB 칩이 그대로 보인다
+        lathe(e, [[0, tz], [r, tz], [r, tz + 0.6], [0, tz + 0.6]], mat(model, '다빈_조명 반사판', [206, 208, 212]), [], '반사 바닥')
+        cr = r * 0.46
+        lathe(e, [[0, tz - 0.7], [cr, tz - 0.7], [cr, tz], [0, tz]], mat(model, '다빈_조명 COB칩', [255, 214, 92]), [], 'COB 칩')
+      else
+        bottom = (0..m).map { |i| [r * i / m.to_f, tz - 0.9 - 1.5 * Math.cos(Math::PI / 2 * i / m)] }
+        lathe(e, bottom + [[r, tz + 0.6], [0, tz + 0.6]], glow, (0...m).to_a, '확산 커버')
+      end
       # 3) 뒷캡
       sr = s[:sink_r]; st = s[:sink_top]; t0 = s[:top_z]
       lathe(e, [[0, t0], [sr, t0], [sr, st - 1.5], [sr - 1.5, st], [0, st]], cap, [], '뒷캡')
-      d.description = "#{sz}인치 호른형 COB 다운라이트 확산형 / 외경 Φ#{(s[:flange_r] * 2).round} · 타공 Φ#{s[:hole].round} / 원점 = 천장 마감면 타공 중심"
+      d.description = "#{sz}인치 호른형 COB 다운라이트 #{spot ? '집중형' : '확산형'} / 외경 Φ#{(s[:flange_r] * 2).round} · 타공 Φ#{s[:hole].round} / 원점 = 천장 마감면 타공 중심"
       d.set_attribute(DICT, 'light', 'down')
       d.set_attribute(DICT, 'hole', s[:hole])
       d
@@ -1576,6 +1592,7 @@ module DabinLight
       inst = model.entities.add_instance(d, base)
       inst.set_attribute(DICT, 'light', DabinLight.kind)
       inst.set_attribute(DICT, 'temp', DabinLight.temp) if TEMP_KINDS.include?(DabinLight.kind.to_s)
+      inst.set_attribute(DICT, 'beam', DabinLight.beam) if DabinLight.kind.to_s == 'down'
       inst.layer = model.layers['조명'] || model.layers.add('조명')
       et = model.edit_transform
       tries = [['그대로', base]]
@@ -2597,13 +2614,32 @@ Sketchup.status_text = if DabinLight.batch_mode == 2
         snap = nil
       end
       rc = reach(model, pt)
+      # 실링팬: 그 공간(천장)의 한가운데 가까이에 마우스를 대면 가운데로 끌어당긴다 (가이드선에 붙어 있을 때는 가이드선이 먼저)
+      ctr = false
+      if DabinLight.kind == 'fan' && snap.nil? && rc && rc.size == 4 && rc.all?
+        c1 = Geom::Point3d.new(pt.x.to_f + (rc[0] - rc[1]) / 2.0, pt.y.to_f + (rc[2] - rc[3]) / 2.0, pt.z.to_f)
+        tol = [view.pixels_to_model(40, pt).to_f, 150.0 * MM].max
+        if pt.distance(c1).to_f <= tol && ceiling_at?(model, c1.x, c1.y, pt.z.to_f)
+          r2 = reach(model, c1)
+          if r2 && r2.size == 4 && r2.all?
+            c2 = Geom::Point3d.new(c1.x.to_f + (r2[0] - r2[1]) / 2.0, c1.y.to_f + (r2[2] - r2[3]) / 2.0, pt.z.to_f)      # 네모가 아닌 방은 한 번 더 재서 맞춘다
+            if c2.distance(c1).to_f > 1.0 * MM && ceiling_at?(model, c2.x, c2.y, pt.z.to_f)
+              c1 = c2
+              r2 = reach(model, c1)
+            end
+            if r2 && r2.all?
+              pt = c1; rc = r2; ctr = true
+            end
+          end
+        end
+      end
       # 50 단위 자석: 가이드선 교차점에 붙은 게 아니면, 옆 조명 중심(없으면 가까운 천장 끝)까지의 거리를 50 단위로 맞춘다
-      stepped = step_snap(model, pt, rc, snap)
+      stepped = ctr ? nil : step_snap(model, pt, rc, snap)
       if stepped
         pt = stepped
         rc = reach(model, pt)
       end
-      { pt: pt, face: face, tr: read_tr(face, tr, r[0]), path: path, reach: rc, snap: snap, mates: mates(model, pt, rc) }
+      { pt: pt, face: face, tr: read_tr(face, tr, r[0]), path: path, reach: rc, snap: snap, center: ctr, mates: mates(model, pt, rc) }
     rescue StandardError => e
       DabinLight.log("찾기 오류: #{e.class}: #{e.message}")
       nil
@@ -2661,6 +2697,15 @@ Sketchup.status_text = if DabinLight.batch_mode == 2
       zc = @hit[:pt].z.to_f
       cx = @hit[:pt].x.to_f; cy = @hit[:pt].y.to_f
       blue = Sketchup::Color.new(30, 90, 200)
+      if @hit[:center] && @hit[:reach] && @hit[:reach].all?          # 공간 한가운데에 붙었다: 가운데를 지나는 가로·세로 줄을 초록 점선으로 보여 준다
+        rc = @hit[:reach]
+        view.line_stipple = '-'
+        view.line_width = 2
+        view.drawing_color = Sketchup::Color.new(20, 150, 70)
+        view.draw(GL_LINES, [Geom::Point3d.new(cx - rc[1], cy, zc), Geom::Point3d.new(cx + rc[0], cy, zc),
+                             Geom::Point3d.new(cx, cy - rc[3], zc), Geom::Point3d.new(cx, cy + rc[2], zc)])
+        Sketchup.status_text = "#{DabinLight.label}: 공간 한가운데에 붙었습니다. 클릭하면 여기에 넣습니다."
+      end
       view.line_stipple = ''
       view.drawing_color = Sketchup::Color.new(40, 110, 230, 70)
       view.draw(GL_POLYGON, ring3(101.0, 36, zc))
@@ -3367,6 +3412,7 @@ label{display:block;font-size:12px;color:#5d6877;margin-bottom:5px;font-weight:b
     <div class="row"><label>조명</label><div class="seg" id="kind"></div></div>
     <div class="row"><label id="lsz">크기</label><div class="seg" id="sz"></div></div>
     <div class="row"><label id="lcol">색상</label><div class="seg wrapseg" id="col"></div></div>
+    <div class="row" id="rbeam"><label>배광</label><div class="seg wrapseg" id="beam"></div></div>
     <div class="row"><label>색온도</label><div class="seg wrapseg" id="tmp"></div></div>
     <div class="spec" id="spec"></div>
     <div class="row" id="brow" style="margin-top:12px"><label>배치</label><div class="seg" id="bmode"></div>
@@ -3386,9 +3432,10 @@ label{display:block;font-size:12px;color:#5d6877;margin-bottom:5px;font-weight:b
     <svg id="plan" width="300" height="130" viewBox="0 0 300 130"></svg>
   </div>
 </div>
-<div class="foot"><button onclick="sketchup.cancel()">취소</button><button class="ok" onclick="ok()">확인</button></div>
+<div class="foot"><button onclick="sketchup.cancel()">닫기</button><button class="ok" onclick="ok()">확인</button></div>
 <script>
 var data={#{data}},sz='#{DabinLight.size}',col='#{DabinLight.color}';
+var beam='#{DabinLight.beam}',BM=#{DabinLight::BEAMS.map { |k, v| [k, v] }.to_json};
 var tmp='#{DabinLight.temp}',TM=#{DabinLight::TEMPS.map { |k, v| [k, v] }.to_json},TK=#{DabinLight::TEMP_KINDS.to_json};
 var adata={#{adata}},ack='#{DabinLight.ac_model}',acr='#{DabinLight.ac_rot}';
 var edata={#{edata}},edk='#{DabinLight.edge_model}',pdata={#{pdata}},pdk='#{DabinLight.pend_model}';
@@ -3434,6 +3481,7 @@ function load(){
   }
   var pick=(kind=='ac'||kind=='edge'||kind=='multi'||kind=='pend'||wall||fau);
   el('lsz').textContent=kind=='rail'?'모듈':(pick?'종류':'크기');el('lcol').parentNode.style.display=pick?'none':'';
+  el('rbeam').style.display=kind=='down'?'':'none';seg('beam',BM,beam,function(k){beam=k;sketchup.beam(k);load();});
   el('tmp').parentNode.style.display=TK.indexOf(kind)>=0?'':'none';seg('tmp',TM,tmp,function(k){tmp=k;sketchup.temp(k);seg('tmp',TM,tmp,arguments.callee);});
   el('lsz').parentNode.style.display=(wall||kind=='line')?'none':'';
   el('sz').className=pick?'seg wrapseg':'seg';
@@ -3697,7 +3745,13 @@ function draw(){
   var prof=horn.concat([[s.flange_r-0.6,-ft],[s.flange_r,-ft+0.7],[s.flange_r,0],[s.can_r,0],[s.can_r,s.can_h],[s.top_r,s.top_z],[s.throat_r,s.top_z]]);
   [1,-1].forEach(function(sg){o+='<polygon fill="'+body+'" stroke="'+line+'" stroke-width="1.3" stroke-linejoin="round" points="'+P(prof.map(function(q){return [X(sg*q[0]),Y(q[1])];}))+'"/>';});
   o+='<polygon fill="#cdd0d5" stroke="#8f98a6" stroke-width="1.2" points="'+P([[X(-s.sink_r),Y(s.top_z)],[X(s.sink_r),Y(s.top_z)],[X(s.sink_r),Y(s.sink_top)],[X(-s.sink_r),Y(s.sink_top)]])+'"/>';
-  o+='<rect x="'+X(-s.throat_r)+'" y="'+Y(s.throat_z+0.6)+'" width="'+(s.throat_r*2*k)+'" height="'+Math.max(3*k,4)+'" fill="#ffe7a8" stroke="#f2b13b" stroke-width="1.2"/>';
+  if(beam=='spot'){      // 집중형: 유백 커버 없이 은색 반사 바닥 + 가운데 COB 칩
+    o+='<rect x="'+X(-s.throat_r)+'" y="'+Y(s.throat_z+0.6)+'" width="'+(s.throat_r*2*k)+'" height="'+Math.max(1.4*k,2.5)+'" fill="#ced0d4" stroke="#8f98a6" stroke-width="1"/>';
+    o+='<rect x="'+X(-s.throat_r*0.46)+'" y="'+Y(s.throat_z)+'" width="'+(s.throat_r*0.92*k)+'" height="'+Math.max(1.6*k,3)+'" fill="#ffd65c" stroke="#d6aa32" stroke-width="1"/>';
+  }else{
+    o+='<rect x="'+X(-s.throat_r)+'" y="'+Y(s.throat_z+0.6)+'" width="'+(s.throat_r*2*k)+'" height="'+Math.max(3*k,4)+'" fill="#ffe7a8" stroke="#f2b13b" stroke-width="1.2"/>';
+  }
+  o+='<text x="8" y="16" font-size="12" font-weight="bold" fill="#4a5564">'+(beam=='spot'?'집중형':'확산형')+'</text>';
   var red='#e0563f',y1=cy+18;
   o+='<line x1="'+X(-s.hole/2)+'" y1="'+y1+'" x2="'+X(s.hole/2)+'" y2="'+y1+'" stroke="'+red+'" stroke-width="1.2"/>';
   o+='<text x="'+ox+'" y="'+(y1+14)+'" font-size="12" font-weight="bold" fill="'+red+'" text-anchor="middle">타공 Φ'+s.hole+' · 외경 Φ'+(s.flange_r*2)+'</text>';
@@ -3707,7 +3761,12 @@ function draw(){
   p+='<circle cx="150" cy="65" r="'+(s.flange_r*pk)+'" fill="'+body+'" stroke="'+line+'" stroke-width="1.5"/>';
   p+='<circle cx="150" cy="65" r="'+(s.mouth_r*pk)+'" fill="'+(col=='black'?'#3a3b40':'#eceef1')+'" stroke="'+line+'" stroke-width="0.8"/>';
   p+='<circle cx="150" cy="65" r="'+((s.mouth_r+s.throat_r)/2*pk)+'" fill="'+(col=='black'?'#303136':'#e3e5e9')+'" stroke="none"/>';
-  p+='<circle cx="150" cy="65" r="'+(s.throat_r*pk)+'" fill="#ffe9b0" stroke="#f2b13b" stroke-width="1.5"/>';
+  if(beam=='spot'){
+    p+='<circle cx="150" cy="65" r="'+(s.throat_r*pk)+'" fill="#ced0d4" stroke="#8f98a6" stroke-width="1.2"/>';
+    p+='<circle cx="150" cy="65" r="'+(s.throat_r*0.46*pk)+'" fill="#ffd65c" stroke="#d6aa32" stroke-width="1.2"/>';
+  }else{
+    p+='<circle cx="150" cy="65" r="'+(s.throat_r*pk)+'" fill="#ffe9b0" stroke="#f2b13b" stroke-width="1.5"/>';
+  }
   el('plan').innerHTML=p;
 }
 function ok(){var rg=parseFloat(el('rgap').value);if(rg>=60&&rg<=5000)rgap=rg;var wv=parseFloat(el('pwid').value);if(kind=='line'&&wv>=20&&wv<=150)lw=wv;if(kind=='rail'&&wv>=16&&wv<=70)rw=wv;sketchup.path(JSON.stringify({lcol:lcol,rcol:rcol,rmod:rmod,rgap:rgap,lw:lw,rw:rw}));bkeep();sketchup.batch(JSON.stringify({on:(kind=='down'||kind=='multi')?bat:0,n1:bv[1].n,g1:bv[1].gap,n2:bv[2].n,g2:bv[2].gap}));sketchup.pend(pdk);sketchup.apply(kind,sz,col,fsz,fcol,ack,acr,edk,mtk,fauk);}
@@ -3718,12 +3777,16 @@ load();
     end
 
     def self.show
-      @dlg.close if @dlg && @dlg.visible?
+      if @dlg && @dlg.visible?                    # 창이 이미 떠 있으면 새로 띄우지 않고 앞으로만 가져온다
+        @dlg.bring_to_front
+        return
+      end
       @dlg = UI::HtmlDialog.new(dialog_title: '소스넣기', preferences_key: 'DabinLightPanel8',
                                 width: 700, height: 800, resizable: true,
                                 style: UI::HtmlDialog::STYLE_UTILITY)
       dlg = @dlg
       dlg.add_action_callback('temp') { |_ctx, k| Sketchup.write_default(DICT, 'temp', k.to_s) if DabinLight::TEMPS.key?(k.to_s) }
+      dlg.add_action_callback('beam') { |_ctx, k| Sketchup.write_default(DICT, 'beam', k.to_s) if DabinLight::BEAMS.key?(k.to_s) }
       dlg.add_action_callback('pend') do |_ctx, pdk|
         Sketchup.write_default(DICT, 'pend_model', pdk.to_s) if DabinLight.pend_specs.key?(pdk.to_s)
       end
@@ -3738,7 +3801,8 @@ load();
         Sketchup.write_default(DICT, 'color', col.to_s) if %w[white black].include?(col.to_s)
         Sketchup.write_default(DICT, 'fan_size', fsz.to_s) if DabinLight.fan_specs.key?(fsz.to_s)
         Sketchup.write_default(DICT, 'fan_color', fcol.to_s) if DabinLight.fan_colors.key?(fcol.to_s)
-        dlg.close
+        # 확인을 눌러도 창은 닫지 않는다 (다른 것을 넣을 때마다 다시 열지 않게). 키보드는 스케치업 쪽으로 넘겨 스페이스·Esc 가 바로 먹게 한다
+        Sketchup.focus if Sketchup.respond_to?(:focus)
         if %w[line rail].include?(DabinLight.kind)          # 선을 따라가는 조명: 고른 선에 바로 만든다 (도구를 켜지 않는다)
           UI.start_timer(0.05, false) { PathLight.run(Sketchup.active_model) }
         else
@@ -3834,7 +3898,7 @@ load();
       n
     end
 
-    # 위에서 비스듬히 내려다보는 아이소메트릭 각도로 바꾼다 (집 전체가 화면에 꽉 차게). 원근/평행은 쓰던 그대로
+    # 위에서 똑바로 내려다보는 각도로 바꾼다 (평면도처럼: 화면 위쪽이 초록 축 방향, 집 전체가 화면에 꽉 차게). 원근/평행은 쓰던 그대로
     def self.look_iso(view)
       sv = @saved
       @saved = nil
@@ -3842,10 +3906,8 @@ load();
       bb = view.model.bounds
       ctr = bb.center
       dist = [bb.diagonal.to_f, 1000.0 * MM].max
-      dir = Geom::Vector3d.new(1, 1, -0.9)
-      dir.normalize!
-      eye = Geom::Point3d.new(ctr.x - dir.x * dist, ctr.y - dir.y * dist, ctr.z - dir.z * dist)
-      n = Sketchup::Camera.new(eye, ctr, Geom::Vector3d.new(0, 0, 1))
+      eye = Geom::Point3d.new(ctr.x, ctr.y, bb.max.z + dist)
+      n = Sketchup::Camera.new(eye, Geom::Point3d.new(ctr.x, ctr.y, bb.min.z), Geom::Vector3d.new(0, 1, 0))
       persp = sv ? sv[:persp] : c.perspective?
       n.perspective = persp
       if persp
@@ -3896,7 +3958,7 @@ load();
         model.set_attribute(DICT, 'ceil_view', false)
         model.commit_operation
         look_iso(view)
-        Sketchup.status_text = "천장 보기 끝: 바닥·타일 #{cnt}개를 다시 보이게 하고, 천장을 숨기고, 아이소메트릭 각도로 바꿨습니다."
+        Sketchup.status_text = "천장 보기 끝: 바닥·타일 #{cnt}개를 다시 보이게 하고, 천장을 숨기고, 위에서 내려다보는 화면으로 바꿨습니다."
         DabinLight.log("천장 보기 끝: 다시 보임 #{cnt}")
       else
         cnt = 0
