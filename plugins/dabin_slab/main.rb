@@ -1140,8 +1140,38 @@ module DabinSlab
   end
 
   # 태그 켜기/끄기 (천장 / 바닥)
+  # 조명의 '천장 보기'(뒤집기)가 숨겨 둔 바닥·타일을 다시 보이게 한다 → 다시 보이게 한 개수
+  def self.unhide_ceil_view(model)
+    n = 0
+    fix = lambda do |ents|
+      ents.each do |e|
+        next unless (e.is_a?(Sketchup::Group) || e.is_a?(Sketchup::ComponentInstance)) && e.get_attribute('DabinLight', 'ceil_hid')
+        e.hidden = false
+        e.delete_attribute('DabinLight', 'ceil_hid')
+        n += 1
+      end
+    end
+    fix.call(model.entities)
+    model.definitions.each { |d| fix.call(d.entities) }
+    n
+  end
+
   def self.toggle_tag(mode)
     model = Sketchup.active_model
+    # 천장 보기(뒤집기) 중에는 바닥·타일이 태그가 아니라 '숨김'으로 꺼져 있다 → 바닥 켜기를 누르면 그것부터 다시 보이게 한다
+    if mode == :floor && model.get_attribute('DabinLight', 'ceil_view') == true
+      model.start_operation('바닥 켜기', true)
+      n = unhide_ceil_view(model)
+      fl = model.layers[word(mode)]
+      was_off = fl && !fl.visible?
+      fl.visible = true if was_off
+      model.commit_operation
+      if n > 0 || was_off
+        Sketchup.status_text = "바닥 켬 (천장 보기로 숨겨 둔 바닥·타일 #{n}개를 다시 보이게 했습니다)"
+        model.active_view.invalidate
+        return
+      end
+    end
     layer = model.layers[word(mode)]
     unless layer
       UI.beep
