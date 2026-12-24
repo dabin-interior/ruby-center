@@ -193,6 +193,7 @@ module DabinFurniture
       def cancel; back; end
 
       def commit
+        return if @made                            # 이미 만든 도구(만들기가 여러 번 눌리거나 Enter 가 겹쳐 들어올 때)는 다시 만들지 않는다 — 가구가 겹쳐 생기지 않게
         model = Sketchup.active_model
         res = result
         return UI.messagebox("만들 수 없습니다.\n#{res[:error]}") if res[:error]
@@ -202,6 +203,7 @@ module DabinFurniture
           gone = @box[:ents].select(&:valid?)
           model.active_entities.erase_entities(gone) unless gone.empty?
           model.commit_operation
+          @made = true
         rescue StandardError => e
           model.abort_operation
           DabinFurniture.log("박스→#{NAMES[@kind]} 오류: #{e.class}: #{e.message} | #{(e.backtrace || []).first(5).join(' | ')}")
@@ -534,7 +536,7 @@ label{display:inline-flex;align-items:center;gap:5px;margin-right:12px}
   </div>
 </div>
 <div class="row"><div class="box"><h4>알림</h4><div id="notes"></div></div></div>
-<div class="foot"><button id="cnb" onclick="sketchup.cancel()">취소</button><button id="okb" class="ok" onclick="sketchup.apply()">만들기</button></div>
+<div class="foot"><button id="cnb" onclick="sketchup.cancel()">취소</button><button id="okb" class="ok" onclick="mk()">만들기</button></div>
 <script>
 var S=null;function el(i){return document.getElementById(i);}
 function pic(){var W=S.w,H=S.h,k=Math.min(600/W,270/H),x0=(680-W*k)/2,by=300,o='';
@@ -547,6 +549,7 @@ function pic(){var W=S.w,H=S.h,k=Math.min(600/W,270/H),x0=(680-W*k)/2,by=300,o='
   o+='<text x="340" y="'+(by+20)+'" font-size="11.5" fill="#7a8494" text-anchor="middle">전체 '+Math.round(W)+' × '+Math.round(H)+' · 깊이 '+Math.round(S.d)+'</text>';
   el('pic').innerHTML=o;}
 var KN=#{NAMES.to_json},HD=#{Door.handles.to_json};
+var SENT=false;function mk(){if(SENT)return;SENT=true;sketchup.apply();setTimeout(function(){SENT=false;},1500);}
 function setState(s){S=s;var fk=s.kind=='fake';
   el('ttl').textContent=KN[s.kind];el('h4').textContent=fk?'고정 문짝 (열리지 않는 문 · 문짝이 문틀 앞을 덮음)':'문짝 (문틀 안에 들어감)';
   el('frl').textContent=fk?'문짝 뒤에 좌·우·위 문틀 18T (앞에서는 안 보임)':'좌·우·위 문틀 18T';
@@ -562,7 +565,7 @@ function setState(s){S=s;var fk=s.kind=='fake';
   el('notes').innerHTML=n;pic();}
 document.addEventListener('keydown',function(e){if(e.target.tagName=='INPUT'&&e.target.type!='checkbox')return;
   if(e.key=='ArrowLeft'){sketchup.step(-1);e.preventDefault();}if(e.key=='ArrowRight'){sketchup.step(1);e.preventDefault();}
-  if(e.key=='Enter'&&!(S&&S.pick)){sketchup.apply();}});
+  if(e.key=='Enter'&&!(S&&S.pick)){e.preventDefault();if(!e.repeat)mk();}});
 if(el('frame'))el('frame').onchange=function(){el('frame').blur();sketchup.change(JSON.stringify({frame:el('frame').checked?'1':'0'}));};
 if(el('depth')){el('depth').onchange=function(){sketchup.change(JSON.stringify({depth:el('depth').value}));};el('depth').onkeydown=function(e){if(e.key=='Enter'){el('depth').blur();e.stopPropagation();}};}
 setState(#{state(tool).to_json});
