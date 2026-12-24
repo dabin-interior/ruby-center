@@ -637,6 +637,10 @@ module DabinAppliance
         def onSelectionAdded(sel, _ent)
           Roam.picked(sel)
         end
+
+        def onSelectionCleared(_sel)
+          Roam.cleared
+        end
       end
 
       class AppWatch < Sketchup::AppObserver
@@ -675,7 +679,27 @@ module DabinAppliance
         @states ||= {}
       end
 
+      def self.cleared
+        @cleared_at = Time.now.to_f
+      end
+
+      # 집(스테이션)에 들어가 있는 로봇과 그 스테이션. inst 가 둘 중 하나면 [로봇, 스테이션], 아니면 nil
+      def self.home_pair(model, inst)
+        case inst.get_attribute(DICT, 'item')
+        when 'robo'
+          return nil if states[inst]
+          hm = home_of(model, inst)
+          hm && hm[:station] && hm[:dock].distance(inst.transformation.origin) < 40.0 * MM ? [inst, hm[:station]] : nil
+        when 'robo_station'
+          r = docked_robot(model, inst)
+          r && !states[r] ? [r, inst] : nil
+        end
+      rescue StandardError
+        nil
+      end
+
       # 선택 화살표로 로봇 하나만 골랐을 때: 돌아다니기 시작 / 스테이션으로 돌아가기
+      # 로봇이 집에 들어가 있을 때는 첫 클릭에 로봇 + 스테이션이 함께 선택된다 (Delete 한 번에 둘 다 지워짐). 그 상태에서 한 번 더 클릭하면 돌아다닌다
       def self.picked(sel)
         return if @busy
         return unless sel.size == 1
@@ -684,6 +708,28 @@ module DabinAppliance
         model = sel.model
         return unless model.tools.active_tool_id == SELECT_TOOL
         return unless inst.parent == model
+        pair = home_pair(model, inst)
+        if pair
+          key = pair.map(&:entityID)
+          now = Time.now.to_f
+          again = @pair == key && (@cleared_at.nil? || @cleared_at < @paired_at.to_f || now - @cleared_at < 0.4)
+          unless again
+            @pair = key; @paired_at = now
+            @busy = true
+            UI.start_timer(0, false) do
+              begin
+                pair.each { |e| sel.add(e) if e.valid? && !sel.include?(e) }
+                Sketchup.status_text = '로봇청소기 + 스테이션 선택됨: Delete 를 누르면 함께 지워집니다. 한 번 더 클릭하면 돌아다닙니다.'
+              rescue StandardError => e
+                DabinAppliance.log("로봇청소기 함께 선택 오류: #{e.class}: #{e.message}")
+              ensure
+                @busy = false
+              end
+            end
+            return
+          end
+          @pair = nil
+        end
         case inst.get_attribute(DICT, 'item')
         when 'robo' then nil
         when 'robo_station'      # 문이 닫힌 스테이션을 누르면 안에 있는 로봇이 나온다
