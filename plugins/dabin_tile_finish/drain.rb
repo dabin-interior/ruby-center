@@ -148,9 +148,9 @@ module Dabin
 
         # kind: 지금 켜진 것 ('tile' / 'line' / 'trench')
         def self.row(kind)
-          r = [['k_tile', '타일', 64, kind == 'tile' ? :on : :btn], ['k_line', '라인유가', 92, kind == 'line' ? :on : :btn], ['k_trench', '트렌치유가', 104, kind == 'trench' ? :on : :btn]]
+          r = [['k_tile', '타일', 64, kind == 'tile' ? :on : :btn], ['k_line', '라인유가', 92, kind == 'line' ? :on : :btn], ['k_trench', '트렌치유가', 104, kind == 'trench' ? :on : :btn], ['k_sill', '식기', 64, kind == 'sill' ? :on : :btn]]
           r += [[nil, '길이', 40, :lab], ['l-', '', 34, :minus], [nil, Drain.trench_len.round.to_s, 72, :val], ['l+', '', 34, :plus], [nil, 'mm', 30, :lab]] if kind == 'trench'
-          r += [[nil, 'Tab: 돌리기', 90, :lab]] unless kind == 'tile'
+          r += [[nil, 'Tab: 돌리기', 90, :lab]] unless kind == 'tile' || kind == 'sill'
           r
         end
 
@@ -219,6 +219,7 @@ module Dabin
           when 'k_tile' then TileFinish.start
           when 'k_line' then Drain.start('line')
           when 'k_trench' then Drain.start('trench')
+          when 'k_sill' then Entry.start(:sill)          # 식기(욕실 문턱)
           end
         end
       end
