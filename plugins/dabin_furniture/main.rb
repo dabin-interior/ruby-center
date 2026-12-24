@@ -675,6 +675,8 @@ module DabinFurniture
         Lower.load_cfg(box[:cfg])
         Sketchup.write_default(DICT, 'hub_tab', box[:cfg].is_a?(Hash) && box[:cfg]['isl'].is_a?(Hash) ? 'island' : 'lower')
         Sketchup.status_text = '하부장 고치기: 이 하부장은 설정이 저장되기 전에 만든 것이라 칸 종류만 불러왔습니다 (칸 폭·싱크볼 등은 다시 정해 주세요).' if box[:old]
+      elsif Hub.respond_to?(:fresh!)      # 새 박스를 처음 인식했다: 앞 가구의 구성을 이어 쓰지 않고 기본 구성으로 채운다
+        Hub.fresh!
       end
       route(box, view)
     end
