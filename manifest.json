@@ -1,15 +1,15 @@
 {
-  "published": "2026-12-23 10:33",
+  "published": "2026-12-24 16:32",
   "plugins": [
     {
       "id": "dabin_appliance",
-      "name": "가전",
+      "name": "[가구·가전] 가전",
       "desc": "가전 품번을 고르면 그 품번의 실제 치수와 문 구성대로 가전을 넣습니다. (첫 버전: 삼성 키친핏 냉장고)",
       "files": [
         [
           "dabin_appliance.rb",
-          "1f92ff8f8590b36a53cb59743a601ce5ce02f090",
-          1007
+          "0ba89ec69dc852f38601ddd646506478d1a8a1a3",
+          1024
         ],
         [
           "dabin_appliance/aircon.rb",
@@ -38,13 +38,13 @@
         ],
         [
           "dabin_appliance/main.rb",
-          "168bb5c49f28e78b00c4e31938779c709b1854a4",
-          52530
+          "5ffbacc1c4810b028f318e38091b3a3796bccb43",
+          53329
         ],
         [
           "dabin_appliance/parts.rb",
-          "68627b2d9369d6e55f8a99a55d14ca46298cb1e0",
-          22212
+          "e400592954a0514646ff4168984f566b1565101e",
+          22433
         ],
         [
           "dabin_appliance/robot.rb",
@@ -71,13 +71,13 @@
     },
     {
       "id": "dabin_arch",
-      "name": "아치게이트",
+      "name": "[도어·창] 아치게이트",
       "desc": "위가 뚫린 개구부의 안쪽 옆면을 클릭하면 아치게이트(9mm 문선, 앞뒤 12mm)를 만들고 위 인방을 막는 도구",
       "files": [
         [
           "dabin_arch.rb",
-          "39361ac04014f6cc0ae458e7a45d6f0e26485e15",
-          996
+          "55363c10e544e2cc5d41772ecef0c66759eac017",
+          1010
         ],
         [
           "dabin_arch/cursor.png",
@@ -96,8 +96,8 @@
         ],
         [
           "dabin_arch/main.rb",
-          "e7687d02517f4818515c39f2055ec8c528092233",
-          26900
+          "4dac0ba850ffe62e828a8a72447ef02829a424fd",
+          32547
         ]
       ],
       "log": [
@@ -109,13 +109,13 @@
     },
     {
       "id": "dabin_baseboard",
-      "name": "걸레받이",
+      "name": "[마감] 걸레받이",
       "desc": "벽 아래 가로선에 마우스를 올리면 좌우 끝을 인식해 걸레받이를 미리 보여주고, 클릭하면 넣습니다.",
       "files": [
         [
           "dabin_baseboard.rb",
-          "e63c858c904444f1a448d20f702088585060d7fe",
-          1014
+          "ca02a229813813271b8ebe5f96a12946dbbeb59d",
+          1023
         ],
         [
           "dabin_baseboard/icon.png",
@@ -124,8 +124,8 @@
         ],
         [
           "dabin_baseboard/main.rb",
-          "2887177b00b89f8a44216d333315013245433713",
-          67033
+          "1a847e89108f78b458ac5a07dd4355bae04c5af0",
+          72914
         ]
       ],
       "log": [
@@ -246,6 +246,11 @@
           15847
         ],
         [
+          "dabin_center/icons/dabin_tour.png",
+          "a322bd88a4050e898107852c13a23e3ae12e2749",
+          18110
+        ],
+        [
           "dabin_center/icons/dabin_well.png",
           "da3b986551da189f43f37e748d81c1e3636f7b72",
           16400
@@ -286,13 +291,13 @@
     },
     {
       "id": "dabin_cove",
-      "name": "간접등",
+      "name": "[조명·소품] 간접등",
       "desc": "상부장 하단·신발장 하단·커튼박스처럼 등기구가 안 보이는 간접등을, 빛 띠와 빛 번짐으로 표현해 넣습니다.",
       "files": [
         [
           "dabin_cove.rb",
-          "f04717f544f7124ac7a31a17d49c4f5bc3afd3f8",
-          1001
+          "28871445ddbc24d6010ff692cb28bfbc39275af7",
+          1018
         ],
         [
           "dabin_cove/cursor.png",
@@ -368,13 +373,13 @@
     },
     {
       "id": "dabin_curtain",
-      "name": "커튼",
+      "name": "[조명·소품] 커튼",
       "desc": "벽에 마우스를 올리면 양옆 벽까지 폭을 인식해 물결 커튼을 만들고, 창호 앞에 블라인드를 답니다. 버튼으로 열고 닫습니다.",
       "files": [
         [
           "dabin_curtain.rb",
-          "2d1e024f11652d456b7bba63417c2be632244f33",
-          1026
+          "799a3873a1652941c1f60a4ca7888b7e007fc753",
+          1043
         ],
         [
           "dabin_curtain/icon_blind.png",
@@ -411,13 +416,13 @@
     },
     {
       "id": "dabin_doorfit",
-      "name": "문 넣기",
+      "name": "[도어·창] 문 넣기",
       "desc": "벽 개구부의 경첩 쪽 꼭지점을 클릭하면 문·문틀 소스를 벽두께와 개구부 크기에 맞춰 넣습니다.",
       "files": [
         [
           "dabin_doorfit.rb",
-          "4d3ffb9b3865d4d59966593563287632e54451a2",
-          997
+          "daeced208a1e4bf92d393289c77de6eb29ab490f",
+          1011
         ],
         [
           "dabin_doorfit/cursor_fit.png",
@@ -456,8 +461,8 @@
         ],
         [
           "dabin_doorfit/handles/도무스 909SS.skp",
-          "67cee02a20d742213ee0578097f0bd99b1358674",
-          183614
+          "efcb2c25e6849f445aba90ca98316109fba104dd",
+          184807
         ],
         [
           "dabin_doorfit/icon.png",
@@ -551,6 +556,11 @@
         ],
         [
           "dabin_doorfit/tool.rb",
+          "158afee14a75ea4d220f4f787bec59c07bab65d5",
+          104926
+        ],
+        [
+          "dabin_doorfit/tool_백업_1223.rb.bak",
           "5925b0a72e25ff873606a7d215c9ef2223336ba9",
           102743
         ]
@@ -558,18 +568,18 @@
     },
     {
       "id": "dabin_furniture",
-      "name": "가구",
+      "name": "[가구·가전] 가구",
       "desc": "통·문·옆 마감(EP)·몰딩·목대·선반을 칸마다 골라 가구를 만듭니다. 첫 버전은 상부장입니다.",
       "files": [
         [
           "dabin_furniture.rb",
-          "1dc543ee9e0022993c50ce0cb9fd33b94794280e",
-          994
+          "e5a88d13f3684919b53d0aaafdf350beec36e0c7",
+          1011
         ],
         [
           "dabin_furniture/closet.rb",
-          "13d717c29a14541a6bdf6bf992b06c8f62a27d9f",
-          143130
+          "b3beed156b398832f2d85be80d63340afe17509e",
+          164131
         ],
         [
           "dabin_furniture/cursor.png",
@@ -578,8 +588,8 @@
         ],
         [
           "dabin_furniture/door.rb",
-          "ae2ab381be43652ab88c02a8dce9a720a434cb13",
-          31056
+          "47c3e971083ced3fb1dd3507de5520f5289bcdc8",
+          31412
         ],
         [
           "dabin_furniture/icon.png",
@@ -593,13 +603,13 @@
         ],
         [
           "dabin_furniture/lower.rb",
-          "e1ac756d348550e3fc52a673e59bd8c230270bd3",
-          149867
+          "6f48c71f8e6c1e4688beaadfbc442fbaa9ffef83",
+          158064
         ],
         [
           "dabin_furniture/main.rb",
-          "98cdbc1ecc1175a0eec7402198684b0007967e4b",
-          64645
+          "1e6f647e91c15f1ba9840211de62a51c06d38960",
+          65385
         ],
         [
           "dabin_furniture/parts.rb",
@@ -653,8 +663,8 @@
         ],
         [
           "dabin_furniture/tall.rb",
-          "c7c16b0b24df83714779834a1ba3a00d8aa281c0",
-          84047
+          "4d9e8eda0fd7f02f8e9d2356c8b6d3b3388ebcf9",
+          90607
         ],
         [
           "dabin_furniture/tex/alu_hairline.png",
@@ -678,8 +688,8 @@
         ],
         [
           "dabin_furniture/upper.rb",
-          "b150ec27edf1352d6a731aee69bd193df5082d4c",
-          45584
+          "abd7cba5daf937069d3a6336675369c326e8bea3",
+          47354
         ]
       ],
       "log": [
@@ -695,13 +705,13 @@
     },
     {
       "id": "dabin_hinge",
-      "name": "경첩자리",
+      "name": "[벽·천장] 경첩자리",
       "desc": "벽 끝 면을 클릭하면 맞은편 벽에서 경첩자리(기본 30)가 튀어나옵니다. 방향키로 치수, 탭으로 나오는 쪽을 바꿉니다.",
       "files": [
         [
           "dabin_hinge.rb",
-          "5e8701c6f24bbf4341c42ecd4634b706e09d6526",
-          1005
+          "30340a7653d5e06c381c9dadedb990756e80cd55",
+          1019
         ],
         [
           "dabin_hinge/cursor.png",
@@ -732,13 +742,13 @@
     },
     {
       "id": "dabin_jungmun",
-      "name": "중문",
+      "name": "[도어·창] 중문",
       "desc": "개구부 옆면을 클릭하면 옵션에 맞춰 중문(3연동 등)을 치수에 맞게 그려 넣습니다.",
       "files": [
         [
           "dabin_jungmun.rb",
-          "16075b5225b9f1e690026873a64b1ead5cdbf83d",
-          970
+          "37c6f009dab2ff81a0629f75909fd200de8ad565",
+          984
         ],
         [
           "dabin_jungmun/core.rb",
@@ -800,13 +810,13 @@
     },
     {
       "id": "dabin_library",
-      "name": "소스 보관함",
+      "name": "[조명·소품] 소스 보관함",
       "desc": "자주 쓰는 소스를 탭(폴더)별로 모아 두고, 다른 작업에서 바로 불러와 넣습니다.",
       "files": [
         [
           "dabin_library.rb",
-          "7ef0b633f79f80cdba1e66c7081e69331d8ba7d5",
-          987
+          "edefdc2396f26c7cbec807f8e7d2de8d05f57cf7",
+          1004
         ],
         [
           "dabin_library/cursor.png",
@@ -820,43 +830,93 @@
         ],
         [
           "dabin_library/main.rb",
-          "6dd2957c1ec719157199bfe6e3945b4a799fcd6b",
-          36690
+          "6ee932fedcde021bc8f0ad374fa90fb8af55714b",
+          64086
+        ],
+        [
+          "dabin_library/sources/다운라이트/2인치 다운라이트.json",
+          "fa139ed5ec7453b76b89ff44f2b010aa61a8a6e1",
+          24
         ],
         [
           "dabin_library/sources/다운라이트/2인치 다운라이트.png",
-          "72b4a98a8a08d21226637163da5e679a3a20d3c8",
-          24634
+          "4af2a35a0ac75d0380adc6522119ad5473f218c1",
+          36395
         ],
         [
           "dabin_library/sources/다운라이트/2인치 다운라이트.skp",
-          "c6db920ff6a35dddafc58b152805d75ce11b741a",
-          185478
+          "c53735883562f2c501fbc530e3fb7cb63cc4c54a",
+          184402
+        ],
+        [
+          "dabin_library/sources/매입가구 콘센트/쿠스코 ZC-C90 3구 빌트인콘센트 (브라운).json",
+          "27fc704fe024046b538c166267557b76bf0b18dd",
+          11
+        ],
+        [
+          "dabin_library/sources/매입가구 콘센트/쿠스코 ZC-C90 3구 빌트인콘센트 (브라운).png",
+          "c66b0c4551eb4a57534006c9131376af0df0e6ec",
+          8343
+        ],
+        [
+          "dabin_library/sources/매입가구 콘센트/쿠스코 ZC-C90 3구 빌트인콘센트 (브라운).skp",
+          "01633b23b38ad4e0c722448bb4859b822d7b24f4",
+          36804
+        ],
+        [
+          "dabin_library/sources/세면대/아메리칸스탠다드 플랫라운드 일체형 반다리세면기 CCASF515.json",
+          "27fc704fe024046b538c166267557b76bf0b18dd",
+          11
+        ],
+        [
+          "dabin_library/sources/세면대/아메리칸스탠다드 플랫라운드 일체형 반다리세면기 CCASF515.png",
+          "b4d1ca15d07cd5ee5946bc89eafa67598250a6cf",
+          34126
+        ],
+        [
+          "dabin_library/sources/세면대/아메리칸스탠다드 플랫라운드 일체형 반다리세면기 CCASF515.skp",
+          "9c57e3ddb5d47e2a686aa977d30d26e78a19f228",
+          849648
+        ],
+        [
+          "dabin_library/sources/세면수전/비반트 DOT N340 MS.json",
+          "27fc704fe024046b538c166267557b76bf0b18dd",
+          11
+        ],
+        [
+          "dabin_library/sources/세면수전/비반트 DOT N340 MS.png",
+          "b7c0831f1eb25c5fae6527a0fc8d6401984c5559",
+          20763
+        ],
+        [
+          "dabin_library/sources/세면수전/비반트 DOT N340 MS.skp",
+          "78918ec9166b52c26583e7c6cfc66aaed949159d",
+          890187
+        ],
+        [
+          "dabin_library/sources/세면수전/에떼르노 RF-1001 필터 세면수전.json",
+          "01e8df16de45fe655770f2ac1f55ec541f0c070f",
+          21
         ],
         [
           "dabin_library/sources/세면수전/에떼르노 RF-1001 필터 세면수전.png",
-          "b35c527b64677118475a2859bdd64c6d4d1fdf7a",
-          41437
+          "c00831e379545c46e49b5cb876cd0fbb46e48cdf",
+          39964
         ],
         [
           "dabin_library/sources/세면수전/에떼르노 RF-1001 필터 세면수전.skp",
-          "acf075310d33dedba71bcc4d8f9ce554330304bb",
-          361094
+          "0b59bc20c9ed8ea8324b2da55d37086a66d9b476",
+          357606
         ],
         [
-          "dabin_library/sources/수건걸이/소스 1.png",
-          "982cc9c4e9b8b8167694b80cd76860c6cdd59ead",
-          9826
-        ],
-        [
-          "dabin_library/sources/수건걸이/소스 1.skp",
-          "e0723182849b4c15627fd05afa8038a3800e0388",
-          263377
+          "dabin_library/sources/수건걸이/에떼르노 수건걸이 무광 니켈 ESS-300NBM.json",
+          "27fc704fe024046b538c166267557b76bf0b18dd",
+          11
         ],
         [
           "dabin_library/sources/수건걸이/에떼르노 수건걸이 무광 니켈 ESS-300NBM.png",
-          "129b54bfee4c7df135a6a74314d119440237f7d7",
-          7847
+          "bee734c0656a3869378199a804f8bd164b45aaff",
+          4832
         ],
         [
           "dabin_library/sources/수건걸이/에떼르노 수건걸이 무광 니켈 ESS-300NBM.skp",
@@ -864,59 +924,179 @@
           288597
         ],
         [
+          "dabin_library/sources/시스템에어컨/LG 휘센 1Way 거실용.json",
+          "d424f2d890eb286b541614595ffd1e454a4f0bb1",
+          24
+        ],
+        [
+          "dabin_library/sources/시스템에어컨/LG 휘센 1Way 거실용.png",
+          "40dad2b5a83a77799355881c3bb27f531d8c3afe",
+          26352
+        ],
+        [
+          "dabin_library/sources/시스템에어컨/LG 휘센 1Way 거실용.skp",
+          "f87cd25c03382aef5520b5ddfc7386eacf22c7de",
+          192109
+        ],
+        [
+          "dabin_library/sources/시스템에어컨/LG 휘센 1Way 방용.json",
+          "d424f2d890eb286b541614595ffd1e454a4f0bb1",
+          24
+        ],
+        [
+          "dabin_library/sources/시스템에어컨/LG 휘센 1Way 방용.png",
+          "03c437524e2c3edb485222d0fd7387a8d4be6114",
+          28881
+        ],
+        [
+          "dabin_library/sources/시스템에어컨/LG 휘센 1Way 방용.skp",
+          "682f3e2ad42a3562c73335b3184a9f32d26d9f45",
+          193117
+        ],
+        [
+          "dabin_library/sources/실링팬/실링팬 거실용 52인치 화이트-화이트.json",
+          "fa139ed5ec7453b76b89ff44f2b010aa61a8a6e1",
+          24
+        ],
+        [
+          "dabin_library/sources/실링팬/실링팬 거실용 52인치 화이트-화이트.png",
+          "1af7761fbebb0fa3b39f48589a712158e49da9dd",
+          13645
+        ],
+        [
+          "dabin_library/sources/실링팬/실링팬 거실용 52인치 화이트-화이트.skp",
+          "feb8e4c0bdc9ffee02c36ffbd3b6ab5f716bd075",
+          87924
+        ],
+        [
+          "dabin_library/sources/실링팬/실링팬 방용 42인치 화이트-화이트.json",
+          "fa139ed5ec7453b76b89ff44f2b010aa61a8a6e1",
+          24
+        ],
+        [
+          "dabin_library/sources/실링팬/실링팬 방용 42인치 화이트-화이트.png",
+          "96a403d6c30b78bb8dd35627f09326395ed3beff",
+          14839
+        ],
+        [
+          "dabin_library/sources/실링팬/실링팬 방용 42인치 화이트-화이트.skp",
+          "59b744a81c9fb798e17ab508f2d61bdbc5a6812b",
+          87556
+        ],
+        [
+          "dabin_library/sources/양변기/아메리칸스탠다드 웨이브R 라운드 투피스 양변기 C319500A.json",
+          "27fc704fe024046b538c166267557b76bf0b18dd",
+          11
+        ],
+        [
+          "dabin_library/sources/양변기/아메리칸스탠다드 웨이브R 라운드 투피스 양변기 C319500A.png",
+          "1b38607bc246409f632703033ea4742d86d21108",
+          12769
+        ],
+        [
+          "dabin_library/sources/양변기/아메리칸스탠다드 웨이브R 라운드 투피스 양변기 C319500A.skp",
+          "6671c6b8a03bb3fbd0df47fa41cda7e9635c7ff8",
+          676214
+        ],
+        [
+          "dabin_library/sources/욕실장/복합 플랩장.json",
+          "27fc704fe024046b538c166267557b76bf0b18dd",
+          11
+        ],
+        [
           "dabin_library/sources/욕실장/복합 플랩장.png",
-          "5ec4841e2f31dbaa05525c3db0aaed7434d00a61",
-          15209
+          "7284c1cade8b7b6d73b67603c238bc948866325a",
+          19311
         ],
         [
           "dabin_library/sources/욕실장/복합 플랩장.skp",
-          "4787ad0867ad4fac6e55cc8dafe1248b49beddf1",
-          3186970
+          "58348864c8eafc6a8e2b598343d61deea98b85e9",
+          3187284
+        ],
+        [
+          "dabin_library/sources/욕실장/슬라이드장.json",
+          "27fc704fe024046b538c166267557b76bf0b18dd",
+          11
         ],
         [
           "dabin_library/sources/욕실장/슬라이드장.png",
-          "c4057dc02e11904d6b43253b1bb150168759d26e",
-          18762
+          "b09f07f3fd4b077f49624b2b769f77e5be56e32b",
+          15745
         ],
         [
           "dabin_library/sources/욕실장/슬라이드장.skp",
-          "679a9627d29fa8cc7af3d1e188fcbd2004a483d4",
-          1257597
+          "d62ec3804e285450b5522f40fd879cfd9c93dc5e",
+          1257604
+        ],
+        [
+          "dabin_library/sources/욕실장/플랩장.json",
+          "27fc704fe024046b538c166267557b76bf0b18dd",
+          11
         ],
         [
           "dabin_library/sources/욕실장/플랩장.png",
-          "79e46494fde2e009aafcb1f88e0f148edf167146",
-          10916
+          "cac9e032088ec513f75225033341301a174f4fc0",
+          4002
         ],
         [
           "dabin_library/sources/욕실장/플랩장.skp",
-          "43a407bd0cc498c1770ccb2a811c6a7871dbfcac",
-          41184
+          "3779a15e1bf15d9e1efcc41bfe47dc5cabff87b0",
+          41518
+        ],
+        [
+          "dabin_library/sources/욕실장/하프장.json",
+          "27fc704fe024046b538c166267557b76bf0b18dd",
+          11
         ],
         [
           "dabin_library/sources/욕실장/하프장.png",
-          "7f631867da057b1c59c06b8e9014fca65e51158f",
-          13468
+          "ae23c4ae7e737821a47ca45e4d7aa1fcfe6334c4",
+          10063
         ],
         [
           "dabin_library/sources/욕실장/하프장.skp",
-          "0ec4eb27b0d9341b04013240dc709167fbf02f15",
-          308060
+          "e45503d4bbf945114fb9635c8416622150c98d1a",
+          308353
+        ],
+        [
+          "dabin_library/sources/욕실장/히든바스 라운드 up 미니 플랩장.json",
+          "27fc704fe024046b538c166267557b76bf0b18dd",
+          11
         ],
         [
           "dabin_library/sources/욕실장/히든바스 라운드 up 미니 플랩장.png",
-          "1780029beab3a09caf34ddecd043791253a3ad10",
-          12174
+          "5b53ff2d5a61d9b69cac55f5ff4168eec3390c2c",
+          7860
         ],
         [
           "dabin_library/sources/욕실장/히든바스 라운드 up 미니 플랩장.skp",
-          "db84c3dab010c8e75f9615f8265cc828b8244348",
-          36353
+          "55e21bef377bd96f499805c8495a64e28e022a5b",
+          37976
+        ],
+        [
+          "dabin_library/sources/욕조/아크릴욕조.json",
+          "27fc704fe024046b538c166267557b76bf0b18dd",
+          11
+        ],
+        [
+          "dabin_library/sources/욕조/아크릴욕조.png",
+          "e2f0e79145aa8515635427bd9122d49cb8bc06de",
+          10751
+        ],
+        [
+          "dabin_library/sources/욕조/아크릴욕조.skp",
+          "aea19f6ef073c1743d2c27b25a8efb529acc6004",
+          156738
+        ],
+        [
+          "dabin_library/sources/욕조수전/E7-1005NB 에떼르노 ESSB-100 NB 슬라이드바.json",
+          "27fc704fe024046b538c166267557b76bf0b18dd",
+          11
         ],
         [
           "dabin_library/sources/욕조수전/E7-1005NB 에떼르노 ESSB-100 NB 슬라이드바.png",
-          "b01823863d51939757b84ce64889f611de9992b7",
-          12295
+          "e07714d78e162cf61759fd39fe0cad8c5d5599f8",
+          13718
         ],
         [
           "dabin_library/sources/욕조수전/E7-1005NB 에떼르노 ESSB-100 NB 슬라이드바.skp",
@@ -924,14 +1104,29 @@
           2596976
         ],
         [
+          "dabin_library/sources/욕조수전/VIVANT 샤워욕조수전 VAR600 MS 비반트 슬라이드바 무광니켈 CA307MS.json",
+          "27fc704fe024046b538c166267557b76bf0b18dd",
+          11
+        ],
+        [
+          "dabin_library/sources/욕조수전/VIVANT 샤워욕조수전 VAR600 MS 비반트 슬라이드바 무광니켈 CA307MS.png",
+          "17bdfd033970486af0bfed1ab75b037d472f9ce0",
+          6190
+        ],
+        [
+          "dabin_library/sources/욕조수전/VIVANT 샤워욕조수전 VAR600 MS 비반트 슬라이드바 무광니켈 CA307MS.skp",
+          "d49d2ce9b59d3aeda8ab819ecfba6b8998af844e",
+          1842210
+        ],
+        [
           "dabin_library/sources/욕조수전/에떼르노 각도 조절 샤워 욕조 수전 샤워기수전 세트 E6-1005 ESSB-100 NB 슬라이드바.json",
-          "63d4214a84b682877cf059faa64228c6ff042228",
-          10
+          "76a1c23b0817d3b7aa4fc86215172febbf3d797a",
+          20
         ],
         [
           "dabin_library/sources/욕조수전/에떼르노 각도 조절 샤워 욕조 수전 샤워기수전 세트 E6-1005 ESSB-100 NB 슬라이드바.png",
-          "9b430bf09dc4eee74bf323864c56ec50eea349fb",
-          12176
+          "cf19a30cac21ae664b4cd611744f1ef2f2d079e0",
+          13626
         ],
         [
           "dabin_library/sources/욕조수전/에떼르노 각도 조절 샤워 욕조 수전 샤워기수전 세트 E6-1005 ESSB-100 NB 슬라이드바.skp",
@@ -939,29 +1134,89 @@
           2617824
         ],
         [
+          "dabin_library/sources/욕조수전/젠다이 E7-1005NB 에떼르노 ESSB-100 NB 슬라이드바.json",
+          "27fc704fe024046b538c166267557b76bf0b18dd",
+          11
+        ],
+        [
           "dabin_library/sources/욕조수전/젠다이 E7-1005NB 에떼르노 ESSB-100 NB 슬라이드바.png",
-          "81d8e33ce3869d6a41ec1f47044ca67847f981a0",
-          12246
+          "31cacc90197a47d56444b3cfca85cdc9acaa53cf",
+          13091
         ],
         [
           "dabin_library/sources/욕조수전/젠다이 E7-1005NB 에떼르노 ESSB-100 NB 슬라이드바.skp",
-          "728e2c7a994766f2cbfb80d339ee93a6239b5ced",
-          2671467
+          "f9175a506ac8226b07b3754d74ddfcda16364e1e",
+          2672771
+        ],
+        [
+          "dabin_library/sources/욕조수전/젠다이 VIVANT 샤워욕조수전 VAR600 MS 비반트 슬라이드바 무광니켈 CA307MS.json",
+          "27fc704fe024046b538c166267557b76bf0b18dd",
+          11
+        ],
+        [
+          "dabin_library/sources/욕조수전/젠다이 VIVANT 샤워욕조수전 VAR600 MS 비반트 슬라이드바 무광니켈 CA307MS.png",
+          "9f948e97090ba6c85a6f868d564eb9a04d6edfef",
+          6001
+        ],
+        [
+          "dabin_library/sources/욕조수전/젠다이 VIVANT 샤워욕조수전 VAR600 MS 비반트 슬라이드바 무광니켈 CA307MS.skp",
+          "9952f8bff07fc4514502b32d533e6351ee02f14f",
+          1880372
+        ],
+        [
+          "dabin_library/sources/욕조수전/젠다이 에떼르노 각도 조절 샤워 욕조 수전 샤워기수전 세트 E6-1005 ESSB-100 NB 슬라이드바.json",
+          "27fc704fe024046b538c166267557b76bf0b18dd",
+          11
         ],
         [
           "dabin_library/sources/욕조수전/젠다이 에떼르노 각도 조절 샤워 욕조 수전 샤워기수전 세트 E6-1005 ESSB-100 NB 슬라이드바.png",
-          "d24c5a1c7ecfb4112eab4231339f9160f8bd6634",
-          12151
+          "f783e6543fcdbe79d808c676581b7197d0eb4005",
+          13183
         ],
         [
           "dabin_library/sources/욕조수전/젠다이 에떼르노 각도 조절 샤워 욕조 수전 샤워기수전 세트 E6-1005 ESSB-100 NB 슬라이드바.skp",
-          "430b587b282a818acded1d1d507feb7992812fa5",
-          2693123
+          "9f1888db6cf00ce68afbebaf815a49ee9ebfdcda",
+          2694176
+        ],
+        [
+          "dabin_library/sources/유가/라인유가.json",
+          "ecb6d4828f9b7c0a6d2b7e5b069e592703480b71",
+          21
+        ],
+        [
+          "dabin_library/sources/유가/라인유가.png",
+          "7dbfbe38545489d7e0f31ac49cd8880fe52a9f8f",
+          17438
+        ],
+        [
+          "dabin_library/sources/유가/라인유가.skp",
+          "3f191beaf361f0a7e58d3732d30708e7277926e8",
+          90037
+        ],
+        [
+          "dabin_library/sources/유가/트렌치유가.json",
+          "27fc704fe024046b538c166267557b76bf0b18dd",
+          11
+        ],
+        [
+          "dabin_library/sources/유가/트렌치유가.png",
+          "02b091bdf54c6a77d19013a816a67242632d1d50",
+          5722
+        ],
+        [
+          "dabin_library/sources/유가/트렌치유가.skp",
+          "996cd3a652c75891abdbd8142d4da2604b4af5c3",
+          106419
+        ],
+        [
+          "dabin_library/sources/주방수전/DOT TA253(MS).json",
+          "27fc704fe024046b538c166267557b76bf0b18dd",
+          11
         ],
         [
           "dabin_library/sources/주방수전/DOT TA253(MS).png",
-          "790cc9071c326eb2bdb9eeae36083a4c564833e7",
-          29196
+          "00cbaafbc8815910d811dc753a3a07d8f067796e",
+          26958
         ],
         [
           "dabin_library/sources/주방수전/DOT TA253(MS).skp",
@@ -969,9 +1224,14 @@
           712003
         ],
         [
+          "dabin_library/sources/주방수전/VIVANT R4(BS).json",
+          "27fc704fe024046b538c166267557b76bf0b18dd",
+          11
+        ],
+        [
           "dabin_library/sources/주방수전/VIVANT R4(BS).png",
-          "de2aa7542338ac949441310e7e58b6f49e17676a",
-          25834
+          "1bb97119f27efa6eec90f36df6ffdcf9eef84e8f",
+          17204
         ],
         [
           "dabin_library/sources/주방수전/VIVANT R4(BS).skp",
@@ -979,76 +1239,146 @@
           596420
         ],
         [
+          "dabin_library/sources/콘센트/르그랑 빌트인 매립 콘센트 2구 LR202MMG.json",
+          "1c18fc1dcbef026fb62e493bf553558f9fff8c6c",
+          10
+        ],
+        [
+          "dabin_library/sources/콘센트/르그랑 빌트인 매립 콘센트 2구 LR202MMG.png",
+          "2838995c72d39126f7a723b5f06755bc576d7d9e",
+          4972
+        ],
+        [
+          "dabin_library/sources/콘센트/르그랑 빌트인 매립 콘센트 2구 LR202MMG.skp",
+          "f92083801df611aa80d929b1e82c1b86a1150d99",
+          105636
+        ],
+        [
+          "dabin_library/sources/해바라기 수전/비반트 무광니켈 해바라기샤워기 DOT N4001.json",
+          "27fc704fe024046b538c166267557b76bf0b18dd",
+          11
+        ],
+        [
+          "dabin_library/sources/해바라기 수전/비반트 무광니켈 해바라기샤워기 DOT N4001.png",
+          "40bd2e89e7391c055eda21412d474a81b26db2e9",
+          6127
+        ],
+        [
+          "dabin_library/sources/해바라기 수전/비반트 무광니켈 해바라기샤워기 DOT N4001.skp",
+          "5ad57674b6ee6e5057c0b7ebdef402742a458c7d",
+          2443925
+        ],
+        [
+          "dabin_library/sources/해바라기 수전/에떼르노 해바라기 수전.json",
+          "27fc704fe024046b538c166267557b76bf0b18dd",
+          11
+        ],
+        [
           "dabin_library/sources/해바라기 수전/에떼르노 해바라기 수전.png",
-          "f0dac3d61b24e000e4d32e388ea929ab21c53bfd",
-          14487
+          "efb4226ef3f447a66737276c945a4c01ea7b7e63",
+          14072
         ],
         [
           "dabin_library/sources/해바라기 수전/에떼르노 해바라기 수전.skp",
-          "f0e48c0cb308a5e4381283c2700b4c2238e5f2f6",
-          2230606
+          "2630a8af7e6aeeefd756604765a80153912fd994",
+          2233278
+        ],
+        [
+          "dabin_library/sources/환풍기/티오람 미니 HMF-J300-01.json",
+          "d424f2d890eb286b541614595ffd1e454a4f0bb1",
+          24
+        ],
+        [
+          "dabin_library/sources/환풍기/티오람 미니 HMF-J300-01.png",
+          "0d3d61150264ed17306f1cdd87e87c0b9ad97683",
+          16602
+        ],
+        [
+          "dabin_library/sources/환풍기/티오람 미니 HMF-J300-01.skp",
+          "7bbf13c9ef6169052620b0c0dca685949d452949",
+          71132
+        ],
+        [
+          "dabin_library/sources/환풍기/힘펠 복합 환풍기 휴젠뜨 노바 FHD2-C150P.json",
+          "d424f2d890eb286b541614595ffd1e454a4f0bb1",
+          24
+        ],
+        [
+          "dabin_library/sources/환풍기/힘펠 복합 환풍기 휴젠뜨 노바 FHD2-C150P.png",
+          "98969b7e517b9182c5b2f3e67e91dfbb2f749cb7",
+          16248
+        ],
+        [
+          "dabin_library/sources/환풍기/힘펠 복합 환풍기 휴젠뜨 노바 FHD2-C150P.skp",
+          "5a0f1661b15e42db7f5c73ce3e23f3009804a045",
+          116197
+        ],
+        [
+          "dabin_library/sources/환풍기/힘펠 휴젠트 2.json",
+          "d424f2d890eb286b541614595ffd1e454a4f0bb1",
+          24
+        ],
+        [
+          "dabin_library/sources/환풍기/힘펠 휴젠트 2.png",
+          "e57f6ebf4c5de3aea0cbee10ef315fadc7c1dda8",
+          23442
+        ],
+        [
+          "dabin_library/sources/환풍기/힘펠 휴젠트 2.skp",
+          "a34cf43261df6f92567a60ae4fa1fbb71ca53eb3",
+          175249
+        ],
+        [
+          "dabin_library/sources/휴지걸이/선반형 매립휴지걸이.json",
+          "27fc704fe024046b538c166267557b76bf0b18dd",
+          11
         ],
         [
           "dabin_library/sources/휴지걸이/선반형 매립휴지걸이.png",
-          "01302f845cac1de7fa00f4bf6c300f565604cf9f",
-          44489
+          "1a05f4bff740800661a4b088c3ae43beb4a1a6e5",
+          82204
         ],
         [
           "dabin_library/sources/휴지걸이/선반형 매립휴지걸이.skp",
-          "9992d0f2bfa15b0a23d883a8723b02e86a33054c",
-          41160
-        ],
-        [
-          "dabin_library/sources/휴지걸이/소스 3.png",
-          "1dc3e085e2fb7d15797cf47e0afd8117f14d855c",
-          12526
-        ],
-        [
-          "dabin_library/sources/휴지걸이/소스 3.skp",
-          "3157a2347c34e440ad58bd6c524a5121bb627936",
-          53895
-        ],
-        [
-          "dabin_library/sources/휴지걸이/소스 4.png",
-          "51dad557c2d89e38d38bc621940b9dcfcfbb86d0",
-          18517
-        ],
-        [
-          "dabin_library/sources/휴지걸이/소스 4.skp",
-          "e744f2bb37cee76a24e7d49c20c3d7514a50436d",
-          104109
-        ],
-        [
-          "dabin_library/sources/휴지걸이/소스 5.png",
-          "6ec38edb8a431d9a0887c46544796b885362528f",
-          15501
-        ],
-        [
-          "dabin_library/sources/휴지걸이/소스 5.skp",
-          "8ab6002b1a16c5883186cdf96f876a2860522381",
-          112681
-        ],
-        [
-          "dabin_library/sources/휴지걸이/휴지걸이.png",
-          "e1ebe18ed83a0961d63f17b2aeca84d198cc2d56",
-          15858
-        ],
-        [
-          "dabin_library/sources/휴지걸이/휴지걸이.skp",
-          "40edd3556ea51d8ed63a3e2d897508e977a1ee74",
-          3617335
+          "b7388614df60629f550677d71f8905bf461fa578",
+          41497
         ]
       ]
     },
     {
       "id": "dabin_light",
-      "name": "소스넣기",
+      "name": "[조명·소품] 소스넣기",
       "desc": "조명 종류와 크기를 고른 뒤 천장을 클릭하면, 타공(개구부)을 내고 조명을 넣습니다.",
       "files": [
         [
           "dabin_light.rb",
-          "07c6ee30b1ec6d3fd5171559524d200c935d0434",
-          971
+          "a9b4116e952e2e2f7b8dc7d94cb07245cced8c75",
+          988
+        ],
+        [
+          "dabin_light/_dump_tall.txt",
+          "1365c63809bbdeac58e6018696dfcc11ade04e4b",
+          281
+        ],
+        [
+          "dabin_light/_info_diag_bath_19232.txt",
+          "4932114eaee12d20989ceff547610593d2f3931d",
+          197
+        ],
+        [
+          "dabin_light/_info_diag_reuse_19232.txt",
+          "d21daedd72f349d3aa28d97a187a0df462100286",
+          2879
+        ],
+        [
+          "dabin_light/_info_diag_shoe.txt",
+          "406a973cd73c760386cc9f7fb1fe284d42080d3c",
+          25
+        ],
+        [
+          "dabin_light/_info_diag_tile.txt",
+          "ae2d3fafc6cdafed467a886851b97c4472bf1852",
+          1184
         ],
         [
           "dabin_light/ac_filter.jpg",
@@ -1147,8 +1477,8 @@
         ],
         [
           "dabin_light/main.rb",
-          "2e324206de81015d0245c02f7bccf1ab5c045128",
-          204839
+          "24a6578cb6130787c590f9077f602fda727e8fee",
+          206123
         ],
         [
           "dabin_light/multi_m10.json",
@@ -1194,13 +1524,13 @@
     },
     {
       "id": "dabin_lintel",
-      "name": "인방막기",
+      "name": "[벽·천장] 인방막기",
       "desc": "뚫린 인방(문 윗부분)의 안쪽 면을 클릭하면 반대쪽까지 채워서 막는 도구",
       "files": [
         [
           "dabin_lintel.rb",
-          "bacab4c396ecb1638ee06488c136c7941f8012c6",
-          1043
+          "08b5fee21257e005496c43f0a813d2e02ad02139",
+          1057
         ],
         [
           "dabin_lintel/cursor.png",
@@ -1232,13 +1562,13 @@
     },
     {
       "id": "dabin_partition",
-      "name": "유리파티션",
+      "name": "[도어·창] 유리파티션",
       "desc": "그려 둔 면을 고르고 누르면, 그 면 모양대로 유리파티션(벽·천장·바닥에 닿는 변에 ㄷ자 프레임 + 유리)을 만드는 도구",
       "files": [
         [
           "dabin_partition.rb",
-          "58640a88979de74beb99d3c11cd373f919173442",
-          1037
+          "cce7b2bd263f11b5934fe08c0bd02af1a5840400",
+          1051
         ],
         [
           "dabin_partition/cursor.png",
@@ -1264,13 +1594,13 @@
     },
     {
       "id": "dabin_people",
-      "name": "사람",
+      "name": "[조명·소품] 사람",
       "desc": "바닥을 클릭해 사람을 배치하면, 팔다리를 움직이며 방 안을 걸어 다닙니다. 벽을 만나면 방향을 바꿉니다.",
       "files": [
         [
           "dabin_people.rb",
-          "e5666ec665ea51cba1873beffd8ddc5746ae9a0d",
-          998
+          "2458c3d5b28d42d57d70416b02e4eee5bc87c593",
+          1015
         ],
         [
           "dabin_people/body.rb",
@@ -1311,13 +1641,13 @@
     },
     {
       "id": "dabin_proposal",
-      "name": "제안서",
+      "name": "[제안·영상] 제안서",
       "desc": "스케치업 화면을 자동으로 캡처해 평면도·아이소메트릭·조명 배치도·구역별 마감재/조명/재사용 표가 들어간 인테리어 제안서(A4 가로)를 만드는 도구",
       "files": [
         [
           "dabin_proposal.rb",
-          "e7e2ac63dc9a56e29b91eade21bef13be009f07e",
-          1064
+          "69a54c4643e2a7d0f0f3fcee54ff0d594c36a369",
+          1081
         ],
         [
           "dabin_proposal/icon.png",
@@ -1326,20 +1656,40 @@
         ],
         [
           "dabin_proposal/main.rb",
-          "a4882d9717f295d93074884e3d91e6797c599851",
-          37754
+          "87191ef12f8adca42ead1d037e87966be60751aa",
+          252134
+        ],
+        [
+          "dabin_proposal/scene.png",
+          "3c589e2f064c7238cac20cc63995d6a501b641b9",
+          8656
+        ],
+        [
+          "dabin_proposal/scene_cursor.png",
+          "0fb149854247e47d79a58389408406d1b1c25b86",
+          6959
+        ],
+        [
+          "dabin_proposal/tag.png",
+          "06d1702c621f4f9516da32a66ee12018e2139c82",
+          7736
+        ],
+        [
+          "dabin_proposal/tag_cursor.png",
+          "4c975b6435d5b4014d764f8a8f31c84226d60acb",
+          6965
         ]
       ]
     },
     {
       "id": "dabin_purge",
-      "name": "정리",
+      "name": "[관리] 정리",
       "desc": "",
       "files": [
         [
           "dabin_purge.rb",
-          "82fd33b333bbe98a0ed8814d55915d957461e499",
-          603
+          "f5d0887d05401968d942332603492c6835c4afa8",
+          612
         ],
         [
           "dabin_purge/icon.png",
@@ -1355,13 +1705,13 @@
     },
     {
       "id": "dabin_sash",
-      "name": "샤시 넣기",
+      "name": "[도어·창] 샤시 넣기",
       "desc": "샤시 종류와 비율(1:1, 1:2, 1:2:1 …)을 정하고 개구부의 꼭짓점과 대각선 꼭짓점을 클릭하면, 그 크기와 비율에 맞춘 샤시를 넣는 도구",
       "files": [
         [
           "dabin_sash.rb",
-          "18087c868a33e7aecc1e00cfd3898df1119e2d58",
-          1022
+          "7cefe365bf537653e8d5607114d6d8fc516f3d6e",
+          1036
         ],
         [
           "dabin_sash/cursor.png",
@@ -1375,8 +1725,8 @@
         ],
         [
           "dabin_sash/main.rb",
-          "204feecac6f716fd16a422e6a9138d3609f00e64",
-          32174
+          "a4cb248121b86eaef78aa446355a211ccc2e9af1",
+          32961
         ],
         [
           "dabin_sash/src/sash_all.skp",
@@ -1392,13 +1742,13 @@
     },
     {
       "id": "dabin_slab",
-      "name": "천장·바닥",
+      "name": "[벽·천장] 천장·바닥",
       "desc": "벽으로 둘러싸인 빈 방에 마우스를 올리면 테두리를 알아서 인식해 천장(300)이나 바닥(200)을 만듭니다.",
       "files": [
         [
           "dabin_slab.rb",
-          "c93d0ff35f29befb68c8a1e982e466be651aa143",
-          1000
+          "f52b7f33a14fcece27e6b37e6bdf807943b2c3d1",
+          1014
         ],
         [
           "dabin_slab/cursor_sink.png",
@@ -1447,8 +1797,8 @@
         ],
         [
           "dabin_slab/main.rb",
-          "e8ea504e5467049c3a7b33d4a7b2a874a32d9eef",
-          52559
+          "441a454cc3a2cfa25ce3209f075cffa394e2e0e4",
+          52549
         ],
         [
           "dabin_slab/tracer.rb",
@@ -1481,13 +1831,13 @@
     },
     {
       "id": "dabin_tile_finish",
-      "name": "타일 마감",
+      "name": "[마감] 타일 마감",
       "desc": "타일 마감층 및 ㄱ자 젠다이, 졸리컷, 인조대리석 상판 및 조적파티션을 생성합니다.",
       "files": [
         [
           "dabin_tile_finish.rb",
-          "48ce495c4b16b88973fcee07dcf30bb8b3adbec4",
-          1028
+          "2159cf5b97454197009e2108f18f16c62f02b967",
+          1037
         ],
         [
           "dabin_tile_finish/bar_keep.rb",
@@ -1546,8 +1896,8 @@
         ],
         [
           "dabin_tile_finish/drain.rb",
-          "a4c89f868c0cc4dabe302fd639e6891e00afb551",
-          20218
+          "134ce059d22ff2bb4176d580fc1c646c104a43cd",
+          20372
         ],
         [
           "dabin_tile_finish/drain/line_drain.skp",
@@ -1566,8 +1916,8 @@
         ],
         [
           "dabin_tile_finish/entry.rb",
-          "70f2a8492a0d30a6604923de779699a654005372",
-          68467
+          "4b43d70b9a161163377ce4cdcfc1dd6b69806b1c",
+          86727
         ],
         [
           "dabin_tile_finish/eye24.png",
@@ -1616,8 +1966,8 @@
         ],
         [
           "dabin_tile_finish/jendai_panel.rb",
-          "aec22103be5ba2df9ba3034104d5c5eb8c37b316",
-          27923
+          "e15a772e4869e16b2c77b7a14e1903435948fff2",
+          28989
         ],
         [
           "dabin_tile_finish/join.rb",
@@ -1651,8 +2001,8 @@
         ],
         [
           "dabin_tile_finish/main.rb",
-          "ecd2d306c2b4e5f184e733571ebf7f0813b41865",
-          43479
+          "26789f068a1f84377af467ff6652b184f6119d65",
+          44245
         ],
         [
           "dabin_tile_finish/partition.rb",
@@ -1762,13 +2112,28 @@
     },
     {
       "id": "dabin_tour",
-      "name": "둘러보기",
+      "name": "[제안·영상] 둘러보기",
       "desc": "",
       "files": [
         [
           "dabin_tour.rb",
-          "d8c276fc80c2e9958bbc3f666167fd1682c90071",
-          606
+          "42a9db2b2fd5438b54915d91c064daf8151c527c",
+          623
+        ],
+        [
+          "dabin_tour/bg_apt.jpg",
+          "51d4b907712178ff2e266db76d67d9c1b7ed66e8",
+          629663
+        ],
+        [
+          "dabin_tour/bg_city.jpg",
+          "8796c0e7f77163aae4ffac5d79800b7f73e63164",
+          519234
+        ],
+        [
+          "dabin_tour/bg_night.jpg",
+          "11c521b58fa11665de9933bd780c7532a3a42071",
+          837432
         ],
         [
           "dabin_tour/cursor.png",
@@ -1787,20 +2152,20 @@
         ],
         [
           "dabin_tour/main.rb",
-          "2fdb81668f8de47a92c2c48bd61fcb53d7648104",
-          50892
+          "2246206465fab83ad01bcc78100a59ef059e0c58",
+          65091
         ]
       ]
     },
     {
       "id": "dabin_well",
-      "name": "우물천장",
+      "name": "[벽·천장] 우물천장",
       "desc": "천장에 마우스를 올리면 우물천장(등박스)을 미리 보여주고, 클릭하면 천장을 파서 만듭니다.",
       "files": [
         [
           "dabin_well.rb",
-          "e683c3e1c8f0d9851683d148bb84172c883b0928",
-          984
+          "457119d94f35993b3bbdb152970afb4e931bd67e",
+          998
         ],
         [
           "dabin_well/icon.png",
@@ -1809,8 +2174,8 @@
         ],
         [
           "dabin_well/main.rb",
-          "8bd883f3c6f7fb3dc8323aaa7b751b8850e7ec06",
-          42563
+          "a7c488c341959d91b0a9b3bedbf4c9452c747e32",
+          42450
         ]
       ]
     }
