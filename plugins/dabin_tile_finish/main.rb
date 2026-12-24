@@ -638,8 +638,8 @@ module Dabin
       # 같은 공간에 이미 만든 타일 묶음이 있으면 거기에 이어 넣는다 (한 공간 = 한 묶음). 없으면 새로 만든다.
       # 같은 공간인지는 '서로 보이는가'로 가린다: 새로 누른 면 앞에서 그 묶음의 타일까지 벽에 막히지 않고 닿으면 같은 공간이다.
       # (전에는 가까이 있기만 하면 이어 넣어서, 벽 하나 사이의 옆 공간 타일까지 한 묶음이 됐다 → 칠하면 옆 공간까지 칠해졌다)
-      def master_for(list)
-        ms=TileFinish.finish_groups(@model).select { |q| TileFinish.finish_master?(q) && !q.locked? }
+      def master_for(list,skip=[])
+        ms=TileFinish.finish_groups(@model).select { |q| TileFinish.finish_master?(q) && !q.locked? && !skip.include?(q) }
         far=6000.0.mm
         cand=ms.select do |q|
           b=q.bounds
@@ -652,6 +652,54 @@ module Dabin
           return(@last_master=TileFinish.mark_master(g))
         end
         @last_master=TileFinish.mark_master(@model.entities.add_group)
+      end
+      # 여러 바닥을 한꺼번에 골라 만들 때: 바닥(구역)마다 따로 나눈다 → 구역마다 다른 묶음이 된다.
+      # 벽은 그 벽이 둘러싼 바닥의 구역으로 간다. 서로 붙어 있는 바닥(한 공간을 나눠 그린 면)은 한 구역이다.
+      def zones(list)
+        floors=list.select { |p| p[:kind]==:floor && p[:loops].is_a?(Array) && p[:loops][0] && p[:loops][0].size>=3 }
+        return [list] if floors.size<2
+        # 점 q 에서 테두리 lp 까지의 거리 (평면에서, 안쪽이면 0)
+        dist=lambda do |q,lp|
+          inside=false; best=nil
+          lp.each_index do |i|
+            a=lp[i]; c=lp[(i+1)%lp.size]
+            inside=!inside if ((a[1]>q[1])!=(c[1]>q[1])) && q[0]<(c[0]-a[0])*(q[1]-a[1])/(c[1]-a[1])+a[0]
+            dx=c[0]-a[0]; dy=c[1]-a[1]; l2=dx*dx+dy*dy
+            k=l2<1.0e-12 ? 0.0 : [[((q[0]-a[0])*dx+(q[1]-a[1])*dy)/l2,0.0].max,1.0].min
+            d=Math.hypot(q[0]-a[0]-dx*k,q[1]-a[1]-dy*k)
+            best=d if best.nil? || d<best
+          end
+          inside ? 0.0 : best
+        end
+        # 붙어 있는 바닥끼리 한 구역으로
+        gid=(0...floors.size).to_a
+        floors.each_index do |i|
+          (i+1...floors.size).each do |j|
+            a=floors[i][:loops][0]; c=floors[j][:loops][0]
+            next unless (a[0][2]-c[0][2]).abs<1.0.mm
+            touch=a.any? { |v| dist.call(v,c)<2.0.mm } || c.any? { |v| dist.call(v,a)<2.0.mm }
+            next unless touch
+            from=gid[j]; to=gid[i]
+            gid.map! { |g| g==from ? to : g }
+          end
+        end
+        return [list] if gid.uniq.size<2
+        groups=Hash.new { |h,k| h[k]=[] }
+        floors.each_with_index { |f,i| groups[gid[i]] << f }
+        rest=[]
+        (list-floors).each do |p|
+          bb=p[:bounds]; n=p[:normal] || [0.0,0.0,0.0]
+          c=[(bb[0][0]+bb[1][0])/2.0,(bb[0][1]+bb[1][1])/2.0]
+          best=nil
+          floors.each_with_index do |f,i|
+            d=[dist.call([c[0]+n[0]*40.0.mm,c[1]+n[1]*40.0.mm],f[:loops][0]),dist.call(c,f[:loops][0])].min
+            best=[d,gid[i]] if best.nil? || d<best[0]
+          end
+          best && best[0]<300.0.mm ? groups[best[1]] << p : rest << p
+        end
+        out=groups.values
+        out << rest unless rest.empty?
+        out
       end
       # 묶음 q 의 타일이 새로 누른 면들 앞에서 (벽에 막히지 않고) 보이는가
       def same_room?(q,list)
@@ -733,46 +781,50 @@ module Dabin
           list=prepare(@picked.values)
           raise '지정한 높이에서 생성 가능한 면이 없습니다.' if list.empty?
           @model.start_operation('타일 마감 생성',true); started=true
-          master=master_for(list)
-          [:floor,:wall].each do |kind|
-            parts=list.select { |p| p[:kind]==kind }; next if parts.empty?
-            title=kind==:floor ? '바닥 타일' : '벽 타일'
-            bucket=master.entities.grep(Sketchup::Group).find { |q| q.valid? && q.name==title && q.get_attribute(PREF,'generated',false) }
-            if bucket
-              bucket.make_unique
-            else
-              bucket=master.entities.add_group; bucket.name=title; bucket.set_attribute(PREF,'generated',true)
-            end
-            ptr=master.transformation*bucket.transformation
-            if kind==:wall
-              # 벽 타일은 면마다 따로 그룹을 두지 않고 '벽 타일' 한 그룹 안에 한 덩어리로 넣는다.
-              # 전에 이 그룹에 넣은 벽 면들도 기억해 두었다가 함께 다시 만든다 → 하나씩 따로 눌러도 코너가 서로 맞춰진다
-              all=wall_parts(bucket)
-              parts.each do |p|
-                q={clipped:p[:clipped],normal:p[:normal],thickness:p[:thickness].to_f}
-                all.reject! { |o| same_wall?(o,q) }
-                all << q
+          masters=[]
+          zones(list).each do |sub|
+            master=master_for(sub,masters)      # 구역마다 따로: 이번에 다른 구역이 쓴 묶음에는 넣지 않는다
+            masters << master
+            [:floor,:wall].each do |kind|
+              parts=sub.select { |p| p[:kind]==kind }; next if parts.empty?
+              title=kind==:floor ? '바닥 타일' : '벽 타일'
+              bucket=master.entities.grep(Sketchup::Group).find { |q| q.valid? && q.name==title && q.get_attribute(PREF,'generated',false) }
+              if bucket
+                bucket.make_unique
+              else
+                bucket=master.entities.add_group; bucket.name=title; bucket.set_attribute(PREF,'generated',true)
               end
-              all.each_with_index { |q,i| q[:kind]=:wall; q[:id]=i; q[:edges]=G.vertical_edges(q[:clipped]) }
-              loose=bucket.entities.grep(Sketchup::Face)+bucket.entities.grep(Sketchup::Edge)
-              bucket.entities.erase_entities(loose) unless loose.empty?
-              all.each_with_index do |q,i|
-                neigh=@s[:miter]=='사용' ? all.reject { |o| o.equal?(q) } : []
-                add_solid(bucket,q,neigh,i+1,ptr).explode
+              ptr=master.transformation*bucket.transformation
+              if kind==:wall
+                # 벽 타일은 면마다 따로 그룹을 두지 않고 '벽 타일' 한 그룹 안에 한 덩어리로 넣는다.
+                # 전에 이 그룹에 넣은 벽 면들도 기억해 두었다가 함께 다시 만든다 → 하나씩 따로 눌러도 코너가 서로 맞춰진다
+                all=wall_parts(bucket)
+                parts.each do |p|
+                  q={clipped:p[:clipped],normal:p[:normal],thickness:p[:thickness].to_f}
+                  all.reject! { |o| same_wall?(o,q) }
+                  all << q
+                end
+                all.each_with_index { |q,i| q[:kind]=:wall; q[:id]=i; q[:edges]=G.vertical_edges(q[:clipped]) }
+                loose=bucket.entities.grep(Sketchup::Face)+bucket.entities.grep(Sketchup::Edge)
+                bucket.entities.erase_entities(loose) unless loose.empty?
+                all.each_with_index do |q,i|
+                  neigh=@s[:miter]=='사용' ? all.reject { |o| o.equal?(q) } : []
+                  add_solid(bucket,q,neigh,i+1,ptr).explode
+                end
+                weld_walls(bucket)
+                save_wall_parts(bucket,all)
+              else
+                # 바닥 타일도 면마다 따로 그룹을 두지 않고 '바닥 타일' 한 그룹 안에 한 덩어리로 넣는다 (디딤판도 여기에 들어간다)
+                bucket.entities.grep(Sketchup::Group).select { |q| q.get_attribute(PREF,'generated',false) }.each(&:explode)
+                parts.each_with_index { |p,i| add_solid(bucket,p,neighbors(p,sub),i+1,ptr).explode }
+                Entry.weld(bucket.entities)
               end
-              weld_walls(bucket)
-              save_wall_parts(bucket,all)
-            else
-              # 바닥 타일도 면마다 따로 그룹을 두지 않고 '바닥 타일' 한 그룹 안에 한 덩어리로 넣는다 (디딤판도 여기에 들어간다)
-              bucket.entities.grep(Sketchup::Group).select { |q| q.get_attribute(PREF,'generated',false) }.each(&:explode)
-              parts.each_with_index { |p,i| add_solid(bucket,p,neighbors(p,list),i+1,ptr).explode }
-              Entry.weld(bucket.entities)
             end
           end
           @model.commit_operation; started=false
           skipped=@picked.length-list.length
           @picked.clear; @hover=nil; @datum=nil; @datum_pick=false
-          @model.selection.clear; @model.selection.add(master)
+          @model.selection.clear; masters.each { |q| @model.selection.add(q) if q.valid? }
           UI.messagebox("높이 범위 밖의 #{skipped}개 면은 제외했습니다.") if skipped>0
         rescue StandardError => e
           @model.abort_operation if started
