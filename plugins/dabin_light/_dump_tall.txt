@@ -1,7 +1,2 @@
-0 9: 현관 1 / 현관 1-2 / 거실 1 / 거실 1-2 / 안방1 1 / 작은방1 1 / 작은방1 1-2 / 작은방2 1 / 작은방2 1-2
-quick_views 9
-zone_quick 9
-furn_quick 9
-light_shots 9
-obs: SUPCP::PointCloudPagesObserver, SUPCP::MyFrameChangeObserver, Enscape::PagesObserver
+loaded windows=1
 DONE
