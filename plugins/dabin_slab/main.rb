@@ -483,8 +483,7 @@ module DabinSlab
       up = Geom::Vector3d.new(0, 0, 1).transform(inv)
       face.reverse! if face.normal % up < 0
       face.pushpull(z1 - z0)
-      m = mode == :ceil ? mat(model, '다빈_천장', [250, 250, 250]) : mat(model, '다빈_바닥', [226, 221, 211])
-      g.material = m
+      g.material = nil          # 색 없이 만든다 (마감은 현장에서 정하는 것 → 한 번 칠하면 칠해진다)
       g.name = DabinSlab.word(mode)
       g.layer = tag(model, mode)
       g.set_attribute(DICT, 'slab', mode.to_s)
