@@ -289,6 +289,7 @@ module DabinAppliance
         out << ["위 장 문 #{i + 1}", :cdoor, x0, x1, -gd, -gd + CAB_DT, zb, dtop]
       end
       out << [mould.to_s == 'in' ? '속몰딩' : '노출몰딩', :cmould, 0.0, gw, my[0], my[1], hh - CAB_MH, hh] if my
+      out << ['위 장 윗면 막음', :cbody, 0.0, gw, my[1], 0.0, hh - t, hh] if my   # 윗면 막음: 몰딩이 있어도 장 위가 비어 보이지 않게 맨 위를 판으로 덮는다 (모든 가구 윗면 통일)
       out
     end
   end
