@@ -44,6 +44,15 @@ module DabinLight
     specs[size]
   end
 
+  # 색온도: 넣는 조명에 적어 둔다 (제안서의 조명 수량표에 나온다). 모양은 바뀌지 않는다
+  require 'json'
+  TEMPS = { 'warm' => '전구색 3000K', 'soft' => '온백색 3500K', 'neutral' => '주백색 4000K', 'cool' => '주광색 6500K' }.freeze unless defined?(TEMPS)
+  TEMP_KINDS = %w[down multi edge line rail pend].freeze unless defined?(TEMP_KINDS)
+  def self.temp
+    v = Sketchup.read_default(DICT, 'temp', 'neutral').to_s
+    TEMPS.key?(v) ? v : 'neutral'
+  end
+
   # 색상: 'white' / 'black'
   def self.color
     v = Sketchup.read_default(DICT, 'color', 'white').to_s
@@ -920,6 +929,7 @@ module DabinLight
         g = model.active_entities.add_group
         g.transformation = model.edit_transform.inverse * Geom::Transformation.new(o)
         g.set_attribute(DICT, 'light', kind)            # 천장을 찾을 때 이 조명은 건너뛰게
+        g.set_attribute(DICT, 'temp', DabinLight.temp) if TEMP_KINDS.include?(kind.to_s)
         # 천장 타공을 먼저 낸다 — 레일·모듈을 먼저 넣으면 천장을 찾는 선이 모듈(그릴 아래 면 등)에 걸려 엉뚱한 면을 뚫는다
         cut = 0
         cuts = []
@@ -967,6 +977,7 @@ module DabinLight
         name = kind == 'rail' ? build_rail(model, g.entities, path) : build_line(model, g.entities, path)
         g.name = name
         g.set_attribute(DICT, 'light', kind)
+        g.set_attribute(DICT, 'temp', DabinLight.temp) if TEMP_KINDS.include?(kind.to_s)
         g.set_attribute(DICT, 'len', path.length.round)
         g.layer = model.layers['조명'] || model.layers.add('조명')
         model.commit_operation
@@ -1564,6 +1575,7 @@ module DabinLight
       end
       inst = model.entities.add_instance(d, base)
       inst.set_attribute(DICT, 'light', DabinLight.kind)
+      inst.set_attribute(DICT, 'temp', DabinLight.temp) if TEMP_KINDS.include?(DabinLight.kind.to_s)
       inst.layer = model.layers['조명'] || model.layers.add('조명')
       et = model.edit_transform
       tries = [['그대로', base]]
@@ -3355,6 +3367,7 @@ label{display:block;font-size:12px;color:#5d6877;margin-bottom:5px;font-weight:b
     <div class="row"><label>조명</label><div class="seg" id="kind"></div></div>
     <div class="row"><label id="lsz">크기</label><div class="seg" id="sz"></div></div>
     <div class="row"><label id="lcol">색상</label><div class="seg wrapseg" id="col"></div></div>
+    <div class="row"><label>색온도</label><div class="seg wrapseg" id="tmp"></div></div>
     <div class="spec" id="spec"></div>
     <div class="row" id="brow" style="margin-top:12px"><label>배치</label><div class="seg" id="bmode"></div>
       <div class="spec" id="bopt" style="margin-top:8px">
@@ -3376,6 +3389,7 @@ label{display:block;font-size:12px;color:#5d6877;margin-bottom:5px;font-weight:b
 <div class="foot"><button onclick="sketchup.cancel()">취소</button><button class="ok" onclick="ok()">확인</button></div>
 <script>
 var data={#{data}},sz='#{DabinLight.size}',col='#{DabinLight.color}';
+var tmp='#{DabinLight.temp}',TM=#{DabinLight::TEMPS.map { |k, v| [k, v] }.to_json},TK=#{DabinLight::TEMP_KINDS.to_json};
 var adata={#{adata}},ack='#{DabinLight.ac_model}',acr='#{DabinLight.ac_rot}';
 var edata={#{edata}},edk='#{DabinLight.edge_model}',pdata={#{pdata}},pdk='#{DabinLight.pend_model}';
 var mdata={#{mdata}},mtk='#{DabinLight.multi_model}';
@@ -3420,6 +3434,7 @@ function load(){
   }
   var pick=(kind=='ac'||kind=='edge'||kind=='multi'||kind=='pend'||wall||fau);
   el('lsz').textContent=kind=='rail'?'모듈':(pick?'종류':'크기');el('lcol').parentNode.style.display=pick?'none':'';
+  el('tmp').parentNode.style.display=TK.indexOf(kind)>=0?'':'none';seg('tmp',TM,tmp,function(k){tmp=k;sketchup.temp(k);seg('tmp',TM,tmp,arguments.callee);});
   el('lsz').parentNode.style.display=(wall||kind=='line')?'none':'';
   el('sz').className=pick?'seg wrapseg':'seg';
   el('hint').textContent=pth?'천장에 선을 긋고 → 그 선을 고른 뒤 → 확인':wall?'벽에 마우스를 올려 미리보기 → 클릭':(fau?'상판에 마우스를 올려 미리보기 → 클릭':'천장에 마우스를 올려 미리보기 → 클릭');
@@ -3708,6 +3723,7 @@ load();
                                 width: 700, height: 800, resizable: true,
                                 style: UI::HtmlDialog::STYLE_UTILITY)
       dlg = @dlg
+      dlg.add_action_callback('temp') { |_ctx, k| Sketchup.write_default(DICT, 'temp', k.to_s) if DabinLight::TEMPS.key?(k.to_s) }
       dlg.add_action_callback('pend') do |_ctx, pdk|
         Sketchup.write_default(DICT, 'pend_model', pdk.to_s) if DabinLight.pend_specs.key?(pdk.to_s)
       end
