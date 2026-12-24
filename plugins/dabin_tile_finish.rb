@@ -13,7 +13,7 @@ require 'extensions.rb'
 module Dabin
   module TileFinish
     unless file_loaded?(__FILE__)
-      ext = SketchupExtension.new('타일 마감', 'dabin_tile_finish/main')
+      ext = SketchupExtension.new('[마감] 타일 마감', 'dabin_tile_finish/main')
       ext.description = '타일 마감층 및 ㄱ자 젠다이, 졸리컷, 인조대리석 상판 및 조적파티션을 생성합니다.'
       ext.version = '1.11.0'
       ext.creator = 'DABIN INTERIOR DESIGN'
