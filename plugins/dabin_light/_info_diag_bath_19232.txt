@@ -1,0 +1,2 @@
+Group name=[아크릴욕조] def=[그룹19#1] tag=[Layer0] size=1482x436x745 dicts=[DABIN_TileFinish_v1{bath,rim}]
+   mats=Roca 욕조 크롬6 | Roca 욕조 틈6 | Roca 욕조 화이트 아크릴6
