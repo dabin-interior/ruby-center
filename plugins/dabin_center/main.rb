@@ -36,9 +36,15 @@ module DabinCenter
     Digest::SHA1.hexdigest("blob #{bytes.bytesize}\0".b + bytes.b)
   end
 
-  def self.local_sha(rel)
+  def self.local_sha(rel, id = nil)
     p = File.join(PLUG, rel)
-    File.file?(p) ? blob_sha(File.binread(p)) : nil
+    return nil unless File.file?(p)
+    # 만드는 컴퓨터: 배포할 때 로더 파일 등은 내용을 바꿔서 올리므로, 올라가는 내용 그대로를 놓고 견준다
+    # (그러지 않으면 배포를 마쳐도 모든 루비가 늘 '업데이트'로 보이고 공지가 사라지지 않는다)
+    if id && dev? && defined?(::DabinPublish) && ::DabinPublish.respond_to?(:content)
+      return blob_sha(::DabinPublish.content(id, rel))
+    end
+    blob_sha(File.binread(p))
   rescue StandardError
     nil
   end
@@ -62,7 +68,7 @@ module DabinCenter
 
   # 루비 하나의 상태: :none = 안 깔림 · :update = 새 버전 있음 · :ok = 최신. 받아야 할 파일 목록도 같이
   def self.state_of(pl)
-    need = pl['files'].select { |rel, sha, _| local_sha(rel) != sha }.map(&:first)
+    need = pl['files'].select { |rel, sha, _| local_sha(rel, pl['id']) != sha }.map(&:first)
     st = if !File.exist?(File.join(PLUG, "#{pl['id']}.rb")) then :none
          elsif need.empty? then :ok
          else :update
