@@ -14,7 +14,7 @@ require 'extensions.rb'
 
 module DabinWell
   unless file_loaded?(__FILE__)
-    ext = SketchupExtension.new('[벽·천장] 우물천장', 'dabin_well/main')
+    ext = SketchupExtension.new('우물천장', 'dabin_well/main')
     ext.description = '천장에 마우스를 올리면 우물천장(등박스)을 미리 보여주고, 클릭하면 천장을 파서 만듭니다.'
     ext.version     = '0.1.0'
     ext.creator     = '다빈인테리어'
