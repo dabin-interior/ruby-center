@@ -404,12 +404,30 @@ module DabinLintel
   end
 
   # 하부벽 막기: 개구부 안쪽 옆면을 클릭하면 벽 아래 끝에서 입력한 높이까지를 맞은편 벽까지 당겨 막는다 (샤시 넣기 전 작업)
+  # 상부벽 막기(top): 같은 방식으로, 벽 꼭대기에서 입력한 치수만큼 아래까지만 막는다
   class SillTool
     @@hold = nil
 
-    def self.height
-      v = Sketchup.read_default('DabinLintel', 'sill_h', 900.0).to_f
-      v >= 10.0 && v <= 5000.0 ? v : 900.0
+    def self.key(top = false)
+      top ? 'top_h' : 'sill_h'
+    end
+
+    def self.height(top = false)
+      base = top ? 300.0 : 900.0
+      v = Sketchup.read_default('DabinLintel', key(top), base).to_f
+      v >= 10.0 && v <= 5000.0 ? v : base
+    end
+
+    def initialize(top = false)
+      @top = top
+    end
+
+    def hgt
+      SillTool.height(@top)
+    end
+
+    def title
+      @top ? '상부벽 막기' : '하부벽 막기'
     end
 
     def activate
@@ -421,8 +439,8 @@ module DabinLintel
 
     def show_vcb
       Sketchup.vcb_label = '높이'
-      Sketchup.vcb_value = SillTool.height.round.to_s
-      Sketchup.status_text = @hint || "하부벽 막기: 높이 #{SillTool.height.round} — 개구부 안쪽 옆면을 클릭하세요. 숫자를 치고 엔터를 누르면 높이가 바뀝니다."
+      Sketchup.vcb_value = hgt.round.to_s
+      Sketchup.status_text = @hint || "#{title}: #{@top ? '벽 꼭대기에서 아래로' : '높이'} #{hgt.round} — 개구부 안쪽 옆면을 클릭하세요. 숫자를 치고 엔터를 누르면 높이가 바뀝니다."
     end
 
     def enableVCB?
@@ -432,7 +450,7 @@ module DabinLintel
     def onUserText(text, view)
       v = text.to_s.gsub(/[^0-9.]/, '').to_f
       if v >= 10.0 && v <= 5000.0
-        Sketchup.write_default('DabinLintel', 'sill_h', v)
+        Sketchup.write_default('DabinLintel', SillTool.key(@top), v)
       else
         UI.beep
       end
@@ -481,10 +499,15 @@ module DabinLintel
       ft0 = t0; ft1 = t1
       botZ = fvw.map { |q| q.z.to_f }.min          # 벽 아래 끝
       faceTop = fvw.map { |q| q.z.to_f }.max
-      topZ = botZ + SillTool.height.mm
+      topZ = botZ + hgt.mm
       if topZ > faceTop - 1.0.mm
-        @hint = "높이 #{SillTool.height.round} 이 이 벽 면(#{((faceTop - botZ) * 25.4).round})보다 높습니다. 숫자를 치고 엔터로 높이를 낮춰 주세요."
+        @hint = "높이 #{hgt.round} 이 이 벽 면(#{((faceTop - botZ) * 25.4).round})보다 높습니다. 숫자를 치고 엔터로 높이를 낮춰 주세요."
         return nil
+      end
+      if @top
+        # 상부벽: 벽 꼭대기에서 아래로 그 치수만큼
+        topZ = faceTop
+        botZ = faceTop - hgt.mm
       end
       # 맞은편 벽까지의 거리: 막을 높이 안의 여러 곳에서 재서 가장 가까운 값
       c = Geom.intersect_line_plane(view.pickray(x, y), [fvw[0], nw]) || view.inputpoint(x, y).position
@@ -529,7 +552,7 @@ module DabinLintel
           return nil
         end
       end
-      @note = "폭 #{((wn - fn).abs * 25.4).round} 두께 #{((t1 - t0) * 25.4).round} 벽아래 #{(botZ * 25.4).round} 높이 #{SillTool.height.round}"
+      @note = "폭 #{((wn - fn).abs * 25.4).round} 두께 #{((t1 - t0) * 25.4).round} #{@top ? '벽위' : '벽아래'} #{((@top ? topZ : botZ) * 25.4).round} 높이 #{hgt.round}"
       mk = lambda { |nn, tt, zz| Geom::Point3d.new(n.x * nn + t.x * tt, n.y * nn + t.y * tt, zz) }
       quad = [mk.call(fn, t0, botZ), mk.call(wn, t0, botZ), mk.call(wn, t0, topZ), mk.call(fn, t0, topZ)]
       quad2 = [mk.call(fn, t1, botZ), mk.call(wn, t1, botZ), mk.call(wn, t1, topZ), mk.call(fn, t1, topZ)]
@@ -583,27 +606,29 @@ module DabinLintel
       n = info[:n]; t = info[:t]; fn = info[:fn]; wn = info[:wn]
       t0 = info[:t0]; t1 = info[:t1]; botZ = info[:botZ]; topZ = info[:topZ]
       htr = info[:htr]; inv = htr.inverse; host = info[:host]
-      model.start_operation('하부벽 막기', true)
+      top = @top
+      cut = top ? botZ : topZ      # 면을 나누는 줄의 높이
+      model.start_operation(title, true)
       begin
         # before = 막기 전부터 평평한 면 위에 그어져 있던 선. 이것만 남기고 새로 생긴 이음선은 지운다
         before = {}
         host.grep(Sketchup::Edge).each { |e| before[e.entityID] = true if DabinLintel.seam?(e) }
         mkp = lambda { |tt, zz| Geom::Point3d.new(n.x * fn + t.x * tt, n.y * fn + t.y * tt, zz).transform(inv) }
-        edge = host.add_line(mkp.call(t0, topZ), mkp.call(t1, topZ))
+        edge = host.add_line(mkp.call(t0, cut), mkp.call(t1, cut))
         host.add_line(mkp.call(t0, botZ), mkp.call(t0, topZ)) if t0 > info[:ft0] + 1.0.mm
         host.add_line(mkp.call(t1, botZ), mkp.call(t1, topZ)) if t1 < info[:ft1] - 1.0.mm
         faces = edge && edge.valid? ? edge.faces : []
-        # 당길 면: 누른 면과 같은 방향(세로)이고, 그은 선 아래쪽에 있는 면
+        # 당길 면: 누른 면과 같은 방향(세로)이고, 그은 선 아래쪽(상부벽이면 위쪽)에 있는 면
         lower = faces.find do |f|
           next false unless f.valid?
           fnw = f.normal.transform(htr)
           next false unless fnw.z.abs < 0.1 && (fnw.x * n.x + fnw.y * n.y).abs > 0.95
           zs = f.vertices.map { |v| v.position.transform(htr).z.to_f }
-          zs.max < topZ + 1.0.mm && zs.min < topZ - 1.0.mm
+          top ? (zs.min > cut - 1.0.mm && zs.max > cut + 1.0.mm) : (zs.max < cut + 1.0.mm && zs.min < cut - 1.0.mm)
         end
         unless lower
           model.abort_operation
-          DabinLintel.log("하부벽 실패(당길 면 못 찾음): #{@note} | 선에 붙은 면 #{faces.size}개")
+          DabinLintel.log("#{title} 실패(당길 면 못 찾음): #{@note} | 선에 붙은 면 #{faces.size}개")
           UI.messagebox('면을 나누지 못했습니다. 다른 옆면을 클릭해 보세요.')
           return
         end
@@ -627,16 +652,16 @@ module DabinLintel
         end
         erased = DabinLintel.merge_coplanar(host, before)
         model.commit_operation
-        # 정말 생겼는지 확인: 막힌 자리 한가운데를 바로 위에서 내려다봐서 그 높이에 윗면이 있어야 한다
+        # 정말 생겼는지 확인: 막힌 자리 한가운데를 바로 위에서 내려다봐서(상부벽이면 아래에서 올려다봐서) 그 높이에 면이 있어야 한다
         mid = Geom::Point3d.new(n.x * (fn + wn) / 2.0 + t.x * (t0 + t1) / 2.0,
-                                n.y * (fn + wn) / 2.0 + t.y * (t0 + t1) / 2.0, topZ + 5.0.mm)
-        chk = model.raytest([mid, Geom::Vector3d.new(0, 0, -1)])
-        made = !chk.nil? && (chk[0].z.to_f - topZ).abs < 2.0.mm
+                                n.y * (fn + wn) / 2.0 + t.y * (t0 + t1) / 2.0, top ? cut - 5.0.mm : cut + 5.0.mm)
+        chk = model.raytest([mid, Geom::Vector3d.new(0, 0, top ? 1 : -1)])
+        made = !chk.nil? && (chk[0].z.to_f - cut).abs < 2.0.mm
         unless made
-          model.start_operation('하부벽 막기 (덩어리)', true)
+          model.start_operation("#{title} (덩어리)", true)
           einv = model.edit_transform.inverse
           g = model.active_entities.add_group
-          g.name = '하부벽'
+          g.name = top ? '상부벽' : '하부벽'
           bx = lambda { |nn, tt, zz| Geom::Point3d.new(n.x * nn + t.x * tt, n.y * nn + t.y * tt, zz).transform(einv) }
           bf = g.entities.add_face([bx.call(fn, t0, botZ), bx.call(wn, t0, botZ), bx.call(wn, t1, botZ), bx.call(fn, t1, botZ)])
           bf.reverse! if bf.normal.z < 0
@@ -644,7 +669,7 @@ module DabinLintel
           g.material = info[:face].material if info[:face].valid? && info[:face].material
           model.commit_operation
         end
-        DabinLintel.log("하부벽 막음: #{@note} | 지운이음선 #{erased} | 확인 #{made ? '생김' : '안 생겨서 덩어리로 넣음'} (내려다본 높이 #{chk ? (chk[0].z.to_f * 25.4).round : '없음'})")
+        DabinLintel.log("#{title} 막음: #{@note} | 지운이음선 #{erased} | 확인 #{made ? '생김' : '안 생겨서 덩어리로 넣음'} (확인한 높이 #{chk ? (chk[0].z.to_f * 25.4).round : '없음'})")
         @quad = nil
         @hold = [x, y]
         par = host.respond_to?(:parent) ? host.parent : nil
@@ -656,7 +681,7 @@ module DabinLintel
         UI.start_timer(0.05, false) do
           begin
             model.select_tool(nil)
-            model.select_tool(DabinLintel::SillTool.new)
+            model.select_tool(DabinLintel::SillTool.new(top))
             model.active_view.invalidate
           rescue StandardError
             nil
@@ -664,7 +689,7 @@ module DabinLintel
         end
       rescue StandardError => e
         model.abort_operation
-        DabinLintel.log("하부벽 오류: #{e.class}: #{e.message} | #{@note}")
+        DabinLintel.log("#{title} 오류: #{e.class}: #{e.message} | #{@note}")
         UI.messagebox("막지 못했습니다.\n#{e.class}: #{e.message}")
       end
     end
@@ -677,16 +702,22 @@ module DabinLintel
   end
 
   # 하부벽 막기 시작: 높이를 먼저 묻고(지난번 값이 들어 있음) 도구를 켠다
-  def self.start_sill
-    r = UI.inputbox(['높이 (벽 아래 끝에서, mm)'], [SillTool.height.round], '하부벽 막기')
+  def self.start_sill(top = false)
+    r = UI.inputbox([top ? '치수 (벽 꼭대기에서 아래로, mm)' : '높이 (벽 아래 끝에서, mm)'], [SillTool.height(top).round],
+                    top ? '상부벽 막기' : '하부벽 막기')
     return unless r
     v = r[0].to_f
     unless v >= 10.0 && v <= 5000.0
-      UI.messagebox('높이는 10 ~ 5000 사이로 넣어 주세요.')
+      UI.messagebox('치수는 10 ~ 5000 사이로 넣어 주세요.')
       return
     end
-    Sketchup.write_default('DabinLintel', 'sill_h', v)
-    Sketchup.active_model.select_tool(SillTool.new)
+    Sketchup.write_default('DabinLintel', SillTool.key(top), v)
+    Sketchup.active_model.select_tool(SillTool.new(top))
+  end
+
+  # 상부벽 막기 시작: 벽 꼭대기에서 얼마나 내려 막을지 묻고 도구를 켠다
+  def self.start_top
+    start_sill(true)
   end
 
   def self.start
@@ -697,6 +728,7 @@ module DabinLintel
     file_loaded(__FILE__)
     menu = UI.menu('Extensions').add_submenu('인방막기')
     menu.add_item('인방 막기') { DabinLintel.start }
+    menu.add_item('상부벽 막기') { DabinLintel.start_top }
     menu.add_item('하부벽 막기') { DabinLintel.start_sill }
     menu.add_item('루비 다시 읽기') {
       begin
@@ -717,6 +749,15 @@ module DabinLintel
     cmd.tooltip = '인방 막기'
     cmd.status_bar_text = '뚫린 인방(윗부분)의 안쪽 면을 클릭하면 반대쪽까지 채워 막습니다.'
     tb.add_item(cmd)
+    icon3 = File.join(File.dirname(__FILE__), 'icon_top.png')
+    cmd3 = UI::Command.new('상부벽 막기') { DabinLintel.start_top }
+    if File.exist?(icon3)
+      cmd3.small_icon = icon3
+      cmd3.large_icon = icon3
+    end
+    cmd3.tooltip = '상부벽 막기'
+    cmd3.status_bar_text = '치수를 넣고 개구부 안쪽 옆면을 클릭하면, 벽 꼭대기에서 그 치수만큼 아래까지만 맞은편 벽까지 막습니다.'
+    tb.add_item(cmd3)
     icon2 = File.join(File.dirname(__FILE__), 'icon_sill.png')
     cmd2 = UI::Command.new('하부벽 막기') { DabinLintel.start_sill }
     if File.exist?(icon2)
