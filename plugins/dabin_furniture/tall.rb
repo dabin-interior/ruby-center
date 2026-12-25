@@ -148,7 +148,7 @@ module DabinFurniture
       return calc0(o, sn, w, h, dd) unless sp && sp[1] <= 200.0 && o[:kind] != 'glass'
       r0 = calc0(o, sn, w, h, dd)
       return r0 if r0[:error]
-      wn = sp[0] + (r0[:info][:ep_l] ? ET : 0.0) + (r0[:info][:ep_r] ? ET : 0.0)
+      wn = sp[0] + (r0[:info][:ep_l] ? (r0[:info][:ew_l] || ET) : 0.0) + (r0[:info][:ep_r] ? (r0[:info][:ew_r] || ET) : 0.0)
       return r0 unless w > wn + 1.0
       res = calc0(o, sn, wn, h, dd)
       return res if res[:error]
@@ -175,7 +175,11 @@ module DabinFurniture
       sides = [sn[:side], sn[:side2]].compact                   # 옆에 붙은 장이 있는 쪽 (냉장고장 · 다른 키큰장)
       ep_l = o[:ep_l] == 'auto' ? !sides.include?(:l) && !sides.empty? : o[:ep_l] == '1'
       ep_r = o[:ep_r] == 'auto' ? !sides.include?(:r) && !sides.empty? : o[:ep_r] == '1'
-      x0 = ep_l ? ET : 0.0; x1 = w - (ep_r ? ET : 0.0)
+      # 끝 라운드 (모든 가구 공통 설정): EP 가 있는 끝은 EP 자리에 폭 = 반지름인 둥근 기둥이 선다 (앞 바깥 모서리가 둥글다)
+      rnd_l, rnd_r, rad = DabinFurniture.rounds(o)
+      rnd_l &&= ep_l; rnd_r &&= ep_r
+      ew_l = rnd_l ? rad : ET; ew_r = rnd_r ? rad : ET
+      x0 = ep_l ? ew_l : 0.0; x1 = w - (ep_r ? ew_r : 0.0)
       df = sn[:df] && sn[:df] > 300.0 ? sn[:df] : dd            # 문 앞선
       db = [df - BODY_D, 0.0].max                               # 통 뒤 (박스가 깊어도 밥솥장 깊이까지만)
       db = 0.0 unless o[:kind] == 'glass'                       # 밥솥장(기능장)·홈바장은 뒤에 틈이 남지 않게 통을 벽(박스 뒤)까지 채운다
@@ -201,9 +205,9 @@ module DabinFurniture
       end
       hb = mould ? mz : h                               # 통 윗면: 냉장고장처럼 몰딩이 있으면 몰딩 밑에서 끝나고, 몰딩이 그 위로 선다
       cm = mould ? [dc, md[0]].min : dc                 # 몰딩 높이에서는 통이 몰딩 뒤에서 끝난다 (부재끼리 겹치지 않게)
-      out[:info] = { ep_l: ep_l, ep_r: ep_r, df: df, db: db, zs: zs, zl: zl, side: side }
+      out[:info] = { ep_l: ep_l, ep_r: ep_r, df: df, db: db, zs: zs, zl: zl, side: side, ew_l: ew_l, ew_r: ew_r }
       if h < 1700.0 then out[:error] = '박스가 낮습니다. 키큰장은 높이 1700 이상의 박스에 만듭니다.'
-      elsif x1 - x0 < 400.0 then out[:error] = '박스가 좁습니다 (가로 400 이상).'
+      elsif x1 - x0 < 400.0 then out[:error] = '박스가 좁습니다 (가로 400 이상).' + DabinFurniture.round_hint(rnd_l, rnd_r, rad)
       elsif df - db < 400.0 then out[:error] = '박스가 얕습니다 (깊이 400 이상).'
       elsif zl > h - 150.0 then out[:error] = '박스 높이에 비해 윗장 자리가 없습니다.'
       end
@@ -220,17 +224,22 @@ module DabinFurniture
       ez = sn[:ctop] && (sn[:ctop] - h).abs < 300.0 ? sn[:ctop] : h
       out[:notes] << "EP 를 냉장고장 선에 맞췄습니다 (깊이 #{(e1 - e0).round} · 높이 #{ez.round})." if side && sn[:cback] && (ep_l || ep_r)
       epb = DabinFurniture.ep_back?                          # EP 를 문 뒤에 두면 EP 는 문 뒤에서 끝나고, 문이 EP 앞날까지 덮는다
+      e1f = e1                                               # 둥근 EP 는 늘 문 앞선까지 나온다 (문이 둥근 면을 덮을 수 없다)
       e1 = [e1, df - DT - 2.0].min if epb
-      epm = epb ? 2.0 - ET : GAP
+      epm_l = epb && !rnd_l ? 2.0 - ET : GAP
+      epm_r = epb && !rnd_r ? 2.0 - ET : GAP
       # 홈바 칸이 옆으로 트인 쪽 (:l / :r). 그쪽은 홈바 칸 높이에서 옆판·EP 없이 열려 있다
       bopen = o[:kind] == 'bar' && %w[l r].include?(o[:bside].to_s) ? o[:bside].to_sym : nil
-      [[ep_l, :l, '왼쪽', 0.0, ET], [ep_r, :r, '오른쪽', w - ET, w]].each do |on, sd, nm, a, b|
+      [[ep_l, :l, '왼쪽', 0.0, ew_l, rnd_l], [ep_r, :r, '오른쪽', w - ew_r, w, rnd_r]].each do |on, sd, nm, a, b, rn|
         next unless on
+        mk = rn ? [DabinFurniture.round_mark(sd, rad)] : []    # 둥근 EP 표시 (만들 때 앞 바깥 모서리를 둥글게)
+        ef = rn ? e1f : e1
+        rt = rn ? ' 라운드' : ''
         if bopen == sd                                        # 트인 쪽 EP 는 홈바 칸 아래·위 두 토막
-          pt << ["EP(#{nm}) 아래", :ep, a, b, e0, e1, 0.0, zb]
-          pt << ["EP(#{nm}) 위", :ep, a, b, e0, e1, zl - GAP, ez]
+          pt << ["EP(#{nm}) 아래#{rt}", :ep, a, b, e0, ef, 0.0, zb] + mk
+          pt << ["EP(#{nm}) 위#{rt}", :ep, a, b, e0, ef, zl - GAP, ez] + mk
         else
-          pt << ["EP(#{nm})", :ep, a, b, e0, e1, 0.0, ez]
+          pt << ["EP(#{nm})#{rt}", :ep, a, b, e0, ef, 0.0, ez] + mk
         end
       end
       if o[:kind] == 'glass'
@@ -247,7 +256,7 @@ module DabinFurniture
         pt << ['유리장 뒷판 (우드)', :wood, ia, ib, db + BACK, f0, PL + T, hb - T]
         s0 = PL + T; s1 = hb - T
         ns = [[((s1 - s0) / 380.0).floor - 1, 3].max, 6].min
-        fa = x0 + (ep_l ? epm : GAP / 2.0); fb = x1 - (ep_r ? epm : GAP / 2.0)
+        fa = x0 + (ep_l ? epm_l : GAP / 2.0); fb = x1 - (ep_r ? epm_r : GAP / 2.0)
         gn = Tall.doors(o, fb - fa)
         gw = (fb - fa - GAP * (gn - 1)) / gn
         # 칸막이: 문 두 짝마다 한 장 (문 사이 틈 가운데). 경첩이 달리는 자리이고, 선반은 칸마다 따로
@@ -379,8 +388,11 @@ module DabinFurniture
       end
       # 밥솥 칸 · 전자레인지 칸
       zr = zb + T                                              # 밥솥 칸 바닥 윗면
-      pt << [(bar ? '홈바 칸 바닥 (ㅁ자 아래)' : (glass ? '유리장 칸 바닥' : '밥솥 칸 바닥 (ㅁ자 아래)')), (lined ? :wood : :open), na, nb, (yn || db + BACK), mf, zb, zr]
-      pt << [(glass ? '유리장 칸 윗판' : '열린 칸 윗판 (ㅁ자 위)'), (lined ? :wood : :open), na, nb, (yn || db + BACK), mf, zq - T, zq]
+      # 트인 쪽 끝이 라운드면 홈바 칸 바닥·천장도 둥근 EP 와 같은 선으로 모서리를 둥글게 한다
+      nmk = (bopen == :l && rnd_l) || (bopen == :r && rnd_r) ? [DabinFurniture.round_mark(bopen, rad)] : []
+      nfr = nmk.empty? ? mf : [mf, e1f].max
+      pt << [(bar ? '홈바 칸 바닥 (ㅁ자 아래)' : (glass ? '유리장 칸 바닥' : '밥솥 칸 바닥 (ㅁ자 아래)')), (lined ? :wood : :open), na, nb, (yn || db + BACK), nfr, zb, zr] + nmk
+      pt << [(glass ? '유리장 칸 윗판' : '열린 칸 윗판 (ㅁ자 위)'), (lined ? :wood : :open), na, nb, (yn || db + BACK), nfr, zq - T, zq] + nmk
       pt << ['윗장 문 밑 틈 막이', :body, ia, ib, db + BACK, dc, zq, zl]
       pt << ['윗장 밑판', :body, ia, ib, db + BACK, dc, zl, zl + T]
       zs2 = zl + T + (hb - T - zl - T) / 2.0
@@ -449,7 +461,7 @@ module DabinFurniture
         [zr + 90.0, zm + T + 60.0].each { |z| out[:outlets] << { x: right ? ib : ia, d: db + BACK, z: z, right: right } }
       end
       # 앞판
-      fa = x0 + (ep_l ? epm : GAP / 2.0); fb = x1 - (ep_r ? epm : GAP / 2.0)      # 문 좌우 끝: EP 쪽은 틈 4, 옆 장·벽 쪽은 절반(2) - 옆 장의 2 와 만나 4 가 된다
+      fa = x0 + (ep_l ? epm_l : GAP / 2.0); fb = x1 - (ep_r ? epm_r : GAP / 2.0)      # 문 좌우 끝: EP 쪽은 틈 4, 옆 장·벽 쪽은 절반(2) - 옆 장의 2 와 만나 4 가 된다
       if glass                                                # 유리문: 프레임(세로대 2 + 가로대 2) + 유리 한 장
         gn = Tall.doors(o, fb - fa)
         gw = (fb - fa - GAP * (gn - 1)) / gn
@@ -1007,15 +1019,16 @@ setState(#{state(tool).to_json});
   # 옆 마감 EP 의 자리 (모든 가구 공통): 문 앞 = EP 가 문 면까지 나와 정면에서 보인다 / 문 뒤 = EP 가 문 뒤에서 끝나고 문이 EP 앞날을 덮는다
   # 만든 가구를 다시 클릭해서 고치기: 만들 때의 설정(탭 · 크기 · 설정값)을 가구에 적어 두고, 클릭하면 그대로 불러온다
   remove_const(:SNAP) if const_defined?(:SNAP)      # 파일을 다시 읽을 때 새 목록(신발장 등)이 꼭 들어가게 한다
-  SNAP = { 'closet' => %w[closet_mods closet_handle closet_mould closet_half closet_hpos closet_n closet_ep_l closet_ep_r ep_side],
-           'shoe' => %w[shoe_mods closet_handle shoe_mould shoe_half shoe_hpos shoe_n shoe_ep_l shoe_ep_r shoe_float shoe_fh shoe_lf shoe_lo shoe_oz shoe_oh shoe_ch shoe_sn ep_side],
-           'vanity' => %w[vanity_mod closet_handle vanity_mould vanity_ep_l vanity_ep_r ep_side],
-           'tall' => %w[tall_dn tall_kind tall_bar_side tall_bar_in tall_shelves tall_mould tall_low tall_ep_l tall_ep_r ep_side],
-           'upper' => %w[up_mods up_n up_half up_mould up_ep_l up_ep_r up_hood_auto ep_side] }.freeze
+  SNAP = { 'closet' => %w[closet_mods closet_handle closet_mould closet_half closet_hpos closet_n closet_ep_l closet_ep_r ep_side round_l round_r round_rad],
+           'shoe' => %w[shoe_mods closet_handle shoe_mould shoe_half shoe_hpos shoe_n shoe_ep_l shoe_ep_r shoe_float shoe_fh shoe_lf shoe_lo shoe_oz shoe_oh shoe_ch shoe_sn ep_side round_l round_r round_rad],
+           'vanity' => %w[vanity_mod closet_handle vanity_mould vanity_ep_l vanity_ep_r ep_side round_l round_r round_rad],
+           'tall' => %w[tall_dn tall_kind tall_bar_side tall_bar_in tall_shelves tall_mould tall_low tall_ep_l tall_ep_r ep_side round_l round_r round_rad],
+           'upper' => %w[up_mods up_n up_half up_mould up_ep_l up_ep_r up_hood_auto ep_side round_l round_r round_rad] }.freeze
 
   def self.snap(g, tab, w, h, d)
     pf = {}
     (SNAP[tab] || []).each { |k| v = Sketchup.read_default(DICT, k, nil); pf[k] = v unless v.nil? }
+    pf['round_l'] = round?(:l) ? 1 : 0; pf['round_r'] = round?(:r) ? 1 : 0; pf['round_rad'] = round_r      # 끝 라운드는 한 번도 안 건드렸어도 지금 값을 꼭 적어 둔다
     g.set_attribute(DICT, 'tab', tab)
     g.set_attribute(DICT, 'dim', [w.to_f, h.to_f, d.to_f])
     g.set_attribute(DICT, 'prefs', pf.to_json)
@@ -1046,6 +1059,7 @@ setState(#{state(tool).to_json});
 
   def self.load_snap(box)
     box[:prefs].each { |k, v| Sketchup.write_default(DICT, k, v) if SNAP[box[:tab]].include?(k) }
+    %w[round_l round_r].each { |k| Sketchup.write_default(DICT, k, 0) unless box[:prefs].key?(k) }      # 라운드 기능 전에 만든 가구는 라운드 없음
     if box[:tab] == 'closet' || box[:tab] == 'shoe'
       Sketchup.write_default(DICT, "#{box[:tab]}_empty", 0)
       Sketchup.write_default(DICT, "#{box[:tab]}_manual", 1)
@@ -1055,6 +1069,79 @@ setState(#{state(tool).to_json});
 
   def self.ep_back?
     Sketchup.read_default(DICT, 'ep_side', 'front').to_s == 'back'
+  end
+
+  # ---------------------------------------------------------------
+  # 끝 라운드 (모든 가구 공통 설정): EP 가 있는 끝의 앞 바깥 모서리를 둥글게 마감한다
+  # ---------------------------------------------------------------
+  remove_const(:ROUND_RADS) if const_defined?(:ROUND_RADS)
+  ROUND_RADS = [100.0, 150.0, 200.0, 300.0].freeze
+
+  def self.round?(side)
+    Sketchup.read_default(DICT, "round_#{side}", 0).to_i == 1
+  end
+
+  def self.round_r
+    v = Sketchup.read_default(DICT, 'round_rad', 150).to_f
+    ROUND_RADS.include?(v) ? v : 150.0
+  end
+
+  # [왼쪽 라운드?, 오른쪽 라운드?, 반지름]. 만들어 둔 가구를 다시 만들 때는 그 가구에 적힌 값(o), 아니면 지금 설정
+  def self.rounds(o)
+    [o.key?(:rnd_l) ? (o[:rnd_l] ? true : false) : round?(:l),
+     o.key?(:rnd_r) ? (o[:rnd_r] ? true : false) : round?(:r),
+     o[:rad].to_f > 0.0 ? o[:rad].to_f : round_r]
+  end
+
+  # 둥근 부재 표시: 부재(상자)의 9번째 칸에 넣는다. 계산·미리보기는 상자 그대로 쓰고, 만들 때만 그쪽 앞 모서리를 둥글게 한다
+  def self.round_mark(side, r)
+    { round: side, r: r.to_f }
+  end
+
+  # 가로가 모자라 못 만들 때 덧붙이는 안내 (끝 라운드가 켜져 있을 때만)
+  def self.round_hint(on_l, on_r, rad)
+    return '' unless on_l || on_r
+    " 끝 라운드 R#{rad.round} 이 #{on_l && on_r ? '양쪽에서' : '한쪽에서'} #{rad.round} 씩 차지합니다 — 반지름을 줄이거나 라운드를 꺼 보세요."
+  end
+
+  def self.round_part?(part)
+    part[8].is_a?(Hash) && part[8][:round] ? true : false
+  end
+
+  # 위에서 본 모양 [[x, d], ...]: 상자 x0~x1 · d0~d1 에서 side(:l / :r) 쪽 앞 모서리를 반지름 r 로 둥글린 것
+  def self.round_pts(x0, x1, d0, d1, side, r, seg = 20)
+    r = [r.to_f, x1 - x0, d1 - d0].min
+    pts = []
+    if side == :l
+      pts << [x0, d0] << [x1, d0] << [x1, d1]
+      (0..seg).each { |i| a = Math::PI / 2.0 * (1.0 + i.to_f / seg); pts << [x0 + r + r * Math.cos(a), d1 - r + r * Math.sin(a)] }
+    else
+      pts << [x1, d0]
+      (0..seg).each { |i| a = Math::PI / 2.0 * i / seg; pts << [x1 - r + r * Math.cos(a), d1 - r + r * Math.sin(a)] }
+      pts << [x0, d1] << [x0, d0]
+    end
+    pts.each_with_object([]) { |q, o| o << q if o.empty? || (o.last[0] - q[0]).abs > 1.0e-6 || (o.last[1] - q[1]).abs > 1.0e-6 }
+  end
+
+  # 둥근 부재를 만든다 (자기 묶음 하나). 둥근 면의 세로 선은 부드럽게 숨겨 한 면처럼 보이게 한다
+  def self.round_box(ents, part, m)
+    name, _kind, x0, x1, d0, d1, z0, z1, mk = part
+    g = ents.add_group
+    f = g.entities.add_face(round_pts(x0, x1, d0, d1, mk[:round], mk[:r]).map { |x, d| Geom::Point3d.new(x * MM, -d * MM, z0 * MM) })
+    f.reverse! if f.normal.z < 0
+    f.pushpull((z1 - z0) * MM)
+    g.entities.grep(Sketchup::Edge).each do |ed|
+      next unless ed.faces.size == 2 && ed.line[1].parallel?(Z_AXIS)
+      next unless ed.faces[0].normal.angle_between(ed.faces[1].normal) < 0.7
+      ed.soft = true; ed.smooth = true
+    end
+    g.material = m
+    g.name = name
+    g
+  rescue StandardError => er
+    log("둥근 부재 만들기 오류(#{name}): #{er.class}: #{er.message}")
+    g.erase! if g && g.valid?
+    nil
   end
 
   module Hub
@@ -1221,9 +1308,13 @@ setState(#{state(tool).to_json});
     def self.tabs_html(cur)
       btn = TABS.map { |k, n| "<button class=\"#{k == cur ? 'on' : ''}\" onclick=\"sketchup.tab('#{k}')\">#{n}</button>" }.join
       eb = DabinFurniture.ep_back?
-      pick = cur == 'door' ? '' : "<div class=\"hubpick\"><button onclick=\"sketchup.tab('pick')\">가구 인식</button><span>누른 다음, 가구로 바꿀 박스나 고칠 가구를 클릭하세요</span></div>"
+      # 끝 라운드 (모든 가구 공통): 왼쪽 · 오른쪽을 켜고 끄고, 반지름 칩은 누를 때마다 100 → 150 → 200 → 300 으로 바뀐다
+      rl = DabinFurniture.round?(:l); rr = DabinFurniture.round?(:r); rv = DabinFurniture.round_r
+      rnx = DabinFurniture::ROUND_RADS[(DabinFurniture::ROUND_RADS.index(rv).to_i + 1) % DabinFurniture::ROUND_RADS.size]
+      rnd = "<span class=\"epside rndside\" title=\"EP 가 있는 끝의 앞 모서리를 둥글게 마감합니다 (모든 가구 공통)\">끝 라운드<i class=\"#{rl ? 'on' : ''}\" onclick=\"sketchup.tab('rnd:l')\">왼쪽</i><i class=\"#{rr ? 'on' : ''}\" onclick=\"sketchup.tab('rnd:r')\">오른쪽</i><i onclick=\"sketchup.tab('rad:#{rnx.round}')\" title=\"반지름 (누를 때마다 100 → 150 → 200 → 300)\">R#{rv.round}</i></span>"
+      pick = cur == 'door' ? '' : "<div class=\"hubpick\"><button onclick=\"sketchup.tab('pick')\">가구 인식</button><span>누른 다음, 가구로 바꿀 박스나 고칠 가구를 클릭하세요</span>#{rnd}</div>"
       btn += "<span class=\"epside\">EP<i class=\"#{eb ? '' : 'on'}\" onclick=\"sketchup.tab('ep:front')\">문 앞</i><i class=\"#{eb ? 'on' : ''}\" onclick=\"sketchup.tab('ep:back')\">문 뒤</i></span>" unless cur == 'door'
-      "<style>.epside{margin-left:auto;display:flex;align-items:center;gap:4px;font-size:12px;color:#4a5564;padding-bottom:6px}.epside i{font-style:normal;border:1px solid #b9c2d0;background:#fff;border-radius:12px;padding:3px 10px;cursor:pointer}.epside i.on{background:#1f64d6;border-color:#1f64d6;color:#fff;font-weight:bold}.hubpick{display:flex;align-items:center;gap:10px;padding:8px 12px;background:#fff;border-bottom:1px solid #dde2ea}.hubpick button{border:0;background:#1f64d6;color:#fff;font-weight:bold;border-radius:8px;padding:8px 18px;font-size:14px;font-family:inherit;cursor:pointer}.hubpick button:active{background:#174fae}.hubpick span{font-size:12px;color:#7a8494}.hubtabs{display:flex;gap:4px;padding:8px 12px 0;background:#dfe4ec}.hubtabs button{border:0;background:#cdd4df;color:#4a5564;border-radius:9px 9px 0 0;padding:9px 9px;white-space:nowrap;font-size:13px;font-family:inherit;cursor:pointer}.hubtabs button.on{background:#fff;color:#1857c2;font-weight:bold}</style><div class=\"hubtabs\">#{btn}</div>#{pick}<script>document.addEventListener('keydown',function(e){if((e.key==' '||e.code=='Space')&&!/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)){e.preventDefault();e.stopPropagation();if(document.activeElement&&document.activeElement.blur){document.activeElement.blur();}sketchup.space();}},true);</script>"
+      "<style>.epside{margin-left:auto;display:flex;align-items:center;gap:4px;font-size:12px;color:#4a5564;padding-bottom:6px}.epside i{font-style:normal;border:1px solid #b9c2d0;background:#fff;border-radius:12px;padding:3px 10px;cursor:pointer}.epside i.on{background:#1f64d6;border-color:#1f64d6;color:#fff;font-weight:bold}.hubpick{display:flex;align-items:center;gap:10px;padding:8px 12px;background:#fff;border-bottom:1px solid #dde2ea}.hubpick button{border:0;background:#1f64d6;color:#fff;font-weight:bold;border-radius:8px;padding:8px 18px;font-size:14px;font-family:inherit;cursor:pointer}.hubpick button:active{background:#174fae}.hubpick span{font-size:12px;color:#7a8494}.hubpick{flex-wrap:wrap}.hubpick .rndside{padding-bottom:0;color:#4a5564;white-space:nowrap}.hubtabs{display:flex;gap:4px;padding:8px 12px 0;background:#dfe4ec}.hubtabs button{border:0;background:#cdd4df;color:#4a5564;border-radius:9px 9px 0 0;padding:9px 9px;white-space:nowrap;font-size:13px;font-family:inherit;cursor:pointer}.hubtabs button.on{background:#fff;color:#1857c2;font-weight:bold}</style><div class=\"hubtabs\">#{btn}</div>#{pick}<script>document.addEventListener('keydown',function(e){if((e.key==' '||e.code=='Space')&&!/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)){e.preventDefault();e.stopPropagation();if(document.activeElement&&document.activeElement.blur){document.activeElement.blur();}sketchup.space();}},true);</script>"
     end
 
     # 창을 닫기 전에 자리를 기억해 두었다가, 다음 창(다른 탭)을 같은 자리에 연다
@@ -1429,6 +1520,15 @@ setState(#{state(tool).to_json});
       return again if tab.to_s == 'pick'                   # 탭 줄 아래의 '가구 인식' 버튼: 박스·만든 가구를 고르는 도구를 켠다
       if tab.to_s.start_with?('ep:')                       # 탭 줄의 'EP 문 앞 / 문 뒤' 버튼: 설정을 바꾸고 지금 탭을 다시 그린다
         Sketchup.write_default(DICT, 'ep_side', tab.to_s == 'ep:back' ? 'back' : 'front')
+        tab = mode
+        @ghost = nil
+      end
+      if tab.to_s =~ /\Arnd:([lr])\z/                      # 탭 줄의 '끝 라운드 왼쪽 / 오른쪽' 버튼: 누를 때마다 켜고 끈다
+        Sketchup.write_default(DICT, "round_#{$1}", DabinFurniture.round?($1) ? 0 : 1)
+        tab = mode
+        @ghost = nil
+      elsif tab.to_s =~ /\Arad:(\d+)\z/                    # 라운드 반지름
+        Sketchup.write_default(DICT, 'round_rad', $1.to_f) if DabinFurniture::ROUND_RADS.include?($1.to_f)
         tab = mode
         @ghost = nil
       end
