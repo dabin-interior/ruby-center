@@ -1,5 +1,5 @@
 {
-  "published": "2026-12-25 03:35",
+  "published": "2026-12-25 13:05",
   "plugins": [
     {
       "id": "dabin_appliance",
@@ -13,18 +13,18 @@
         ],
         [
           "dabin_appliance/aircon.rb",
-          "93dfb8450226ae60fb7033557fbe2ca4143b72ea",
-          12216
+          "a7daad4eca03ba2d6a2a34b3fca1d46c2b9a9e10",
+          12348
         ],
         [
           "dabin_appliance/cooktop.rb",
-          "5c9359928e3f79fa68676c83e86e6e8cc8a640e4",
-          39364
+          "8463b2fe5dd41f712e0bc687660626ac8e04d7ed",
+          39496
         ],
         [
           "dabin_appliance/dish.rb",
-          "0eb99c34fccf3d82697cf32fe9da4ce3e1640576",
-          33753
+          "592638e5a3bac4fcc1575ddcf2343122fabf9437",
+          33885
         ],
         [
           "dabin_appliance/icon.png",
@@ -38,8 +38,8 @@
         ],
         [
           "dabin_appliance/main.rb",
-          "b74acd8bf5ea0cad395006f3e27c34414d97dfcf",
-          53692
+          "d31bdc92268894448017358937145a141dee26dd",
+          53824
         ],
         [
           "dabin_appliance/parts.rb",
@@ -48,13 +48,13 @@
         ],
         [
           "dabin_appliance/robot.rb",
-          "4d3748f287cf7fb1b313a00eedb782a4921ccc24",
-          63788
+          "c86a8c8668201afb473f5650ec9a73150cf969b5",
+          63920
         ],
         [
           "dabin_appliance/tv.rb",
-          "78ffc8be7611bb55de60c671a7f918239413ef28",
-          25842
+          "c7e31d40b45d734a2ef29ab82521566e94abc294",
+          25974
         ],
         [
           "dabin_appliance/tv_screen.jpg",
@@ -835,8 +835,8 @@
         ],
         [
           "dabin_library/main.rb",
-          "85e9def197407fc399e15e51429b8fcb50f027b8",
-          74873
+          "cc34dc44b34d8c86db6ae3a1748b782993f7f79e",
+          81107
         ],
         [
           "dabin_library/sources/_renamed.json",
@@ -860,13 +860,13 @@
         ],
         [
           "dabin_library/sources/다운라이트/호른형 다운라이트 2인치 확산형 화이트.json",
-          "d424f2d890eb286b541614595ffd1e454a4f0bb1",
-          24
+          "a046cbcb5be57be8ef87523cbde2400d617e28f4",
+          33
         ],
         [
           "dabin_library/sources/다운라이트/호른형 다운라이트 2인치 확산형 화이트.png",
-          "2ed13dd08ab353166b5ca971ea3eb72fa9575b90",
-          28740
+          "c409368443de5783a6ac422b1a69dbef41d86cf2",
+          28882
         ],
         [
           "dabin_library/sources/다운라이트/호른형 다운라이트 2인치 확산형 화이트.skp",
@@ -1067,6 +1067,66 @@
           "dabin_library/sources/세면수전/에떼르노 RF-1001 필터 세면수전.skp",
           "0b59bc20c9ed8ea8324b2da55d37086a66d9b476",
           357606
+        ],
+        [
+          "dabin_library/sources/소파/자코모 베니 2인 소파.json",
+          "76a1c23b0817d3b7aa4fc86215172febbf3d797a",
+          20
+        ],
+        [
+          "dabin_library/sources/소파/자코모 베니 2인 소파.png",
+          "8a289d198c801b66754b68ab5f880e483bbae60d",
+          27583
+        ],
+        [
+          "dabin_library/sources/소파/자코모 베니 2인 소파.skp",
+          "50975b0297390f03de34ce4a32f0e0eea4d2b566",
+          2738962
+        ],
+        [
+          "dabin_library/sources/소파/자코모 베니 3인 소파.json",
+          "76a1c23b0817d3b7aa4fc86215172febbf3d797a",
+          20
+        ],
+        [
+          "dabin_library/sources/소파/자코모 베니 3인 소파.png",
+          "4c2ef5e1c8c19ad2eefda574ce18135de86104ad",
+          21687
+        ],
+        [
+          "dabin_library/sources/소파/자코모 베니 3인 소파.skp",
+          "899166ea8a5aa0308c5aa5aa48b1e252270a62f4",
+          2736606
+        ],
+        [
+          "dabin_library/sources/소파/자코모 베니 4인 소파.json",
+          "76a1c23b0817d3b7aa4fc86215172febbf3d797a",
+          20
+        ],
+        [
+          "dabin_library/sources/소파/자코모 베니 4인 소파.png",
+          "576b52d5c01900887fadc761d8ab00c34a79e393",
+          17395
+        ],
+        [
+          "dabin_library/sources/소파/자코모 베니 4인 소파.skp",
+          "9147c37abbbc26cee36319074862ef5c59e5caf3",
+          3185788
+        ],
+        [
+          "dabin_library/sources/소파/자코모 베니 4인 카우치형 소파.json",
+          "76a1c23b0817d3b7aa4fc86215172febbf3d797a",
+          20
+        ],
+        [
+          "dabin_library/sources/소파/자코모 베니 4인 카우치형 소파.png",
+          "399147e758b6111127aeb6625e3454559b81f9b7",
+          17861
+        ],
+        [
+          "dabin_library/sources/소파/자코모 베니 4인 카우치형 소파.skp",
+          "830fb3a971d7691a5e33a1f44e3f08f879f0ca43",
+          3291030
         ],
         [
           "dabin_library/sources/수건걸이/트랜드 VIVANT 수건걸이 스텐 TC01A.json",
@@ -1295,13 +1355,13 @@
         ],
         [
           "dabin_library/sources/양변기/아메리칸스탠다드 웨이브R 라운드 투피스 양변기 C319500A.json",
-          "27fc704fe024046b538c166267557b76bf0b18dd",
-          11
+          "63d4214a84b682877cf059faa64228c6ff042228",
+          10
         ],
         [
           "dabin_library/sources/양변기/아메리칸스탠다드 웨이브R 라운드 투피스 양변기 C319500A.png",
-          "1b38607bc246409f632703033ea4742d86d21108",
-          12769
+          "a86c3859e34866948542967dfe800b3d915d7c8c",
+          21870
         ],
         [
           "dabin_library/sources/양변기/아메리칸스탠다드 웨이브R 라운드 투피스 양변기 C319500A.skp",
@@ -1639,6 +1699,111 @@
           596420
         ],
         [
+          "dabin_library/sources/천장설비/삼미 원형 천장 스피커 230.json",
+          "d424f2d890eb286b541614595ffd1e454a4f0bb1",
+          24
+        ],
+        [
+          "dabin_library/sources/천장설비/삼미 원형 천장 스피커 230.png",
+          "69e3f09e9d9438019fea2e4f5de468ba7e65fb0c",
+          38669
+        ],
+        [
+          "dabin_library/sources/천장설비/삼미 원형 천장 스피커 230.skp",
+          "c4eabbfb9215896251212724b61340376d29613f",
+          128399
+        ],
+        [
+          "dabin_library/sources/천장설비/플러쉬 스프링클러 헤드 아파트용.json",
+          "d424f2d890eb286b541614595ffd1e454a4f0bb1",
+          24
+        ],
+        [
+          "dabin_library/sources/천장설비/플러쉬 스프링클러 헤드 아파트용.png",
+          "f48e101c03926fffbfd8fca1be756a4dfb75b9c3",
+          34847
+        ],
+        [
+          "dabin_library/sources/천장설비/플러쉬 스프링클러 헤드 아파트용.skp",
+          "22cf2d8ebf363577b81a89e6d603ab61c6a4d720",
+          125745
+        ],
+        [
+          "dabin_library/sources/천장설비/힘펠 디퓨져 DGS-100D.json",
+          "d424f2d890eb286b541614595ffd1e454a4f0bb1",
+          24
+        ],
+        [
+          "dabin_library/sources/천장설비/힘펠 디퓨져 DGS-100D.png",
+          "763123fe9bafd5aa120249483cc170d18f9ec2bb",
+          28678
+        ],
+        [
+          "dabin_library/sources/천장설비/힘펠 디퓨져 DGS-100D.skp",
+          "1212adac6ba7f881c866e1b126a02d6ceaf0c3bb",
+          185722
+        ],
+        [
+          "dabin_library/sources/침대/시몬스 D2178 침대 KK 킹오브킹.json",
+          "76a1c23b0817d3b7aa4fc86215172febbf3d797a",
+          20
+        ],
+        [
+          "dabin_library/sources/침대/시몬스 D2178 침대 KK 킹오브킹.png",
+          "3fd2ddc79bf46970047ce3a8836bd2ed5968b41c",
+          27666
+        ],
+        [
+          "dabin_library/sources/침대/시몬스 D2178 침대 KK 킹오브킹.skp",
+          "31c82b2cc5caa855f32de053946e34ad1608f1cb",
+          3244474
+        ],
+        [
+          "dabin_library/sources/침대/시몬스 D2178 침대 LK 라지킹.json",
+          "76a1c23b0817d3b7aa4fc86215172febbf3d797a",
+          20
+        ],
+        [
+          "dabin_library/sources/침대/시몬스 D2178 침대 LK 라지킹.png",
+          "656860da37b06b1c2f4e44816cb426c70f53f687",
+          28779
+        ],
+        [
+          "dabin_library/sources/침대/시몬스 D2178 침대 LK 라지킹.skp",
+          "14265cb52d63b49b624d321b7f37ff90d96d3165",
+          3209916
+        ],
+        [
+          "dabin_library/sources/침대/시몬스 D2178 침대 QE 퀸.json",
+          "76a1c23b0817d3b7aa4fc86215172febbf3d797a",
+          20
+        ],
+        [
+          "dabin_library/sources/침대/시몬스 D2178 침대 QE 퀸.png",
+          "5437fc718f440d220ee5e3069f308b9d266a3692",
+          31105
+        ],
+        [
+          "dabin_library/sources/침대/시몬스 D2178 침대 QE 퀸.skp",
+          "c144afa54786f32409d9ea95b09a6ffe6d9938c9",
+          3149052
+        ],
+        [
+          "dabin_library/sources/침대/시몬스 D2178 침대 SS 슈퍼싱글.json",
+          "299298dccd4a6782390084f3449b0f31eb40573e",
+          20
+        ],
+        [
+          "dabin_library/sources/침대/시몬스 D2178 침대 SS 슈퍼싱글.png",
+          "bf25954e61f17adb2bd33bfbfa88517610fa6caa",
+          67195
+        ],
+        [
+          "dabin_library/sources/침대/시몬스 D2178 침대 SS 슈퍼싱글.skp",
+          "8ee4238d4a44d039d2acb3a6ca2694c49cf86c6f",
+          2771739
+        ],
+        [
           "dabin_library/sources/콘센트/르그랑 빌트인 매립 콘센트 2구 LR202MMG.json",
           "299298dccd4a6782390084f3449b0f31eb40573e",
           20
@@ -1826,6 +1991,51 @@
           90896
         ],
         [
+          "dabin_light/equip_dgs100d.json",
+          "fc5f5990dfa64a25437f0bee38736db68b8f3fbc",
+          276230
+        ],
+        [
+          "dabin_light/equip_flush.json",
+          "b7ad0cfb87e7ae708753e17e1fabf4918a14823e",
+          178500
+        ],
+        [
+          "dabin_light/equip_hz2.png",
+          "e57f6ebf4c5de3aea0cbee10ef315fadc7c1dda8",
+          23442
+        ],
+        [
+          "dabin_light/equip_hz2.skp",
+          "a34cf43261df6f92567a60ae4fa1fbb71ca53eb3",
+          175249
+        ],
+        [
+          "dabin_light/equip_nova.png",
+          "98969b7e517b9182c5b2f3e67e91dfbb2f749cb7",
+          16248
+        ],
+        [
+          "dabin_light/equip_nova.skp",
+          "5a0f1661b15e42db7f5c73ce3e23f3009804a045",
+          116197
+        ],
+        [
+          "dabin_light/equip_speaker230.json",
+          "925183f8db1a27e4f90820f15de0bb1dfc10eee8",
+          161158
+        ],
+        [
+          "dabin_light/equip_tioram.png",
+          "0d3d61150264ed17306f1cdd87e87c0b9ad97683",
+          16602
+        ],
+        [
+          "dabin_light/equip_tioram.skp",
+          "7bbf13c9ef6169052620b0c0dca685949d452949",
+          71132
+        ],
+        [
           "dabin_light/faucet_r4.json",
           "182fb5eca937a890e8bd07afd725f6db2330ffc9",
           565120
@@ -1852,8 +2062,8 @@
         ],
         [
           "dabin_light/main.rb",
-          "678b0363d84bca414b7c4397a01ea8eee11d260f",
-          212290
+          "9a84e055101e74d797bcf15baa3ccfa0384b9296",
+          228460
         ],
         [
           "dabin_light/multi_m10.json",
@@ -2591,8 +2801,8 @@
         ],
         [
           "dabin_well/main.rb",
-          "712181ddd31cee8ee37f8e8ba501a10558b4cf8c",
-          46378
+          "16e7fb260f541a7249c605bc310c910ceb244041",
+          46510
         ]
       ]
     }
