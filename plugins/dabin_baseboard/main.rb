@@ -370,7 +370,7 @@ module DabinBaseboard
       unless target
         target = ents.add_group
         target.set_attribute(DICT, 'run', kind)
-        lname = kind == 'base' ? '걸레받이' : '몰딩'
+        lname = DabinBaseboard.wood? ? '목공' : (kind == 'base' ? '걸레받이' : '몰딩')          # 목공으로 넣는 것은 목공 태그로
         target.layer = model.layers[lname] || model.layers.add(lname)
       end
       n = 0
@@ -1415,6 +1415,7 @@ module DabinBaseboard
       g.material = nil          # 색 없이 만든다 (칠은 묶음에 한 번)
       g.name = DabinBaseboard.spec_label(sp)
       g.set_attribute(DICT, base ? 'base' : 'mould', true)
+      g.set_attribute(DICT, 'wood', true) if DabinBaseboard.wood?
       if model.edit_transform.identity?
         a = sg[:a]
         g.set_attribute(DICT, 'seg', [a.x.to_f, a.y.to_f, a.z.to_f, sg[:u][0], sg[:u][1], sg[:n][0], sg[:n][1], sg[:s0], sg[:s1]])
@@ -1426,7 +1427,7 @@ module DabinBaseboard
         g.set_attribute(DICT, 'sp_w', sp[:w].to_f)
         g.set_attribute(DICT, 'sp_o', sp[:o].to_i)
       end
-      lname = base ? '걸레받이' : '몰딩'
+      lname = DabinBaseboard.wood? ? '목공' : (base ? '걸레받이' : '몰딩')          # 목공으로 넣는 것은 목공 태그로
       g.layer = model.layers[lname] || model.layers.add(lname)
       g
     end
@@ -1703,7 +1704,22 @@ load();
   end
 
   # 버튼: 설정창(종류·치수·단면 그림)을 띄우고, 확인하면 도구 시작
+  # 목공 루비의 [걸레받이] · [몰딩] 버튼으로 연 것인가: 그렇게 넣은 조각에는 표시를 해 둔다 → 제안서의 목공 쪽에 나온다.
+  #   걸레받이·몰딩 버튼으로 직접 넣은 것은 표시하지 않는다 (제안서에 예전처럼 나온다)
+  def self.wood?
+    @wood ? true : false
+  end
+
+  # cat = 'base'(걸레받이) / 'mould'(몰딩): 그 종류로 맞춰서 연다
+  def self.start_wood(cat)
+    @wood_next = true
+    Sketchup.write_default(DICT, 'type', cat.to_s == 'mould' ? last_mould : 'base')
+    start
+  end
+
   def self.start
+    @wood = @wood_next ? true : false
+    @wood_next = false
     Panel.show
   rescue StandardError => e
     log("설정창 오류: #{e.class}: #{e.message}")
