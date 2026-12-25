@@ -724,6 +724,151 @@ module DabinWallTracer
       end
     end
 
+    # ---- 벽 꾸미기: 벽의 맨 윗면을 짙은 회색(RGB 76·76·76)으로, 집 바깥을 보는 외벽 면을 아파트 외벽처럼 칠한다 ----
+    #   고른 벽이 있으면 그 벽만, 없으면 '벽' 태그의 벽 묶음 전부. 다시 눌러도 같은 결과다 (되돌리기 한 번)
+    #   재질 이름을 [ ] 로 싸 둔다 → 제안서의 마감재 표에는 적히지 않는다 (마감재가 아니라 도면 표현이므로)
+    TOP_MAT = '[벽 윗면]'.freeze unless defined?(TOP_MAT)
+    OUT_MAT = '[아파트 외벽]'.freeze unless defined?(OUT_MAT)
+
+    def self.deco_mats(model)
+      top = model.materials[TOP_MAT] || model.materials.add(TOP_MAT)
+      top.color = Sketchup::Color.new(76, 76, 76)
+      out = model.materials[OUT_MAT]
+      unless out
+        out = model.materials.add(OUT_MAT)
+        out.color = Sketchup::Color.new(226, 222, 214)
+        tex = File.join(File.dirname(__FILE__), 'tex', 'apt_wall.png')
+        if File.exist?(tex)
+          out.texture = tex
+          out.texture.size = [2400.mm, 2400.mm] if out.texture          # 가로 줄눈이 1200 마다 온다
+        end
+      end
+      [top, out]
+    end
+
+    def self.wall_groups(model)
+      wall = lambda { |e| e.is_a?(Sketchup::Group) && (e.name.to_s == '벽' || e.layer.name.to_s == '벽') }
+      sel = model.selection.select { |e| wall.call(e) }
+      sel.empty? ? model.active_entities.select { |e| wall.call(e) && !e.hidden? } : sel
+    end
+
+    # 벽 묶음에서 집 바깥을 보는 세로 면만 칠한다 → 칠한 면 수
+    #   1) 위에서 본 벽 자리를 100mm 칸으로 옮긴다 (벽 윗면·바닥면·턱·인방 등 가로로 누운 면이 덮는 칸 = 벽)
+    #   2) 벽을 사방으로 800 부풀려 문·창 자리(폭 1600 까지)를 막은 뒤, 바깥 모서리에서부터 빈 칸을 채워 나간다 = 바깥
+    #   3) 세로 면마다 바깥쪽으로 950 떨어진 자리가 '바깥'이면 외벽이다 (면의 1/4 · 가운데 · 3/4 세 군데 가운데 두 군데 이상)
+    def self.paint_outside(grp, faces, mat)
+      step = 100.mm; grow = 8
+      flat = faces.select { |f| f.valid? && f.normal.z.abs > 0.99 }
+      return 0 if flat.empty?
+      bb = Geom::BoundingBox.new
+      faces.each { |f| bb.add(f.bounds) }
+      pad = 2000.mm
+      x0 = bb.min.x - pad; y0 = bb.min.y - pad
+      nx = ((bb.max.x + pad - x0) / step).ceil + 1; ny = ((bb.max.y + pad - y0) / step).ceil + 1
+      return 0 if nx * ny > 1_500_000
+      wall = Array.new(ny) { Array.new(nx, false) }
+      flat.each do |f|
+        fb = f.bounds; z = fb.min.z
+        i0 = [((fb.min.x - x0) / step).floor, 0].max; i1 = [((fb.max.x - x0) / step).ceil, nx - 1].min
+        j0 = [((fb.min.y - y0) / step).floor, 0].max; j1 = [((fb.max.y - y0) / step).ceil, ny - 1].min
+        (j0..j1).each do |j|
+          row = wall[j]
+          (i0..i1).each do |i|
+            next if row[i]
+            c = f.classify_point(Geom::Point3d.new(x0 + (i + 0.5) * step, y0 + (j + 0.5) * step, z))
+            row[i] = true if c == Sketchup::Face::PointInside || c == Sketchup::Face::PointOnEdge || c == Sketchup::Face::PointOnVertex
+          end
+        end
+      end
+      # 부풀리기 (가로로 한 번, 세로로 한 번)
+      wide = Array.new(ny) { Array.new(nx, false) }
+      ny.times do |j|
+        row = wall[j]; out = wide[j]; last = -10_000
+        nx.times { |i| last = i if row[i]; out[i] = true if i - last <= grow }
+        last = 10_000_000
+        (nx - 1).downto(0) { |i| last = i if row[i]; out[i] = true if last - i <= grow }
+      end
+      shut = Array.new(ny) { Array.new(nx, false) }
+      nx.times do |i|
+        last = -10_000
+        ny.times { |j| last = j if wide[j][i]; shut[j][i] = true if j - last <= grow }
+        last = 10_000_000
+        (ny - 1).downto(0) { |j| last = j if wide[j][i]; shut[j][i] = true if last - j <= grow }
+      end
+      # 바깥 채우기
+      outside = Array.new(ny) { Array.new(nx, false) }
+      stack = [[0, 0]]
+      outside[0][0] = true
+      until stack.empty?
+        i, j = stack.pop
+        [[i + 1, j], [i - 1, j], [i, j + 1], [i, j - 1]].each do |a, b|
+          next if a < 0 || b < 0 || a >= nx || b >= ny || outside[b][a] || shut[b][a]
+          outside[b][a] = true
+          stack << [a, b]
+        end
+      end
+      out_at = lambda do |x, y|
+        i = ((x - x0) / step).floor; j = ((y - y0) / step).floor
+        i >= 0 && j >= 0 && i < nx && j < ny && outside[j][i]
+      end
+      reach = (grow * 100 + 200).mm
+      wall_at = lambda do |x, y|
+        i = ((x - x0) / step).floor; j = ((y - y0) / step).floor
+        i >= 0 && j >= 0 && i < nx && j < ny && wall[j][i]
+      end
+      n = 0
+      faces.each do |f|
+        next unless f.valid? && f.normal.z.abs < 0.01
+        xy = f.vertices.map { |v| [v.position.x.to_f, v.position.y.to_f] }
+        a = xy.min_by { |q| q[0] * 7.0 + q[1] }; b = xy.max_by { |q| q[0] * 7.0 + q[1] }
+        next if Math.hypot(b[0] - a[0], b[1] - a[1]) < 50.mm
+        nv = f.normal
+        mx = (a[0] + b[0]) / 2.0; my = (a[1] + b[1]) / 2.0
+        nv = nv.reverse if wall_at.call(mx + nv.x * 60.mm, my + nv.y * 60.mm) && !wall_at.call(mx - nv.x * 60.mm, my - nv.y * 60.mm)          # 면이 뒤집혀 있으면 벽 바깥쪽으로 본다
+        hits = [0.25, 0.5, 0.75].count { |t| out_at.call(a[0] + (b[0] - a[0]) * t + nv.x * reach, a[1] + (b[1] - a[1]) * t + nv.y * reach) }
+        next if hits < 2
+        f.material = mat
+        n += 1
+      end
+      n
+    end
+
+    def self.decorate
+      model = Sketchup.active_model
+      walls = wall_groups(model)
+      if walls.empty?
+        UI.messagebox("꾸밀 벽이 없습니다. '벽라인 그리기'로 만든 벽(벽 태그의 묶음)이 있어야 합니다.")
+        return
+      end
+      model.start_operation('벽 꾸미기', true)
+      begin
+        top_m, out_m = deco_mats(model)
+        nt = 0; no = 0
+        walls.each do |g|
+          g.make_unique if g.respond_to?(:make_unique) && g.definition.count_instances > 1
+          faces = g.entities.grep(Sketchup::Face)
+          next if faces.empty?
+          zmax = faces.flat_map { |f| f.vertices.map { |v| v.position.z } }.max
+          # 맨 윗면: 위를 보는 면 가운데 가장 높은 면 (샤시 하부턱 윗면은 낮아서 빠진다)
+          faces.each do |f|
+            next unless f.normal.z > 0.99 && (f.bounds.min.z - zmax).abs < 0.02
+            f.material = top_m
+            nt += 1
+          end
+          # 외벽: 집 바깥에서 물을 부었을 때 물이 닿는 면만. (문 자리는 벽이 끊겨 있어서 '바깥 둘레 선'으로는 못 가린다 — 문으로 물이 새어 들어가지 않게 틈을 막고 본다)
+          faces.each { |f| f.material = nil if f.valid? && f.material == out_m }          # 앞서 잘못 칠한 외벽 색은 먼저 벗긴다
+          no += paint_outside(g, faces, out_m)
+        end
+        model.commit_operation
+        log("벽 꾸미기: 벽 #{walls.size}개 · 윗면 #{nt} · 외벽 면 #{no}")
+        Sketchup.status_text = "벽 꾸미기: 윗면 #{nt}곳을 짙은 회색으로, 외벽 면 #{no}곳을 아파트 외벽으로 칠했습니다."
+      rescue StandardError => e
+        model.abort_operation
+        log("벽 꾸미기 오류: #{e.class}: #{e.message}")
+        UI.messagebox("벽을 꾸미지 못했습니다.\n#{e.class}: #{e.message}")
+      end
+    end
+
     # ---- 도면 넣기: 캡처해서 복사해 둔 도면 그림을 Ctrl+V 로 바닥에 깐다 (파일로 저장할 필요가 없다) ----
     PASTE_HTML = <<-HTML unless defined?(PASTE_HTML)
 <!DOCTYPE html><html><head><meta charset="UTF-8"><style>
@@ -817,13 +962,22 @@ window.onload=function(){document.getElementById('box').focus();};
       cmdp.status_bar_text = '캡처해서 복사해 둔 도면을 Ctrl+V 로 바닥에 깝니다 (파일로 저장하지 않아도 됩니다).'
       cmdp.menu_text = '도면 넣기 (Ctrl+V)'
 
+      cmdd = UI::Command.new('벽 꾸미기') { decorate }
+      cmdd.small_icon = File.join(icon_dir, 'deco_16.png')
+      cmdd.large_icon = File.join(icon_dir, 'deco_24.png')
+      cmdd.tooltip = '벽 꾸미기'
+      cmdd.status_bar_text = '벽 맨 윗면을 짙은 회색(RGB 76)으로, 바깥을 보는 외벽을 아파트 외벽처럼 칠합니다. (벽을 고르지 않으면 벽 전부)'
+      cmdd.menu_text = '벽 꾸미기 (윗면 · 외벽)'
+
       tb = UI::Toolbar.new('벽라인')
       tb.add_item(cmd)
       tb.add_item(cmdp)
+      tb.add_item(cmdd)
       tb.restore  # 처음 설치하면 툴바가 바로 보이게
 
       UI.menu('Extensions').add_item(cmd)
       UI.menu('Extensions').add_item(cmdp)
+      UI.menu('Extensions').add_item(cmdd)
       UI.add_context_menu_handler do |menu|
         menu.add_item(cmd)
       end
