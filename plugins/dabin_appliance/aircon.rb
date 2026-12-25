@@ -96,7 +96,7 @@ body{margin:0;font-family:'Malgun Gothic','Segoe UI',sans-serif;background:#eef1
     </div>
   </div>
 </div>
-<div class="foot"><button onclick="sketchup.cancel()">취소</button><button class="ok" id="okb" onclick="ok()">확인</button></div>
+<div class="foot"><button onclick="sketchup.cancel()">닫기</button><button class="ok" id="okb" onclick="ok()">확인</button></div>
 <script>
 var ROWS=#{rows},sel='#{cur}',rot=#{rot.to_i},brand='lg';
 function el(i){return document.getElementById(i);}
@@ -151,7 +151,7 @@ render();
           Sketchup.write_default(ld, 'kind', 'ac')
           Sketchup.write_default(ld, 'ac_model', key.to_s) if ::DabinLight.ac_specs.key?(key.to_s)
           Sketchup.write_default(ld, 'ac_rot', [0, 90, 180, 270].include?(rot.to_i) ? rot.to_i : 0)
-          dlg.close
+          Sketchup.focus if Sketchup.respond_to?(:focus)          # 확인을 눌러도 창은 닫지 않는다 (넣을 때마다 다시 열지 않게)
           Sketchup.active_model.select_tool(::DabinLight::LightTool.new)
         else
           UI.messagebox('소스넣기 루비가 켜져 있어야 시스템에어컨을 넣을 수 있습니다.')
