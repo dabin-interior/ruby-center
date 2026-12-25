@@ -754,18 +754,27 @@ module DabinWallTracer
 
     # 벽 묶음에서 집 바깥을 보는 세로 면만 칠한다 → 칠한 면 수
     #   1) 위에서 본 벽 자리를 100mm 칸으로 옮긴다 (벽 윗면·바닥면·턱·인방 등 가로로 누운 면이 덮는 칸 = 벽)
-    #   2) 벽을 사방으로 800 부풀려 문·창 자리(폭 1600 까지)를 막은 뒤, 바깥 모서리에서부터 빈 칸을 채워 나간다 = 바깥
-    #   3) 세로 면마다 바깥쪽으로 950 떨어진 자리가 '바깥'이면 외벽이다 (면의 1/4 · 가운데 · 3/4 세 군데 가운데 두 군데 이상)
+    #   2) 벽을 사방으로 부풀려 문·창 자리를 막은 뒤, 바깥 모서리에서부터 빈 칸을 채워 나간다 = 바깥
+    #      (부풀리는 양은 집 안으로 물이 새지 않는 가장 작은 값 — 0 ~ 800. 인방·하부턱이 있는 문·창은 이미 막혀 있다)
+    #   3) 그 '바깥'을 다시 같은 만큼 벽 쪽으로 넓힌다 → 벽 바로 앞까지 바깥이 된다 (문 자리 안쪽으로는 못 들어온다).
+    #      부풀린 채로 두면 꺾인 안쪽 모서리 옆의 짧은 외벽(1600 보다 짧은 면)이 부풀린 옆벽에 덮여 빠진다
+    #   4) 세로 면마다 바깥쪽으로 250 떨어진 자리가 '바깥'이면 외벽이다 (면의 1/4 · 가운데 · 3/4 세 군데 가운데 두 군데 이상)
     def self.paint_outside(grp, faces, mat)
+      list = outside_faces(faces)
+      list.each { |f| f.material = mat }
+      list.size
+    end
+
+    def self.outside_faces(faces)
       step = 100.mm; grow = 8
       flat = faces.select { |f| f.valid? && f.normal.z.abs > 0.99 }
-      return 0 if flat.empty?
+      return [] if flat.empty?
       bb = Geom::BoundingBox.new
       faces.each { |f| bb.add(f.bounds) }
       pad = 2000.mm
       x0 = bb.min.x - pad; y0 = bb.min.y - pad
       nx = ((bb.max.x + pad - x0) / step).ceil + 1; ny = ((bb.max.y + pad - y0) / step).ceil + 1
-      return 0 if nx * ny > 1_500_000
+      return [] if nx * ny > 1_500_000
       wall = Array.new(ny) { Array.new(nx, false) }
       flat.each do |f|
         fb = f.bounds; z = fb.min.z
@@ -780,43 +789,64 @@ module DabinWallTracer
           end
         end
       end
-      # 부풀리기 (가로로 한 번, 세로로 한 번)
-      wide = Array.new(ny) { Array.new(nx, false) }
-      ny.times do |j|
-        row = wall[j]; out = wide[j]; last = -10_000
-        nx.times { |i| last = i if row[i]; out[i] = true if i - last <= grow }
-        last = 10_000_000
-        (nx - 1).downto(0) { |i| last = i if row[i]; out[i] = true if last - i <= grow }
-      end
-      shut = Array.new(ny) { Array.new(nx, false) }
-      nx.times do |i|
-        last = -10_000
-        ny.times { |j| last = j if wide[j][i]; shut[j][i] = true if j - last <= grow }
-        last = 10_000_000
-        (ny - 1).downto(0) { |j| last = j if wide[j][i]; shut[j][i] = true if last - j <= grow }
-      end
-      # 바깥 채우기
-      outside = Array.new(ny) { Array.new(nx, false) }
-      stack = [[0, 0]]
-      outside[0][0] = true
-      until stack.empty?
-        i, j = stack.pop
-        [[i + 1, j], [i - 1, j], [i, j + 1], [i, j - 1]].each do |a, b|
-          next if a < 0 || b < 0 || a >= nx || b >= ny || outside[b][a] || shut[b][a]
-          outside[b][a] = true
-          stack << [a, b]
+      # 한 방향으로 g 칸 넓히기를 가로·세로로 한 번씩 (네모로 부풀리기)
+      spread = lambda do |src, g|
+        mid = Array.new(ny) { Array.new(nx, false) }
+        ny.times do |j|
+          row = src[j]; out = mid[j]; last = -10_000
+          nx.times { |i| last = i if row[i]; out[i] = true if i - last <= g }
+          last = 10_000_000
+          (nx - 1).downto(0) { |i| last = i if row[i]; out[i] = true if last - i <= g }
         end
+        res = Array.new(ny) { Array.new(nx, false) }
+        nx.times do |i|
+          last = -10_000
+          ny.times { |j| last = j if mid[j][i]; res[j][i] = true if j - last <= g }
+          last = 10_000_000
+          (ny - 1).downto(0) { |j| last = j if mid[j][i]; res[j][i] = true if last - j <= g }
+        end
+        res
+      end
+      free = 0
+      wall.each { |row| row.each { |v| free += 1 unless v } }
+      # 벽을 g 칸 부풀려 틈을 막고 → 바깥 모서리에서 빈 칸을 채우고 → 그 바깥을 다시 g 칸 벽 쪽으로 넓힌다. [바깥 칸, 집 안 칸 수]
+      flood = lambda do |g|
+        shut = g.zero? ? wall : spread.call(wall, g)
+        out = Array.new(ny) { Array.new(nx, false) }
+        stack = [[0, 0]]
+        out[0][0] = true
+        until stack.empty?
+          i, j = stack.pop
+          [[i + 1, j], [i - 1, j], [i, j + 1], [i, j - 1]].each do |p, q|
+            next if p < 0 || q < 0 || p >= nx || q >= ny || out[q][p] || shut[q][p]
+            out[q][p] = true
+            stack << [p, q]
+          end
+        end
+        out = spread.call(out, g) unless g.zero?
+        cnt = 0
+        ny.times { |j| nx.times { |i| out[j][i] = false if wall[j][i]; cnt += 1 if out[j][i] } }
+        [out, free - cnt]
+      end
+      # 틈은 '집 안으로 물이 새지 않는 만큼만' 막는다. 많이 막을수록 폭 좁은 꺾인 자리(1600 안쪽)의 외벽이 집 안으로 잘못 들어간다.
+      #   가장 많이 막았을 때(800)의 집 안 넓이를 기준으로, 그 넓이가 거의(97%) 그대로인 가장 작은 막음을 고른다
+      outside, inner = flood.call(grow)
+      (0...grow).each do |g|
+        o, n = flood.call(g)
+        next if n < inner * 0.97
+        outside = o
+        break
       end
       out_at = lambda do |x, y|
         i = ((x - x0) / step).floor; j = ((y - y0) / step).floor
         i >= 0 && j >= 0 && i < nx && j < ny && outside[j][i]
       end
-      reach = (grow * 100 + 200).mm
+      reach = 250.mm
       wall_at = lambda do |x, y|
         i = ((x - x0) / step).floor; j = ((y - y0) / step).floor
         i >= 0 && j >= 0 && i < nx && j < ny && wall[j][i]
       end
-      n = 0
+      list = []
       faces.each do |f|
         next unless f.valid? && f.normal.z.abs < 0.01
         xy = f.vertices.map { |v| [v.position.x.to_f, v.position.y.to_f] }
@@ -827,10 +857,9 @@ module DabinWallTracer
         nv = nv.reverse if wall_at.call(mx + nv.x * 60.mm, my + nv.y * 60.mm) && !wall_at.call(mx - nv.x * 60.mm, my - nv.y * 60.mm)          # 면이 뒤집혀 있으면 벽 바깥쪽으로 본다
         hits = [0.25, 0.5, 0.75].count { |t| out_at.call(a[0] + (b[0] - a[0]) * t + nv.x * reach, a[1] + (b[1] - a[1]) * t + nv.y * reach) }
         next if hits < 2
-        f.material = mat
-        n += 1
+        list << f
       end
-      n
+      list
     end
 
     def self.decorate
