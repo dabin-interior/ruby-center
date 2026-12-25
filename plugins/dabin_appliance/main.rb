@@ -573,7 +573,7 @@ input:focus{outline:2px solid #8fb2f0;border-color:#8fb2f0}
     </div>
   </div>
 </div>
-<div class="foot"><button class="clr" onclick="combo=[];sel=-1;render();">모두 지우기</button><button onclick="sketchup.cancel()">취소</button><button class="ok" id="okb" onclick="ok()">확인</button></div>
+<div class="foot"><button class="clr" onclick="combo=[];sel=-1;render();">모두 지우기</button><button onclick="sketchup.cancel()">닫기</button><button class="ok" id="okb" onclick="ok()">확인</button></div>
 <script>
 var rows=#{rows},cols=#{Parts::COLORS.to_json},combo=#{combo},sel=-1;
 function menuOf(r){return r.fs?'fs':r.brand;}   // 메뉴: 삼성(키친핏) · LG(Fit & Max·빌트인) · 프리스탠딩(두 회사)
@@ -741,7 +741,7 @@ document.addEventListener('keydown',function(e){if(e.key=='Escape')sketchup.canc
             'hinge' => u['hinge'].to_s == 'R' ? 'R' : 'L', 'c1' => u['c1'].to_s.gsub(/[^a-z]/, ''), 'c2' => u['c2'].to_s.gsub(/[^a-z]/, '') }
         end
         Sketchup.write_default(DICT, 'combo', list.empty? ? '' : list.to_json.gsub('"', "'"))
-        dlg.close
+        Sketchup.focus if Sketchup.respond_to?(:focus)          # 확인을 눌러도 창은 닫지 않는다 (넣을 때마다 다시 열지 않게)
         Sketchup.active_model.select_tool(PlaceTool.new)
       end
       dlg.add_action_callback('kind') { |_ctx, k| dlg.close; DabinAppliance.open_kind(k) }
