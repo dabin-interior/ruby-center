@@ -542,9 +542,58 @@ module DabinLibrary
     end
 
     # 소스를 놓을 자리. p: 마우스가 가리킨 점, n: 벽 면이 방을 보는 방향(벽이 아니면 nil), back: 뒤 방향 번호, embed: 벽 속으로 들어갈 깊이
-    def self.frame(defn, p, n, back, embed, rec = nil, ceil = false)
+    # 닿은 면에 붙는 소스인가: :top = 천장에 다는 것(윗면이 붙는 면 — 다운라이트·환풍기 등), :back = 벽에 붙이는 것(뒷면이 붙는 면 — 수건걸이 등), nil = 세워 두는 것(가구·세면대·수전 등, 예전 방식)
+    STICK_BACK = /걸이|벽등|월패드|콘센트|스위치|욕조수전|해바라기|거울|액자|시계|선반/.freeze unless defined?(STICK_BACK)
+    def self.stick(tab, name)
+      return :top if memo(tab, name)['below']
+      return :back if tab.to_s =~ STICK_BACK
+      nil
+    end
+
+    # 천장에 다는 소스(:top)에서 붙는 면(z = 0) 위로 올라온 몸통 → { embed: 면 속으로 들어가는 깊이, box: 몸통 상자 } (몸통이 없으면 nil = 뚫지 않는다)
+    def self.top_rec(defn)
+      # 소스넣기(조명 루비)가 만든 다운라이트·멀티 매입등·시스템에어컨은 그 루비가 천장 타공을 알아서 내고 메운다 → 여기서 또 뚫지 않는다
+      return nil if defined?(::DabinLight) && %w[down multi ac].include?(defn.get_attribute('DabinLight', 'light').to_s)
       b = defn.bounds
+      base = [[0.0, b.min.z.to_f].max, b.max.z.to_f].min
+      return nil if b.max.z.to_f - base < 2.0 * MM
+      pts = points(defn).select { |q| q.z.to_f > base + 0.5 * MM }
+      return nil if pts.size < 3
+      xs = pts.map { |q| q.x.to_f }; ys = pts.map { |q| q.y.to_f }
+      return nil if xs.max - xs.min < 2.0 * MM || ys.max - ys.min < 2.0 * MM
+      { back: 0, embed: b.max.z.to_f - base, box: [[xs.min, ys.min, base], [xs.max, ys.max, b.max.z.to_f]] }
+    end
+
+    # 천장에 다는 소스(:top)를 닿은 면(천장·벽·바닥 어디든)에 붙인다: 소스의 윗면(z = 0)이 그 면에 닿고, 마우스 자리가 소스의 가운데. Tab 으로 그 면 위에서 90도씩 돈다
+    def self.frame_top(defn, p, n, back)
+      b = defn.bounds
+      into = Geom::Vector3d.new(-n.x, -n.y, -n.z); into.normalize!
+      ref = into.z.abs < 0.7 ? Geom::Vector3d.new(0, 0, 1) : Geom::Vector3d.new(0, 1, 0)
+      d = ref % into
+      up = Geom::Vector3d.new(ref.x - into.x * d, ref.y - into.y * d, ref.z - into.z * d)
+      up.normalize!
+      o = Geom::Point3d.new(0, 0, 0)
+      up = up.transform(Geom::Transformation.rotation(o, into, (back % 4) * Math::PI / 2.0)) if back % 4 != 0
+      right = into.cross(up)
+      lm = Geom::Vector3d.new(0, 0, 1); lu = Geom::Vector3d.new(0, 1, 0); lr = lm.cross(lu)
+      rot = Geom::Transformation.axes(o, right, into, up) * Geom::Transformation.axes(o, lr, lm, lu).inverse
+      cs = (0..7).map { |i| b.corner(i).transform(rot) }
+      du = cs.map { |q| Geom::Vector3d.new(q.x, q.y, q.z) % right }
+      dv = cs.map { |q| Geom::Vector3d.new(q.x, q.y, q.z) % up }
+      base = [[0.0, b.min.z.to_f].max, b.max.z.to_f].min          # 붙는 면: 소스의 z = 0 (소스가 전부 그 위나 아래에 있으면 가까운 끝)
+      pv = Geom::Vector3d.new(p.x, p.y, p.z)
+      a = (pv % right) - (du.min + du.max) / 2.0; c = (pv % into) - base; e = (pv % up) - (dv.min + dv.max) / 2.0
+      shift = Geom::Vector3d.new(right.x * a + into.x * c + up.x * e, right.y * a + into.y * c + up.y * e, right.z * a + into.z * c + up.z * e)
+      tr = Geom::Transformation.translation(shift) * rot
+      { tr: tr, into: into, right: right, up: up, corners: (0..7).map { |i| b.corner(i).transform(tr) }, center: true }
+    end
+
+    def self.frame(defn, p, n, back, embed, rec = nil, ceil = false, stick = nil)
+      b = defn.bounds
+      return frame_top(defn, p, n, back) if n && stick == :top
       return frame_flat(defn, p, n, back, embed, rec) if n && rec && n.z.abs >= 0.3
+      # 벽에 붙이는 소스(:back)를 바닥·천장 같은 면에 대면: 뒷면이 그 면에 붙는다 (세워서 저장된 것만 — 눕혀 저장된 것은 원래 바닥에 놓인 모양 그대로)
+      return frame_flat(defn, p, n, back, 0.0, { back: back % 4 }) if n && !rec && stick == :back && n.z.abs >= 0.3 && back % 8 < 4
       up = Geom::Vector3d.new(0, 0, 1)
       if n
         into = Geom::Vector3d.new(-n.x, -n.y, 0); into.normalize!
@@ -977,9 +1026,10 @@ module DabinLibrary
     end
 
     # 실제로 넣기. 돌려주는 값: [넣은 소스, 뚫은 겹 수]
-    def self.put(model, defn, p, n, back, rec, ceil = false)
+    def self.put(model, defn, p, n, back, rec, ceil = false, stick = nil)
+      rec = top_rec(defn) if n && stick == :top          # 천장에 다는 소스: 면 위로 올라온 몸통이 있으면 그 자리를 뚫는다 (지우면 다시 메워진다)
       embed = (n && rec) ? rec[:embed] : 0.0
-      fr = frame(defn, p, n, back, embed, rec, ceil)
+      fr = frame(defn, p, n, back, embed, rec, ceil, stick)
       inst = model.active_entities.add_instance(defn, model.edit_transform.inverse * fr[:tr])
       holes = 0
       if n && rec
@@ -1006,6 +1056,7 @@ module DabinLibrary
       def initialize(defn, tab, name)
         @defn = defn; @tab = tab; @name = name
         @rec = name.include?('매립') ? Place.recess(defn) : nil
+        @stick = @rec ? nil : Place.stick(tab, name)          # 닿은 면에 붙는 소스인가 (:top 천장용 / :back 벽용 / nil 세워 두는 것)
         saved = Place.memo(tab, name)['back']
         @back = saved.is_a?(Integer) ? saved % 8 : (@rec ? @rec[:back] : guess)
       end
@@ -1034,7 +1085,7 @@ module DabinLibrary
       end
 
       def help
-        Sketchup.status_text = "소스 보관함 — #{@name}: 벽 면에 대면 벽 앞으로 붙습니다#{@rec ? ' (매립형: 벽·상판 등 닿은 면 속으로 몸통이 들어가고 그 면을 뚫습니다)' : ''}. 클릭 = 넣기 · Tab = 방향 바꾸기 (지금 #{@back + 1}/8, 1~4 세운 채 돌리기 · 5~8 눕혀 저장된 것 세워 붙이기) · Esc/스페이스 = 그만"
+        Sketchup.status_text = "소스 보관함 — #{@name}: #{@stick ? '벽·천장·바닥 어디든 닿은 면에 붙습니다' : '벽 면에 대면 벽 앞으로 붙습니다'}#{@rec ? ' (매립형: 벽·상판 등 닿은 면 속으로 몸통이 들어가고 그 면을 뚫습니다)' : ''}. 클릭 = 넣기 · Tab = 방향 바꾸기 (지금 #{@back + 1}/8, 1~4 세운 채 돌리기 · 5~8 눕혀 저장된 것 세워 붙이기) · Esc/스페이스 = 그만"
       end
 
       def onSetCursor
@@ -1057,7 +1108,7 @@ module DabinLibrary
             nn.normalize!
             seen = nn % view.camera.direction > 0 ? nn.reverse : nn          # 보고 있는 쪽을 향한 면 방향
             @ceil = seen.z < -0.7                                             # 아래를 보는 면 = 천장
-            if nn.z.abs < 0.3 || @rec                              # 매립형은 벽뿐 아니라 상판·바닥·천장처럼 닿은 면 어디든 붙어서 뚫는다
+            if nn.z.abs < 0.3 || @rec || @stick                    # 매립형과 면에 붙는 소스는 벽뿐 아니라 상판·바닥·천장처럼 닿은 면 어디든 붙는다
               nn.reverse! if nn % view.camera.direction > 0       # 보고 있는 쪽이 방 쪽
               n = nn
             end
@@ -1072,17 +1123,44 @@ module DabinLibrary
           end
         end
         @wall = n
-        @fr = Place.frame(@defn, @ip.position, n, @back, (n && @rec) ? @rec[:embed] : 0.0, @rec, @ceil)
+        @fr = Place.frame(@defn, @ip.position, n, @back, (n && @rec) ? @rec[:embed] : 0.0, @rec, @ceil, @stick)
+        @gaps = gaps(view, @ip.position, n)
       rescue StandardError => e
         DabinLibrary.log("자리 찾기 오류: #{e.class}: #{e.message}")
         @fr = nil
+        @gaps = nil
       end
 
       def onMouseMove(_flags, x, y, view)
         @lx = x; @ly = y
         locate(view, x, y)
-        view.tooltip = @ip.tooltip if @ip.valid?
         view.invalidate
+      end
+
+      # 마우스 자리에서 그 공간의 끝(벽·바닥·천장·가구 등 처음 닿는 것)까지의 거리 네 방향. [[시작점, 끝점, 거리(mm)], …]
+      #   벽에 댔으면 그 벽 면을 따라 좌우·위아래, 바닥·천장이면 가로·세로
+      def gaps(view, p, n)
+        nv = n || Geom::Vector3d.new(0, 0, 1)
+        o = p.offset(nv, 5.0 * MM)                                   # 면에서 살짝 떼고 잰다 (그 면 자체에 걸리지 않게)
+        if @fr && n
+          dirs = [@fr[:right], @fr[:right].reverse, @fr[:up], @fr[:up].reverse]
+        elsif nv.z.abs < 0.3
+          h = Geom::Vector3d.new(-nv.y, nv.x, 0); h.normalize!
+          dirs = [h, h.reverse, Geom::Vector3d.new(0, 0, 1), Geom::Vector3d.new(0, 0, -1)]
+        else
+          dirs = [Geom::Vector3d.new(1, 0, 0), Geom::Vector3d.new(-1, 0, 0), Geom::Vector3d.new(0, 1, 0), Geom::Vector3d.new(0, -1, 0)]
+        end
+        out = []
+        dirs.each do |d|
+          r = view.model.raytest([o, d])
+          next unless r
+          dist = o.distance(r[0]).to_f
+          next if dist < 1.0 * MM
+          out << [o, r[0], (dist / MM).round]
+        end
+        out
+      rescue StandardError
+        []
       end
 
       def onKeyDown(key, _repeat, _flags, view)
@@ -1142,6 +1220,21 @@ module DabinLibrary
           view.line_width = 3
           view.draw(GL_LINE_LOOP, ring)
         end
+        unless (@gaps || []).empty?          # 그 공간의 끝까지 치수 (빨간 선과 숫자)
+          red = Sketchup::Color.new(215, 50, 40)
+          view.line_width = 2
+          view.line_stipple = ''
+          view.drawing_color = red
+          view.draw(GL_LINES, @gaps.flat_map { |g| [g[0], g[1]] })
+          @gaps.each do |g|
+            sg = view.screen_coords(Geom::Point3d.linear_combination(0.5, g[0], 0.5, g[1]))
+            begin
+              view.draw_text(Geom::Point3d.new(sg.x + 6, sg.y - 16, 0), g[2].to_s, color: red, size: 13, bold: true)
+            rescue StandardError
+              view.draw_text(Geom::Point3d.new(sg.x + 6, sg.y - 16, 0), g[2].to_s)
+            end
+          end
+        end
         mid = Geom::Point3d.linear_combination(0.5, f4[0], 0.5, f4[2])
         sc = view.screen_coords(mid)
         begin
@@ -1166,7 +1259,7 @@ module DabinLibrary
             inst = model.active_entities.add_instance(@defn, model.edit_transform.inverse * @fr[:tr]); holes = 0
             DabinLibrary.log('세면대 수전 구멍에 맞춰 넣음')
           else
-            inst, holes = Place.put(model, @defn, @ip.position, @wall, @back, @rec, @ceil)
+            inst, holes = Place.put(model, @defn, @ip.position, @wall, @back, @rec, @ceil, @stick)
           end
           model.commit_operation
           model.selection.clear
