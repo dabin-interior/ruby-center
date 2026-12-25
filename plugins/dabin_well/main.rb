@@ -328,7 +328,8 @@ module DabinWell
       soften(e, {})
       g.material = nil          # 색 없이 만든다 (한 번 칠하면 칠해진다)
       g.name = '등박스 몰딩'
-      g.layer = model.layers['몰딩'] || model.layers.add('몰딩')
+      rtag = DabinWell.wood? ? '목공' : '몰딩'          # 목공으로 넣는 것은 목공 태그로
+      g.layer = model.layers[rtag] || model.layers.add(rtag)
       settle_rim(model, g, cx, cy, zc - md, w, l, mw)
       g
     end
@@ -774,6 +775,7 @@ module DabinWell
       begin
         Builder.build(model, hit)
         Builder.build_rim(model, hit) if DabinWell.finish == 'film'
+        DabinWell.record(model, hit) if DabinWell.wood?
         model.commit_operation
         # 정말 파였는지 확인: 가운데를 올려다봐서 깊이만큼 위에 면이 있어야 한다
         up = model.raytest([Geom::Point3d.new(hit[:pt].x, hit[:pt].y, hit[:pt].z.to_f - 30.0 * MM), Geom::Vector3d.new(0, 0, 1)])
@@ -984,7 +986,36 @@ load();
     end
   end
 
+  # 목공 루비의 [우물천장] 버튼으로 연 것인가: 그렇게 넣은 우물천장은 모델에 기록해 둔다 → 제안서의 목공 쪽에 나온다.
+  #   우물천장 버튼으로 직접 넣은 것은 기록하지 않는다 (제안서에 예전처럼 나온다)
+  def self.wood?
+    @wood ? true : false
+  end
+
+  def self.start_wood
+    @wood_next = true
+    start
+  end
+
+  # 넣은 우물천장 기록 (자리 · 크기 · 종류 · 마감, mm). 넣기와 같은 되돌리기 묶음 안에서 적는다 → 되돌리면 기록도 같이 없어진다
+  def self.record(model, hit)
+    require 'json'
+    list = begin
+      JSON.parse(model.get_attribute(DICT, 'wells', '[]').to_s)
+    rescue StandardError
+      []
+    end
+    list = [] unless list.is_a?(Array)
+    list << { 'x' => (hit[:pt].x.to_f / MM).round(1), 'y' => (hit[:pt].y.to_f / MM).round(1), 'z' => (hit[:pt].z.to_f / MM).round(1),
+              'w' => get('w'), 'l' => get('l'), 'd' => get('d'), 'r' => get('r'), 'kind' => kind.to_s, 'finish' => finish.to_s, 'wood' => true }
+    model.set_attribute(DICT, 'wells', list.to_json)
+  rescue StandardError => e
+    log("우물천장 기록 오류: #{e.class}: #{e.message}")
+  end
+
   def self.start
+    @wood = @wood_next ? true : false
+    @wood_next = false
     set('w', 2000.0); set('l', 2000.0)          # 버튼으로 열 때는 늘 가로·세로 2000 에서 시작한다 (지난번 크기를 이어 쓰지 않는다)
     Panel.show
   rescue StandardError => e
