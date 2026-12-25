@@ -1,5 +1,5 @@
 {
-  "published": "2026-12-25 13:05",
+  "published": "2026-12-25 21:47",
   "plugins": [
     {
       "id": "dabin_appliance",
@@ -96,11 +96,15 @@
         ],
         [
           "dabin_arch/main.rb",
-          "4dac0ba850ffe62e828a8a72447ef02829a424fd",
-          32547
+          "80aab443dfae450e4f951c3056a9b954e741d1ec",
+          33436
         ]
       ],
       "log": [
+        [
+          "2026-12-25 21:47",
+          "목공에서 넣으면 제안서 목공 쪽에 표시"
+        ],
         [
           "2026-12-22 17:23",
           "묶음 키를 넣었는데도 아치게이트가 키를 따로 묻던 현상을 고쳤습니다"
@@ -124,11 +128,15 @@
         ],
         [
           "dabin_baseboard/main.rb",
-          "264957aee5a2fa186404868e6aa2dadc78c7a221",
-          74693
+          "cd9098e1ee1f42d40d6ee3741732cb03ba86b68e",
+          75573
         ]
       ],
       "log": [
+        [
+          "2026-12-25 21:47",
+          "목공에서 넣으면 제안서 목공 쪽에 표시"
+        ],
         [
           "2026-12-23 10:33",
           "Shift 가 바뀌었습니다. Shift 를 누른 채 마우스를 옮기면, 잡혀 있던 걸레받이·몰딩이 마우스가 가리키는 면·선·점까지 그쪽으로만 늘어납니다 (전에는 양옆으로 방 끝까지 갔습니다)."
@@ -179,6 +187,11 @@
           "dabin_center/icons/dabin_doorfit.png",
           "7242b670a0f52023f7390ed3550bc1093846e68c",
           16039
+        ],
+        [
+          "dabin_center/icons/dabin_finish.png",
+          "c3268388b2075d2f5eeb347b879e7e6812715032",
+          9939
         ],
         [
           "dabin_center/icons/dabin_furniture.png",
@@ -259,6 +272,11 @@
           "dabin_center/icons/dabin_well.png",
           "da3b986551da189f43f37e748d81c1e3636f7b72",
           16400
+        ],
+        [
+          "dabin_center/icons/dabin_woodwork.png",
+          "4e68fb73b230598c39046784c416163261b33c8c",
+          15474
         ],
         [
           "dabin_center/lic.rb",
@@ -563,11 +581,154 @@
           "dabin_doorfit/tool.rb",
           "158afee14a75ea4d220f4f787bec59c07bab65d5",
           104926
+        ]
+      ]
+    },
+    {
+      "id": "dabin_finish",
+      "name": "마감재",
+      "desc": "실제 도배지·마루·타일 제품을 실제 크기 그대로 면에 입힙니다.",
+      "files": [
+        [
+          "dabin_finish.rb",
+          "63bed9ecfcb9caab33fe26ceed7ce80b145d858b",
+          907
         ],
         [
-          "dabin_doorfit/tool_백업_1223.rb.bak",
-          "5925b0a72e25ff873606a7d215c9ef2223336ba9",
-          102743
+          "dabin_finish/cursor.png",
+          "f63dca17a197548a41ec19808e525575d2a5f3b2",
+          7072
+        ],
+        [
+          "dabin_finish/icon.png",
+          "df6aeef7ffe272f699e610e38845098cac6e7e12",
+          6009
+        ],
+        [
+          "dabin_finish/icon_s.png",
+          "eaefac2e5062ee990236df0791ca2364bd23641d",
+          5990
+        ],
+        [
+          "dabin_finish/main.rb",
+          "202f0f02f6788c31df5545e53f6dbd2fee4f0ed1",
+          111875
+        ],
+        [
+          "dabin_finish/textures_1.pak",
+          "f446c443ba0e7584a9426547a9a5164c193b1dcc",
+          19985012
+        ],
+        [
+          "dabin_finish/textures_10.pak",
+          "64e64046ee05580ff2dd684c9307088c3d78b787",
+          1673052
+        ],
+        [
+          "dabin_finish/textures_11.pak",
+          "443d5ae3d0a54d856c8f8bc96ca002c336235218",
+          28785413
+        ],
+        [
+          "dabin_finish/textures_12.pak",
+          "2a09b89851d0937144aaad12951ecd1689f4f7c0",
+          9886560
+        ],
+        [
+          "dabin_finish/textures_13.pak",
+          "bafe3cb1cbdf0a22074a4735d4e0ee31348feb75",
+          23240012
+        ],
+        [
+          "dabin_finish/textures_14.pak",
+          "1624afe7751afcc2542fc2273ccd1f4185241f9f",
+          31745273
+        ],
+        [
+          "dabin_finish/textures_15.pak",
+          "e5b3a29fd30fb4c020a218465ddb96b682646955",
+          16011643
+        ],
+        [
+          "dabin_finish/textures_16.pak",
+          "4a070c07d77a42e197ba624a176836411253027c",
+          22262084
+        ],
+        [
+          "dabin_finish/textures_17.pak",
+          "3e0e594a2544163e2c0521cdf13d6a49e35da408",
+          11039548
+        ],
+        [
+          "dabin_finish/textures_18.pak",
+          "a206bd9d21592c79155c8529052417d74d5565de",
+          16866824
+        ],
+        [
+          "dabin_finish/textures_19.pak",
+          "42fe00f8feaf46fea39cdc13f027305cc5894ec5",
+          16598703
+        ],
+        [
+          "dabin_finish/textures_2.pak",
+          "c79a5dbe2237e4d5b0c3baeb4d2e306ed1c37902",
+          20727416
+        ],
+        [
+          "dabin_finish/textures_20.pak",
+          "8cc6ac8e6cf7a02ac363843a42c1ef58e380dff9",
+          16715620
+        ],
+        [
+          "dabin_finish/textures_21.pak",
+          "a4c46a43dc1356dcb489ad4e1af3f891c3829f8a",
+          16114921
+        ],
+        [
+          "dabin_finish/textures_22.pak",
+          "d3862867cf6e4af9b7da24c431f7fd732231290f",
+          4262920
+        ],
+        [
+          "dabin_finish/textures_23.pak",
+          "d15df649a5dd3e360efbeaa6aa6081d96ba42cb9",
+          247107
+        ],
+        [
+          "dabin_finish/textures_3.pak",
+          "f6a8d02a384478ad460285426560239965693e55",
+          20643209
+        ],
+        [
+          "dabin_finish/textures_4.pak",
+          "7bcf88aca94b91fa6ca8bf7d4b6852b7e5d9d9ba",
+          20468004
+        ],
+        [
+          "dabin_finish/textures_5.pak",
+          "4e72007dc86db26cd11cd6a4bb3452b2ef319b33",
+          7300195
+        ],
+        [
+          "dabin_finish/textures_6.pak",
+          "8a8fc6355a72d0994680bd91a9dcb8c00eab3c6a",
+          5901209
+        ],
+        [
+          "dabin_finish/textures_7.pak",
+          "e72a865bd8358a6e3ffdade26e1bc60eb6c25c2e",
+          17563261
+        ],
+        [
+          "dabin_finish/textures_8.pak",
+          "2a2d5a7d79361366c0b1f5c83c6fcb2875adad1d",
+          1902800
+        ]
+      ],
+      "log": [
+        [
+          "2026-12-25 21:47",
+          "설치센터에 추가 (마감재 — 텍스처 포함) · 페인트통으로 칠할 때 가리킨 것만 칠해지게"
         ]
       ]
     },
@@ -583,8 +744,8 @@
         ],
         [
           "dabin_furniture/closet.rb",
-          "b5ce054f0bd46649e62dcbfe8cb1c2c1f2ac24a0",
-          169088
+          "41af4b1ec07b2b4f9a52ca85cfed153520b25813",
+          170824
         ],
         [
           "dabin_furniture/cursor.png",
@@ -608,13 +769,13 @@
         ],
         [
           "dabin_furniture/lower.rb",
-          "a249b94b715cfb929da546ecd1237a06c2030b4a",
-          158377
+          "8b16847c130f881684e1bf1042c765d27e8fce65",
+          172977
         ],
         [
           "dabin_furniture/main.rb",
-          "3810e897d0f48821b93c437aa86e9cebe9c6ae35",
-          66280
+          "eaa027374836c096044096abe3b28e7b9d11e8ae",
+          66624
         ],
         [
           "dabin_furniture/parts.rb",
@@ -668,8 +829,8 @@
         ],
         [
           "dabin_furniture/tall.rb",
-          "61c636b6953e0b887249ec73586364273953a4ae",
-          97438
+          "7640f115dcd7ef6c391608168bc7e62aca8a3d53",
+          103822
         ],
         [
           "dabin_furniture/tex/alu_hairline.png",
@@ -693,11 +854,15 @@
         ],
         [
           "dabin_furniture/upper.rb",
-          "a85fec59a6851aff6a118e4795d5c30edbbb868e",
-          57202
+          "1fbde997b8953142c9b80adbcd4d3a52a6262a66",
+          58216
         ]
       ],
       "log": [
+        [
+          "2026-12-25 21:47",
+          "끝 라운드 마감 추가 (EP 끝을 둥글게, 하부장은 상판도) · 싱크볼은 소스 보관함 '싱크볼' 탭에서 고르기 · 하부장·아일랜드 설정창을 1 모양 → 2 칸 → 3 기기·마감 순서로 정리"
+        ],
         [
           "2026-12-23 10:33",
           "붙박이장 통 안을 나눌 수 있습니다. 통마다 '안 나눔 / 아래만 반으로 / 세로로 반'을 고르고, 그림에서 나눈 칸을 눌러 칸마다 옷봉·선반·속서랍을 따로 정합니다. 아래만 나눌 때는 아래 칸 높이도 바꿀 수 있습니다. 아래 칸에 속서랍을 넣으면 가로 칸막이가 서랍 바로 위로 자동으로 맞춰집니다. '문 숨기기'를 누르면 붙박이장을 정면에서 보도록 화면이 돌아갑니다. 붙박이장 안쪽은 처음부터 한솔 페즈크림 색으로 만들어집니다(무늬가 루비에 들어 있음). 설정창을 키우면 그림도 같이 커집니다. / 화장대를 넣었습니다. 붙박이장 통마다 '화장대: 서랍형 / 의자형'과 '노출 / 매립(문 안에)'을 고를 수 있고, 가구 창에 '화장대' 탭이 따로 생겨 박스 하나를 화장대로 만들 수 있습니다(몰딩 3종 · 양쪽 EP 선택). 열린 칸은 양옆·천장·뒷면이 EP 이고 옆 통의 문이 EP 앞날을 덮습니다. 거울 문은 스텐 프레임에 밑에서 여는 방식, 의자형은 바닥까지 비어 있습니다. 매립은 같은 화장대 앞에 문이 달립니다. / 가구 창 탭 줄 오른쪽에 'EP 문 앞 / 문 뒤' 버튼이 생겼습니다. 문 앞 = EP 가 문 면까지 나와 정면에서 보이고, 문 뒤 = EP 가 문 뒤에서 끝나고 문이 EP 앞날을 덮습니다. 상부장·하부장·키큰장·붙박이장·화장대에 함께 적용됩니다. / 붙박이장·상부장 그림에서 통을 끌어 다른 통 사이로 옮길 수 있습니다(하부장처럼). 문 앞으로 나온 화장대 옆 EP 는 맨 위까지 올라가고 위 몰딩이 EP 에서 끊깁니다. 반통에 화장대를 넣으면 거울 문과 문이 1짝입니다. / 붙박이장은 가구 버튼을 누르거나 하나를 만들고 나면 빈 화면에서 시작합니다('+ 통 추가'로 하나씩, '자동'으로 한 번에). 통을 고르고 Delete 를 누르면 그 통이 빠집니다. 반통도 끌어서 옮길 수 있고, 한 짝 문의 손잡이는 장 가운데 쪽에 달립니다. / 화장대 세부 설정이 생겼습니다(상단 칸 높이 · 거울 문 수 · 상판에서 띄움 · 상판 높이 · 서랍 단 수). 화장대 통은 EP 를 덧대지 않고 통 옆판 자체가 겉 색입니다. 매립 서랍은 25 더 들어가고 가로 손잡이가 달리며, 의자형 상판 서랍은 아래 문과 같은 짝 수로 나뉩니다. / 만들어 둔 붙박이장·화장대·키큰장·상부장을 가구 켠 상태에서 클릭하면 만들 때 설정이 그대로 떠서 고칠 수 있음 (이번 버전부터 만든 가구만) / 화장대 통 옆판 = EP 한 장 (끝 통이 화장대면 끝 EP 를 따로 두지 않음), 서랍형·의자형 모두 옆판이 바닥까지 / 화장대 상단 칸에 사면 목대 + 가운데 선반, EP 문 앞일 때 옆판이 맨 위까지 온전한 판 / 설정창이 떠 있으면 선택 도구로 만든 가구를 클릭하기만 해도 고치기로 들어감 / 탭을 누르거나 박스를 고르거나 스페이스를 눌러도 설정창이 깜빡이지 않음 (여섯 탭이 창 하나를 같이 씀) / 신발장 탭 추가 — 통마다 오픈장·중간 서랍(밑을 잡아 여는)·우산칸, 하부 띄움, 하부·오픈장 간접등, 오픈장 높이 조절, 오픈장 위아래 문 손잡이/목찬넬 선택 / 탭 줄 아래 '가구 인식' 버튼 — 누른 뒤 박스나 만든 가구를 클릭. 네모 박스(면 6개, ㄱ·ㄷ자)만 박스로 인식 / 신발장 오픈장을 문 한 칸씩 옆으로 넓히기(+ 한 칸 추가), 통 사이 이음선 없이 한 장으로, 목찬넬 ㄴ자, 우산꽂이 폭 조절, 콘센트는 오픈장 뒷벽에 / 문·EP 모서리 굴림(제로조인트 엣지)을 뺌 — 모든 판이 네모 상자라 밀기/끌기가 됨 / 신발장 — 한 통에 문 두 짝, 중간 서랍은 문 안쪽 속서랍(자리·크기 조절), 우산꽂이 폭·높이, 반통 추가 버튼, 선반은 모든 통이 같은 높이 눈금, 오픈장 콘센트는 뺌 / 신발장 ㄱ자 코너(휠라 18, 상부장도 18) · 하부 띄움 코너는 EP 가 바닥까지 · 현관 바닥 단차를 알아보고 좌대/EP 를 낮은 바닥까지 / ㄱ자 박스는 클릭만으로 나누지 않고 만들 때 나눔 · 다음 다리는 먼저 만든 가구의 문 면까지만 인식 · 박스를 클릭하면 자동으로 채운 미리보기 · 만든 뒤에도 설정이 그대로 남음 / 가구 인식으로 만든 가구를 클릭하면 만들 때 설정이 뜸(신발장 포함) · 그림에 문짝 폭 표시 / 아일랜드 탭 추가 — 하부장 칸(문장·서랍·싱크볼·인덕션·식기세척기·로봇청소기장) 그대로, 뒤쪽 바의자 자리 · 끝 자리 · 뒤쪽에도 문(양면) · 옆 마감(상판 내림/EP/없음) / 박스를 고르기 전의 예시 화면을 없애고 탭 · 가구 인식 버튼만 · ㄷ자 하부장의 남은 다리는 먼저 만든 다리 앞에서부터 인식 · 초기화 버튼 / 아일랜드 뒤쪽 사용(의자 자리 폭 100 단위 + 나머지 수납) · 거실 쪽 그림 · 걸레받이/목찬넬 있음·없음(하부장에도) · 하부장도 뒤쪽(거실 쪽) 사용 / 가구창 버튼이 안 눌리던 것 고침 · 창의 X 를 누르면 가구가 완전히 꺼짐"
@@ -835,8 +1000,8 @@
         ],
         [
           "dabin_library/main.rb",
-          "cc34dc44b34d8c86db6ae3a1748b782993f7f79e",
-          81107
+          "bd46069b6191cdcbb0d410eda71d72c362d11731",
+          84936
         ],
         [
           "dabin_library/sources/_renamed.json",
@@ -1144,6 +1309,351 @@
           282124
         ],
         [
+          "dabin_library/sources/스위치/르그랑 아테오 스위치 국내형 1구 화이트.json",
+          "cb78a0c5c5ad29c86c54e5ad7a879403d48c56fe",
+          23
+        ],
+        [
+          "dabin_library/sources/스위치/르그랑 아테오 스위치 국내형 1구 화이트.png",
+          "7517f555b44289345d591f6366a63f23cb7ecda3",
+          161713
+        ],
+        [
+          "dabin_library/sources/스위치/르그랑 아테오 스위치 국내형 1구 화이트.skp",
+          "c29ef4baea775b4bd6cd24177c2712a1eb6de971",
+          23047
+        ],
+        [
+          "dabin_library/sources/스위치/르그랑 아테오 스위치 국내형 2구 화이트.json",
+          "cb78a0c5c5ad29c86c54e5ad7a879403d48c56fe",
+          23
+        ],
+        [
+          "dabin_library/sources/스위치/르그랑 아테오 스위치 국내형 2구 화이트.png",
+          "10d6779e4368c722bb762046f064aba35705a4c8",
+          162885
+        ],
+        [
+          "dabin_library/sources/스위치/르그랑 아테오 스위치 국내형 2구 화이트.skp",
+          "821eb386c3ce53ac82c31612109205f831528b2e",
+          26250
+        ],
+        [
+          "dabin_library/sources/스위치/르그랑 아테오 스위치 국내형 3구 화이트.json",
+          "cb78a0c5c5ad29c86c54e5ad7a879403d48c56fe",
+          23
+        ],
+        [
+          "dabin_library/sources/스위치/르그랑 아테오 스위치 국내형 3구 화이트.png",
+          "d8f564b1480d63f962a0a066b97543e5c43a1f0b",
+          164025
+        ],
+        [
+          "dabin_library/sources/스위치/르그랑 아테오 스위치 국내형 3구 화이트.skp",
+          "909714436d45323895ab7aa86e84c2870c05ef98",
+          29103
+        ],
+        [
+          "dabin_library/sources/스위치/르그랑 아테오 스위치 국내형 4구 화이트.json",
+          "cb78a0c5c5ad29c86c54e5ad7a879403d48c56fe",
+          23
+        ],
+        [
+          "dabin_library/sources/스위치/르그랑 아테오 스위치 국내형 4구 화이트.png",
+          "ccbb354e9bdc36eb6a72f8ea9b3c8df14e7fa730",
+          167162
+        ],
+        [
+          "dabin_library/sources/스위치/르그랑 아테오 스위치 국내형 4구 화이트.skp",
+          "88cff2630eefb6f46cc486a32fb08c6bf76e8e74",
+          33742
+        ],
+        [
+          "dabin_library/sources/스위치/르그랑 아테오 스위치 국내형 5구 화이트.json",
+          "cb78a0c5c5ad29c86c54e5ad7a879403d48c56fe",
+          23
+        ],
+        [
+          "dabin_library/sources/스위치/르그랑 아테오 스위치 국내형 5구 화이트.png",
+          "2ac169494e1487a8200c3971c0aad15fd26f3814",
+          168544
+        ],
+        [
+          "dabin_library/sources/스위치/르그랑 아테오 스위치 국내형 5구 화이트.skp",
+          "7a583f4b884d1a0fb345b3f65d396d5ad4ae74f1",
+          36681
+        ],
+        [
+          "dabin_library/sources/스위치/르그랑 아테오 스위치 국내형 6구 화이트.json",
+          "cb78a0c5c5ad29c86c54e5ad7a879403d48c56fe",
+          23
+        ],
+        [
+          "dabin_library/sources/스위치/르그랑 아테오 스위치 국내형 6구 화이트.png",
+          "a0571c00f41263f590f59ff5b109d5b539071f6f",
+          169272
+        ],
+        [
+          "dabin_library/sources/스위치/르그랑 아테오 스위치 국내형 6구 화이트.skp",
+          "5bbf86817e59981bc1001c50fcd7178aa8d67bca",
+          39110
+        ],
+        [
+          "dabin_library/sources/스위치/르그랑 아테오 스위치 유럽형 2모듈 1구 화이트.json",
+          "cb78a0c5c5ad29c86c54e5ad7a879403d48c56fe",
+          23
+        ],
+        [
+          "dabin_library/sources/스위치/르그랑 아테오 스위치 유럽형 2모듈 1구 화이트.png",
+          "20583851f70ddeca694e2e52c61fe7bf755e3410",
+          162902
+        ],
+        [
+          "dabin_library/sources/스위치/르그랑 아테오 스위치 유럽형 2모듈 1구 화이트.skp",
+          "a869cc74ef9a138acb2bbeda278334c81011e507",
+          23710
+        ],
+        [
+          "dabin_library/sources/스위치/르그랑 아테오 스위치 유럽형 3모듈 3구 화이트.json",
+          "cb78a0c5c5ad29c86c54e5ad7a879403d48c56fe",
+          23
+        ],
+        [
+          "dabin_library/sources/스위치/르그랑 아테오 스위치 유럽형 3모듈 3구 화이트.png",
+          "0bd222c82f033da5bd5fd7ec7daef606499c8523",
+          162152
+        ],
+        [
+          "dabin_library/sources/스위치/르그랑 아테오 스위치 유럽형 3모듈 3구 화이트.skp",
+          "d94a95e45eedf2a06232320992c5c778dff9523b",
+          29144
+        ],
+        [
+          "dabin_library/sources/스위치/르그랑 아테오 스위치 유럽형 4모듈 4구 화이트.json",
+          "cb78a0c5c5ad29c86c54e5ad7a879403d48c56fe",
+          23
+        ],
+        [
+          "dabin_library/sources/스위치/르그랑 아테오 스위치 유럽형 4모듈 4구 화이트.png",
+          "dd9aa6d0426e314f46687515d991a3d237305e6e",
+          161707
+        ],
+        [
+          "dabin_library/sources/스위치/르그랑 아테오 스위치 유럽형 4모듈 4구 화이트.skp",
+          "b85148ba05e1e3ee78ea3d02ebbcd232ec07c50f",
+          30441
+        ],
+        [
+          "dabin_library/sources/스위치/르그랑 아테오 스위치 유럽형 6모듈 5구 화이트.json",
+          "76a1c23b0817d3b7aa4fc86215172febbf3d797a",
+          20
+        ],
+        [
+          "dabin_library/sources/스위치/르그랑 아테오 스위치 유럽형 6모듈 5구 화이트.png",
+          "4f8fadff0a2068b53f418765ece6d1e95f42b6d1",
+          160593
+        ],
+        [
+          "dabin_library/sources/스위치/르그랑 아테오 스위치 유럽형 6모듈 5구 화이트.skp",
+          "2ab949db5214a1bc61b3280247ac395e049f17e7",
+          31284
+        ],
+        [
+          "dabin_library/sources/스위치/르그랑 아테오 스위치 유럽형 6모듈 6구 화이트.json",
+          "76a1c23b0817d3b7aa4fc86215172febbf3d797a",
+          20
+        ],
+        [
+          "dabin_library/sources/스위치/르그랑 아테오 스위치 유럽형 6모듈 6구 화이트.png",
+          "c367b3a6e023e3d67073e2ba8a74a8981d292950",
+          160652
+        ],
+        [
+          "dabin_library/sources/스위치/르그랑 아테오 스위치 유럽형 6모듈 6구 화이트.skp",
+          "b6045c8255e129f25acdd9a55d7d813d856806c7",
+          33960
+        ],
+        [
+          "dabin_library/sources/스위치/르그랑 아펠라 스위치 1구 매트크림.json",
+          "cb78a0c5c5ad29c86c54e5ad7a879403d48c56fe",
+          23
+        ],
+        [
+          "dabin_library/sources/스위치/르그랑 아펠라 스위치 1구 매트크림.png",
+          "2e674e62e3f38d38b94de7f83d4eadf53ed0f6f3",
+          162438
+        ],
+        [
+          "dabin_library/sources/스위치/르그랑 아펠라 스위치 1구 매트크림.skp",
+          "6080a36063054ee2c5e6736cf2fab770bea0c117",
+          20558
+        ],
+        [
+          "dabin_library/sources/스위치/르그랑 아펠라 스위치 1구 화이트.json",
+          "cb78a0c5c5ad29c86c54e5ad7a879403d48c56fe",
+          23
+        ],
+        [
+          "dabin_library/sources/스위치/르그랑 아펠라 스위치 1구 화이트.png",
+          "8256ef1b94986dd80cbb263d0264813526898fd3",
+          163200
+        ],
+        [
+          "dabin_library/sources/스위치/르그랑 아펠라 스위치 1구 화이트.skp",
+          "28d2d6f5b3d569a56ac56be988c67b16c47e8bf5",
+          20380
+        ],
+        [
+          "dabin_library/sources/스위치/르그랑 아펠라 스위치 2구 매트크림.json",
+          "cb78a0c5c5ad29c86c54e5ad7a879403d48c56fe",
+          23
+        ],
+        [
+          "dabin_library/sources/스위치/르그랑 아펠라 스위치 2구 매트크림.png",
+          "d35f6682aad7bf5087be9029c8991bd6a987b9f0",
+          164110
+        ],
+        [
+          "dabin_library/sources/스위치/르그랑 아펠라 스위치 2구 매트크림.skp",
+          "999f8adac0e38c0e0fb2c95fb04f83fc85d19b97",
+          23808
+        ],
+        [
+          "dabin_library/sources/스위치/르그랑 아펠라 스위치 2구 화이트.json",
+          "cb78a0c5c5ad29c86c54e5ad7a879403d48c56fe",
+          23
+        ],
+        [
+          "dabin_library/sources/스위치/르그랑 아펠라 스위치 2구 화이트.png",
+          "3baf36a3d7d61613befccfdcb7dedfdd7c38d1b8",
+          164653
+        ],
+        [
+          "dabin_library/sources/스위치/르그랑 아펠라 스위치 2구 화이트.skp",
+          "7b0172725063221c6f16910f0931f6a9ace15ea0",
+          23647
+        ],
+        [
+          "dabin_library/sources/스위치/르그랑 아펠라 스위치 3구 매트크림.json",
+          "cb78a0c5c5ad29c86c54e5ad7a879403d48c56fe",
+          23
+        ],
+        [
+          "dabin_library/sources/스위치/르그랑 아펠라 스위치 3구 매트크림.png",
+          "be9ce13418edcdd742e08d40eed3e61fb7c9ecdd",
+          165496
+        ],
+        [
+          "dabin_library/sources/스위치/르그랑 아펠라 스위치 3구 매트크림.skp",
+          "46d5f02d0d11307e6bd9eb7f8bce3e1d8f4ac74d",
+          27119
+        ],
+        [
+          "dabin_library/sources/스위치/르그랑 아펠라 스위치 3구 화이트.json",
+          "cb78a0c5c5ad29c86c54e5ad7a879403d48c56fe",
+          23
+        ],
+        [
+          "dabin_library/sources/스위치/르그랑 아펠라 스위치 3구 화이트.png",
+          "8bee1af8c6239b694f6bf929ce909f25a3e9a0a7",
+          165664
+        ],
+        [
+          "dabin_library/sources/스위치/르그랑 아펠라 스위치 3구 화이트.skp",
+          "ee54bf0dc50e56c4fcedb74bfd3229497617798c",
+          26935
+        ],
+        [
+          "dabin_library/sources/스위치/르그랑 아펠라 스위치 4구 매트크림.json",
+          "cb78a0c5c5ad29c86c54e5ad7a879403d48c56fe",
+          23
+        ],
+        [
+          "dabin_library/sources/스위치/르그랑 아펠라 스위치 4구 매트크림.png",
+          "10a7b22ca355958403452ef17d445d8cdbd012d0",
+          169059
+        ],
+        [
+          "dabin_library/sources/스위치/르그랑 아펠라 스위치 4구 매트크림.skp",
+          "9c1e4887133cb69440fc678185425ed6fa69f5ac",
+          32316
+        ],
+        [
+          "dabin_library/sources/스위치/르그랑 아펠라 스위치 4구 화이트.json",
+          "cb78a0c5c5ad29c86c54e5ad7a879403d48c56fe",
+          23
+        ],
+        [
+          "dabin_library/sources/스위치/르그랑 아펠라 스위치 4구 화이트.png",
+          "9cc365c3e9128d1b9e840476d89f2d90fff662f8",
+          168295
+        ],
+        [
+          "dabin_library/sources/스위치/르그랑 아펠라 스위치 4구 화이트.skp",
+          "90923c2a2fda6400af854df0e042037380770a32",
+          32133
+        ],
+        [
+          "dabin_library/sources/스위치/르그랑 아펠라 스위치 5구 매트크림.json",
+          "cb78a0c5c5ad29c86c54e5ad7a879403d48c56fe",
+          23
+        ],
+        [
+          "dabin_library/sources/스위치/르그랑 아펠라 스위치 5구 매트크림.png",
+          "8f76ffbda808d952af6012d272c31c13e2bca903",
+          170560
+        ],
+        [
+          "dabin_library/sources/스위치/르그랑 아펠라 스위치 5구 매트크림.skp",
+          "54531adea64c21a7f6db308c12b9361f008937ec",
+          35499
+        ],
+        [
+          "dabin_library/sources/스위치/르그랑 아펠라 스위치 5구 화이트.json",
+          "cb78a0c5c5ad29c86c54e5ad7a879403d48c56fe",
+          23
+        ],
+        [
+          "dabin_library/sources/스위치/르그랑 아펠라 스위치 5구 화이트.png",
+          "fe3ca8d384b7106e253902795d86052e0ce6a4b6",
+          169636
+        ],
+        [
+          "dabin_library/sources/스위치/르그랑 아펠라 스위치 5구 화이트.skp",
+          "76a8a76555a6bc4df020fe4c584c5b23a70a3a32",
+          35353
+        ],
+        [
+          "dabin_library/sources/스위치/르그랑 아펠라 스위치 6구 매트크림.json",
+          "cb78a0c5c5ad29c86c54e5ad7a879403d48c56fe",
+          23
+        ],
+        [
+          "dabin_library/sources/스위치/르그랑 아펠라 스위치 6구 매트크림.png",
+          "faf361a9eb3c1fd0594b6c11b29a22e65ebd2dc2",
+          171652
+        ],
+        [
+          "dabin_library/sources/스위치/르그랑 아펠라 스위치 6구 매트크림.skp",
+          "e8214cad1cc81c796eb1a1573594a730ff2d32fe",
+          38388
+        ],
+        [
+          "dabin_library/sources/스위치/르그랑 아펠라 스위치 6구 화이트.json",
+          "cb78a0c5c5ad29c86c54e5ad7a879403d48c56fe",
+          23
+        ],
+        [
+          "dabin_library/sources/스위치/르그랑 아펠라 스위치 6구 화이트.png",
+          "9838d2014cfe2c385e55d495c88c642eea3df22d",
+          170171
+        ],
+        [
+          "dabin_library/sources/스위치/르그랑 아펠라 스위치 6구 화이트.skp",
+          "95368799f56435dbabc59e471828875b204b619c",
+          38249
+        ],
+        [
           "dabin_library/sources/시스템에어컨/LG 휘센 1Way 거실용.json",
           "d424f2d890eb286b541614595ffd1e454a4f0bb1",
           24
@@ -1172,6 +1682,81 @@
           "dabin_library/sources/시스템에어컨/LG 휘센 1Way 방용.skp",
           "682f3e2ad42a3562c73335b3184a9f32d26d9f45",
           193117
+        ],
+        [
+          "dabin_library/sources/식탁/일룸 블릭 세라믹 식탁 1200폭 의자 4 세트 1196x746x740.json",
+          "76a1c23b0817d3b7aa4fc86215172febbf3d797a",
+          20
+        ],
+        [
+          "dabin_library/sources/식탁/일룸 블릭 세라믹 식탁 1200폭 의자 4 세트 1196x746x740.png",
+          "881d972495c69353b8d87215282a2fe4b81ff91c",
+          25968
+        ],
+        [
+          "dabin_library/sources/식탁/일룸 블릭 세라믹 식탁 1200폭 의자 4 세트 1196x746x740.skp",
+          "6f5830439b9ba89f51b0d675bc0d6c1fb9bcef66",
+          1838410
+        ],
+        [
+          "dabin_library/sources/식탁/일룸 블릭 세라믹 식탁 1400폭 의자 4 세트 1395x795x740.json",
+          "76a1c23b0817d3b7aa4fc86215172febbf3d797a",
+          20
+        ],
+        [
+          "dabin_library/sources/식탁/일룸 블릭 세라믹 식탁 1400폭 의자 4 세트 1395x795x740.png",
+          "4fb573e2b3bb9a7215d0a60587eb4e5e2289eb3e",
+          21916
+        ],
+        [
+          "dabin_library/sources/식탁/일룸 블릭 세라믹 식탁 1400폭 의자 4 세트 1395x795x740.skp",
+          "68865a4da7a1434df9ff1827d80c4f1ec23fc26e",
+          1830164
+        ],
+        [
+          "dabin_library/sources/식탁/일룸 블릭 세라믹 식탁 1600폭 의자 4 세트 1595x795x740.json",
+          "76a1c23b0817d3b7aa4fc86215172febbf3d797a",
+          20
+        ],
+        [
+          "dabin_library/sources/식탁/일룸 블릭 세라믹 식탁 1600폭 의자 4 세트 1595x795x740.png",
+          "15fcad7e35b10f027b07ebf6478e267b14103d21",
+          18366
+        ],
+        [
+          "dabin_library/sources/식탁/일룸 블릭 세라믹 식탁 1600폭 의자 4 세트 1595x795x740.skp",
+          "0237c1fd728f818812d0082dd483dbf815469bfb",
+          1830457
+        ],
+        [
+          "dabin_library/sources/식탁/일룸 블릭 세라믹 식탁 1800폭 의자 6 세트 1795x795x740.json",
+          "76a1c23b0817d3b7aa4fc86215172febbf3d797a",
+          20
+        ],
+        [
+          "dabin_library/sources/식탁/일룸 블릭 세라믹 식탁 1800폭 의자 6 세트 1795x795x740.png",
+          "7673bc0766ca92a9720ffc9cdd23bfca8f62e568",
+          20167
+        ],
+        [
+          "dabin_library/sources/식탁/일룸 블릭 세라믹 식탁 1800폭 의자 6 세트 1795x795x740.skp",
+          "1ce037c856f06af36e5aead793b6ad60b8c35437",
+          2213421
+        ],
+        [
+          "dabin_library/sources/식탁/일룸 블릭 세라믹 식탁 900폭 의자 2 세트 896x746x740.json",
+          "76a1c23b0817d3b7aa4fc86215172febbf3d797a",
+          20
+        ],
+        [
+          "dabin_library/sources/식탁/일룸 블릭 세라믹 식탁 900폭 의자 2 세트 896x746x740.png",
+          "07a7cb1c4a9a51fb928696edb8038be11315bfba",
+          26196
+        ],
+        [
+          "dabin_library/sources/식탁/일룸 블릭 세라믹 식탁 900폭 의자 2 세트 896x746x740.skp",
+          "bc198265bcbffba4cbbfec347dd43f053776ca06",
+          1451818
         ],
         [
           "dabin_library/sources/식탁등/멜린우드 1등 펜던트 B타입.json",
@@ -1354,19 +1939,124 @@
           87556
         ],
         [
+          "dabin_library/sources/싱크볼/백조 깜뽀르테 760 싱크볼.json",
+          "76a1c23b0817d3b7aa4fc86215172febbf3d797a",
+          20
+        ],
+        [
+          "dabin_library/sources/싱크볼/백조 깜뽀르테 760 싱크볼.png",
+          "9130fbe8cfb85e7b98aaa7018dcedf1843703053",
+          174449
+        ],
+        [
+          "dabin_library/sources/싱크볼/백조 깜뽀르테 760 싱크볼.skp",
+          "93a85bb7f0529b70ffa5aaf94d538792bd93a325",
+          594961
+        ],
+        [
+          "dabin_library/sources/싱크볼/백조 깜뽀르테 800 싱크볼.json",
+          "76a1c23b0817d3b7aa4fc86215172febbf3d797a",
+          20
+        ],
+        [
+          "dabin_library/sources/싱크볼/백조 깜뽀르테 800 싱크볼.png",
+          "d392cc900fdafcbe7233ee62be11c21804e5fd6d",
+          173690
+        ],
+        [
+          "dabin_library/sources/싱크볼/백조 깜뽀르테 800 싱크볼.skp",
+          "215e1f1f137bdf821c244ac55992b58bd2f3cd36",
+          603251
+        ],
+        [
+          "dabin_library/sources/싱크볼/백조 깜뽀르테 860 싱크볼.json",
+          "76a1c23b0817d3b7aa4fc86215172febbf3d797a",
+          20
+        ],
+        [
+          "dabin_library/sources/싱크볼/백조 깜뽀르테 860 싱크볼.png",
+          "8ee5806d6040d920072502ba0e24a2b20e53a60c",
+          173117
+        ],
+        [
+          "dabin_library/sources/싱크볼/백조 깜뽀르테 860 싱크볼.skp",
+          "b82cb3d0e21ee587be1df9275960e9c3c517677d",
+          598908
+        ],
+        [
+          "dabin_library/sources/싱크볼/백조 깜뽀르테 960 싱크볼.json",
+          "76a1c23b0817d3b7aa4fc86215172febbf3d797a",
+          20
+        ],
+        [
+          "dabin_library/sources/싱크볼/백조 깜뽀르테 960 싱크볼.png",
+          "e652f423c26ece2fe8a6745f2ae91eb4ba0810ca",
+          172228
+        ],
+        [
+          "dabin_library/sources/싱크볼/백조 깜뽀르테 960 싱크볼.skp",
+          "fdfbb046ed2f9c37bd52c3b6b8b7c2a52dc3c450",
+          597662
+        ],
+        [
+          "dabin_library/sources/양변기/아메리칸스탠다드 리니어 투피스 양변기 C410500T C310500A.json",
+          "76a1c23b0817d3b7aa4fc86215172febbf3d797a",
+          20
+        ],
+        [
+          "dabin_library/sources/양변기/아메리칸스탠다드 리니어 투피스 양변기 C410500T C310500A.png",
+          "2b02f879ae504e37e09522bb1ddfaea978719b18",
+          136646
+        ],
+        [
+          "dabin_library/sources/양변기/아메리칸스탠다드 리니어 투피스 양변기 C410500T C310500A.skp",
+          "8499a903b58076627587c88ff96396b049765053",
+          1509795
+        ],
+        [
+          "dabin_library/sources/양변기/아메리칸스탠다드 웨이브 S 스퀘어 투피스 양변기 C437500T C319500A.json",
+          "76a1c23b0817d3b7aa4fc86215172febbf3d797a",
+          20
+        ],
+        [
+          "dabin_library/sources/양변기/아메리칸스탠다드 웨이브 S 스퀘어 투피스 양변기 C437500T C319500A.png",
+          "eca1ff8c2b05961446d27157e4eae7852db8f7a0",
+          136791
+        ],
+        [
+          "dabin_library/sources/양변기/아메리칸스탠다드 웨이브 S 스퀘어 투피스 양변기 C437500T C319500A.skp",
+          "81ee321f1256e5fc8e59bae6abb5641c4ebce7ee",
+          1553768
+        ],
+        [
           "dabin_library/sources/양변기/아메리칸스탠다드 웨이브R 라운드 투피스 양변기 C319500A.json",
-          "63d4214a84b682877cf059faa64228c6ff042228",
-          10
+          "76a1c23b0817d3b7aa4fc86215172febbf3d797a",
+          20
         ],
         [
           "dabin_library/sources/양변기/아메리칸스탠다드 웨이브R 라운드 투피스 양변기 C319500A.png",
-          "a86c3859e34866948542967dfe800b3d915d7c8c",
-          21870
+          "003b15972ba11fbff91714fa7f2dc21b4b387018",
+          136830
         ],
         [
           "dabin_library/sources/양변기/아메리칸스탠다드 웨이브R 라운드 투피스 양변기 C319500A.skp",
-          "6671c6b8a03bb3fbd0df47fa41cda7e9635c7ff8",
-          676214
+          "0edc676d715945bc20e3934a363ba17d00c11a66",
+          1744613
+        ],
+        [
+          "dabin_library/sources/양변기/아메리칸스탠다드 초이스 투피스 양변기 C410000T C310000A.json",
+          "76a1c23b0817d3b7aa4fc86215172febbf3d797a",
+          20
+        ],
+        [
+          "dabin_library/sources/양변기/아메리칸스탠다드 초이스 투피스 양변기 C410000T C310000A.png",
+          "0feea777362821f4ac92d24678c28632fc26ae3c",
+          136564
+        ],
+        [
+          "dabin_library/sources/양변기/아메리칸스탠다드 초이스 투피스 양변기 C410000T C310000A.skp",
+          "7e3586f7b47914371fc054fb1acfa22569d886b5",
+          1625755
         ],
         [
           "dabin_library/sources/엣지등/10인치 원형 발코니등.json",
@@ -1819,6 +2509,261 @@
           105636
         ],
         [
+          "dabin_library/sources/콘센트/르그랑 아테오 매립 8P 랜 단자 국내형 화이트.json",
+          "d4cdb9052b40ad63258c2742103ee4475e925e17",
+          37
+        ],
+        [
+          "dabin_library/sources/콘센트/르그랑 아테오 매립 8P 랜 단자 국내형 화이트.png",
+          "d78a14c2810fab8acabf9ee3f726aa8baa5c7a03",
+          162089
+        ],
+        [
+          "dabin_library/sources/콘센트/르그랑 아테오 매립 8P 랜 단자 국내형 화이트.skp",
+          "4c4ac4eeef5fe4da5a46e9b382a5f9a655950e07",
+          24021
+        ],
+        [
+          "dabin_library/sources/콘센트/르그랑 아테오 매립 8P 랜 단자 유럽형 화이트.json",
+          "d4cdb9052b40ad63258c2742103ee4475e925e17",
+          37
+        ],
+        [
+          "dabin_library/sources/콘센트/르그랑 아테오 매립 8P 랜 단자 유럽형 화이트.png",
+          "98f9d2b0e199b36e2a022223ecda89d957959b87",
+          163890
+        ],
+        [
+          "dabin_library/sources/콘센트/르그랑 아테오 매립 8P 랜 단자 유럽형 화이트.skp",
+          "3e0801b8c92a91434691ed98f4568a0301cea6d8",
+          24606
+        ],
+        [
+          "dabin_library/sources/콘센트/르그랑 아테오 매립 콘센트 국내형 1구 화이트.json",
+          "d4cdb9052b40ad63258c2742103ee4475e925e17",
+          37
+        ],
+        [
+          "dabin_library/sources/콘센트/르그랑 아테오 매립 콘센트 국내형 1구 화이트.png",
+          "264b88b885c68813e8c80df4fb2db19f60b2cc06",
+          166752
+        ],
+        [
+          "dabin_library/sources/콘센트/르그랑 아테오 매립 콘센트 국내형 1구 화이트.skp",
+          "7aaf49f7baf0aa55b47e50dc21dfa840e89091a2",
+          48944
+        ],
+        [
+          "dabin_library/sources/콘센트/르그랑 아테오 매립 콘센트 국내형 2구 화이트.json",
+          "d4cdb9052b40ad63258c2742103ee4475e925e17",
+          37
+        ],
+        [
+          "dabin_library/sources/콘센트/르그랑 아테오 매립 콘센트 국내형 2구 화이트.png",
+          "536ce13bdeb8d999712363c7f1d7344e134a2909",
+          173615
+        ],
+        [
+          "dabin_library/sources/콘센트/르그랑 아테오 매립 콘센트 국내형 2구 화이트.skp",
+          "79a468c0daa30b61516a026f8189e6d71a62c55d",
+          76119
+        ],
+        [
+          "dabin_library/sources/콘센트/르그랑 아테오 매립 콘센트 국내형 4구 화이트.json",
+          "d4cdb9052b40ad63258c2742103ee4475e925e17",
+          37
+        ],
+        [
+          "dabin_library/sources/콘센트/르그랑 아테오 매립 콘센트 국내형 4구 화이트.png",
+          "ad00ac8f295d1c2aff9c657373c8593dd96719f3",
+          183559
+        ],
+        [
+          "dabin_library/sources/콘센트/르그랑 아테오 매립 콘센트 국내형 4구 화이트.skp",
+          "9530013a6e0ca092750f3e8b7f498b691c9d923a",
+          127092
+        ],
+        [
+          "dabin_library/sources/콘센트/르그랑 아테오 매립 콘센트 유럽형 1구 화이트.json",
+          "d4cdb9052b40ad63258c2742103ee4475e925e17",
+          37
+        ],
+        [
+          "dabin_library/sources/콘센트/르그랑 아테오 매립 콘센트 유럽형 1구 화이트.png",
+          "d54fb815776cfcbe35726ea5f3139d2aa527d1e1",
+          169603
+        ],
+        [
+          "dabin_library/sources/콘센트/르그랑 아테오 매립 콘센트 유럽형 1구 화이트.skp",
+          "df8a0d581255c84dc8a35e83e1c2fb521aecbd74",
+          50989
+        ],
+        [
+          "dabin_library/sources/콘센트/르그랑 아테오 매립 콘센트 유럽형 2구 화이트.json",
+          "d4cdb9052b40ad63258c2742103ee4475e925e17",
+          37
+        ],
+        [
+          "dabin_library/sources/콘센트/르그랑 아테오 매립 콘센트 유럽형 2구 화이트.png",
+          "21b208fe3c4d817fae316c65b6e0463502e9f3ec",
+          168636
+        ],
+        [
+          "dabin_library/sources/콘센트/르그랑 아테오 매립 콘센트 유럽형 2구 화이트.skp",
+          "9eb61db1690a31f27572606e3767812032f42b57",
+          73445
+        ],
+        [
+          "dabin_library/sources/콘센트/르그랑 아펠라 매립 8P 랜 단자 매트크림.json",
+          "20c3fb81a1d49641eabc0548bc8b694d1111c658",
+          37
+        ],
+        [
+          "dabin_library/sources/콘센트/르그랑 아펠라 매립 8P 랜 단자 매트크림.png",
+          "73a2baa509e134b992eb36ef88799f29db10e9ac",
+          161533
+        ],
+        [
+          "dabin_library/sources/콘센트/르그랑 아펠라 매립 8P 랜 단자 매트크림.skp",
+          "ff7a0e5c88e40ccb71ab811a7daeb876b89fcc2f",
+          20279
+        ],
+        [
+          "dabin_library/sources/콘센트/르그랑 아펠라 매립 8P 랜 단자 화이트.json",
+          "20c3fb81a1d49641eabc0548bc8b694d1111c658",
+          37
+        ],
+        [
+          "dabin_library/sources/콘센트/르그랑 아펠라 매립 8P 랜 단자 화이트.png",
+          "a93f0931f9a48a1bf5e3b319ac27ade056b179b2",
+          162287
+        ],
+        [
+          "dabin_library/sources/콘센트/르그랑 아펠라 매립 8P 랜 단자 화이트.skp",
+          "0ea4f7d10f0699f83f1b57ae4d55a74d07d82b7f",
+          19699
+        ],
+        [
+          "dabin_library/sources/콘센트/르그랑 아펠라 매립 콘센트 1구 매트크림.json",
+          "20c3fb81a1d49641eabc0548bc8b694d1111c658",
+          37
+        ],
+        [
+          "dabin_library/sources/콘센트/르그랑 아펠라 매립 콘센트 1구 매트크림.png",
+          "3bbf71fc254ad4d0406975818020e18acdc0ebd9",
+          164691
+        ],
+        [
+          "dabin_library/sources/콘센트/르그랑 아펠라 매립 콘센트 1구 매트크림.skp",
+          "86de066eb3c36927542a4e0f51afcb960b6b7136",
+          41482
+        ],
+        [
+          "dabin_library/sources/콘센트/르그랑 아펠라 매립 콘센트 1구 화이트.json",
+          "20c3fb81a1d49641eabc0548bc8b694d1111c658",
+          37
+        ],
+        [
+          "dabin_library/sources/콘센트/르그랑 아펠라 매립 콘센트 1구 화이트.png",
+          "e6669b3d8d0adf4079c70fcb485befe07dbc680b",
+          165777
+        ],
+        [
+          "dabin_library/sources/콘센트/르그랑 아펠라 매립 콘센트 1구 화이트.skp",
+          "781997ac9709f7ba951afebc8d756da120a1c3f1",
+          41312
+        ],
+        [
+          "dabin_library/sources/콘센트/르그랑 아펠라 매립 콘센트 2구 가로형 매트크림.json",
+          "20c3fb81a1d49641eabc0548bc8b694d1111c658",
+          37
+        ],
+        [
+          "dabin_library/sources/콘센트/르그랑 아펠라 매립 콘센트 2구 가로형 매트크림.png",
+          "46a0ac0677c5c8799283f561cbde0e72cc21b0c1",
+          168870
+        ],
+        [
+          "dabin_library/sources/콘센트/르그랑 아펠라 매립 콘센트 2구 가로형 매트크림.skp",
+          "1dcb1174a283539d7f9e8510ce7f5dcee51855b9",
+          67930
+        ],
+        [
+          "dabin_library/sources/콘센트/르그랑 아펠라 매립 콘센트 2구 가로형 화이트.json",
+          "20c3fb81a1d49641eabc0548bc8b694d1111c658",
+          37
+        ],
+        [
+          "dabin_library/sources/콘센트/르그랑 아펠라 매립 콘센트 2구 가로형 화이트.png",
+          "11d229b93ca346b2f3476d34764d4387ca745199",
+          170797
+        ],
+        [
+          "dabin_library/sources/콘센트/르그랑 아펠라 매립 콘센트 2구 가로형 화이트.skp",
+          "0df38933d22cea79714f3546a5f419ef9d192257",
+          66780
+        ],
+        [
+          "dabin_library/sources/콘센트/르그랑 아펠라 매립 콘센트 2구 매트크림.json",
+          "20c3fb81a1d49641eabc0548bc8b694d1111c658",
+          37
+        ],
+        [
+          "dabin_library/sources/콘센트/르그랑 아펠라 매립 콘센트 2구 매트크림.png",
+          "c5b41c4d32c526bb9d238a303241d49b16034ee4",
+          170533
+        ],
+        [
+          "dabin_library/sources/콘센트/르그랑 아펠라 매립 콘센트 2구 매트크림.skp",
+          "1e8faeff1c486275ebac8d588daee41c55dde6e6",
+          68407
+        ],
+        [
+          "dabin_library/sources/콘센트/르그랑 아펠라 매립 콘센트 2구 화이트.json",
+          "20c3fb81a1d49641eabc0548bc8b694d1111c658",
+          37
+        ],
+        [
+          "dabin_library/sources/콘센트/르그랑 아펠라 매립 콘센트 2구 화이트.png",
+          "b76272549729cfa4f9d153001da09053c51dba17",
+          171870
+        ],
+        [
+          "dabin_library/sources/콘센트/르그랑 아펠라 매립 콘센트 2구 화이트.skp",
+          "c8fbfb179137efb590e80b3ef4f679ce6788fa22",
+          67088
+        ],
+        [
+          "dabin_library/sources/콘센트/르그랑 아펠라 매립 콘센트 4구 매트크림.json",
+          "20c3fb81a1d49641eabc0548bc8b694d1111c658",
+          37
+        ],
+        [
+          "dabin_library/sources/콘센트/르그랑 아펠라 매립 콘센트 4구 매트크림.png",
+          "ccd638da2d023390a541027a615ea4b146d9a0a3",
+          180223
+        ],
+        [
+          "dabin_library/sources/콘센트/르그랑 아펠라 매립 콘센트 4구 매트크림.skp",
+          "ca846c732ceb1f1f99ba5c7f1acaadb762c7b1b4",
+          121259
+        ],
+        [
+          "dabin_library/sources/콘센트/르그랑 아펠라 매립 콘센트 4구 화이트.json",
+          "20c3fb81a1d49641eabc0548bc8b694d1111c658",
+          37
+        ],
+        [
+          "dabin_library/sources/콘센트/르그랑 아펠라 매립 콘센트 4구 화이트.png",
+          "50e73a93b80e8291f44256961983f1f8b0e2f8f4",
+          180286
+        ],
+        [
+          "dabin_library/sources/콘센트/르그랑 아펠라 매립 콘센트 4구 화이트.skp",
+          "f73a790cfd74227f9f07a41f953d572927a89bf0",
+          119960
+        ],
+        [
           "dabin_library/sources/해바라기 수전/비반트 무광니켈 해바라기샤워기 DOT N4001.json",
           "27fc704fe024046b538c166267557b76bf0b18dd",
           11
@@ -2246,8 +3191,8 @@
         ],
         [
           "dabin_proposal/main.rb",
-          "87191ef12f8adca42ead1d037e87966be60751aa",
-          252134
+          "52b2b7dc204b582e2e9c4d29eff091e0a2ecba32",
+          290306
         ],
         [
           "dabin_proposal/scene.png",
@@ -2268,6 +3213,12 @@
           "dabin_proposal/tag_cursor.png",
           "4c975b6435d5b4014d764f8a8f31c84226d60acb",
           6965
+        ]
+      ],
+      "log": [
+        [
+          "2026-12-25 21:47",
+          "목공 쪽 추가 (작업마다 정면 사진 · 위치 · 색상) · 조명 배치도는 조명만 · 가구 안의 보관함 소스도 장면에 표기"
         ]
       ]
     },
@@ -2758,6 +3709,16 @@
           1079
         ],
         [
+          "dabin_wall_tracer/icons/deco_16.png",
+          "d16d806ba814444283e13ae7b9dd16fbf3d6d9a6",
+          6303
+        ],
+        [
+          "dabin_wall_tracer/icons/deco_24.png",
+          "e5dfb2c3d8d32401df5d42a3be61654518cd3d1e",
+          6532
+        ],
+        [
           "dabin_wall_tracer/icons/plan_16.png",
           "0c59e83d46ac418358b97da81998169ba80def1c",
           6539
@@ -2779,8 +3740,19 @@
         ],
         [
           "dabin_wall_tracer/main.rb",
-          "3cee578d9b26e1aee5c9a21a84c85c7ef298e3a0",
-          35036
+          "fee043fcd21cd45d8977253ec2aa25453cb3bd37",
+          42956
+        ],
+        [
+          "dabin_wall_tracer/tex/apt_wall.png",
+          "b711739276a8eb3ac21a7d14d8ce0df19d10430d",
+          191994
+        ]
+      ],
+      "log": [
+        [
+          "2026-12-25 21:47",
+          "벽 꾸미기 버튼 추가 (벽 맨 윗면 짙은 회색 · 외벽은 아파트 외벽 무늬)"
         ]
       ]
     },
@@ -2801,8 +3773,182 @@
         ],
         [
           "dabin_well/main.rb",
-          "16e7fb260f541a7249c605bc310c910ceb244041",
-          46510
+          "de4a9a0f4d059c3860d57744798fddfb3d15e96c",
+          47936
+        ]
+      ],
+      "log": [
+        [
+          "2026-12-25 21:47",
+          "목공에서 넣으면 제안서 목공 쪽에 표시"
+        ]
+      ]
+    },
+    {
+      "id": "dabin_woodwork",
+      "name": "목공",
+      "desc": "벽에 그려 둔 네모를 클릭하면 그 크기대로 TV 반매립 벽을 만듭니다. 디자인 3가지, 벽 끝 라운드, 필름(메지)·도장 마감을 고를 수 있습니다.",
+      "files": [
+        [
+          "dabin_woodwork.rb",
+          "54e551dfb0c752273bc8f4f20763c76bfb0e5eb2",
+          1051
+        ],
+        [
+          "dabin_woodwork/btn_arch_a.png",
+          "ed277d974acd4345f1a6e26d1ffddb15b4c80aa1",
+          18800
+        ],
+        [
+          "dabin_woodwork/btn_arch_h.png",
+          "0a191fcf55786c7c3f46da415ecba43ecd540730",
+          22973
+        ],
+        [
+          "dabin_woodwork/btn_arch_n.png",
+          "42af21d294e8a709a935a552f60232912239ec44",
+          22668
+        ],
+        [
+          "dabin_woodwork/btn_base_a.png",
+          "b5d49995a613ff3e71b483fb9a153914d0439ad1",
+          17841
+        ],
+        [
+          "dabin_woodwork/btn_base_h.png",
+          "b7b8616ece5f1a3b418c5bf7a50d49b09ea64196",
+          21397
+        ],
+        [
+          "dabin_woodwork/btn_base_n.png",
+          "71e653961cbf6fc435b2b555dee80bc47d34bde6",
+          20983
+        ],
+        [
+          "dabin_woodwork/btn_close_h.png",
+          "b8cecd467abfb091e29a84903b51d80bce4c7ecf",
+          11773
+        ],
+        [
+          "dabin_woodwork/btn_close_n.png",
+          "629d2a241f296e0c4c61f2f1f6217932ab0b7411",
+          11946
+        ],
+        [
+          "dabin_woodwork/btn_insul_a.png",
+          "0d5fc63fea75323d27ae48bcbb428d43e0d1876d",
+          17525
+        ],
+        [
+          "dabin_woodwork/btn_insul_h.png",
+          "53ac6d646cb1c0a2487560d5e1b172d745bd3eec",
+          20527
+        ],
+        [
+          "dabin_woodwork/btn_insul_n.png",
+          "2f657c94e3978c2d8aa573dc62fd260a3da6856a",
+          20156
+        ],
+        [
+          "dabin_woodwork/btn_mould_a.png",
+          "8c121394fa781b6ba481ab3a521a6275cb6bbf96",
+          16669
+        ],
+        [
+          "dabin_woodwork/btn_mould_h.png",
+          "6ea6bb035727845b6241b61665a60b7fc4ebf8ba",
+          19313
+        ],
+        [
+          "dabin_woodwork/btn_mould_n.png",
+          "343521ad14d6d60f99886caeee2b45f5449ab541",
+          18768
+        ],
+        [
+          "dabin_woodwork/btn_tv_a.png",
+          "9f0a8f506a067df8bb29cda4372c62298439575f",
+          17517
+        ],
+        [
+          "dabin_woodwork/btn_tv_h.png",
+          "c99fda91029a8180a29c7dc4e46d3aca5d92437c",
+          20538
+        ],
+        [
+          "dabin_woodwork/btn_tv_n.png",
+          "a3ed8c78280c124b46e4740c5852f38083d2a855",
+          20137
+        ],
+        [
+          "dabin_woodwork/btn_wall_a.png",
+          "9b11015be3ee1bb0e4912defc7ba1d36948aa68b",
+          17156
+        ],
+        [
+          "dabin_woodwork/btn_wall_d.png",
+          "5252a9ec27ff20df9b184eebebb2f75ec04758f2",
+          17180
+        ],
+        [
+          "dabin_woodwork/btn_wall_h.png",
+          "df80ec8416808559a253d52012e038eda72aa08d",
+          20033
+        ],
+        [
+          "dabin_woodwork/btn_wall_n.png",
+          "7b40a9b4a1a5380a80188a6688bb702e97971b0e",
+          19523
+        ],
+        [
+          "dabin_woodwork/btn_well_a.png",
+          "74d92e1a6e52d7995d5168edc0ec8dc7f8f6290e",
+          18514
+        ],
+        [
+          "dabin_woodwork/btn_well_h.png",
+          "8497587020a641dd4d6fb0e7a47942b07b409e58",
+          22253
+        ],
+        [
+          "dabin_woodwork/btn_well_n.png",
+          "138997604233f4f5861cf7a1614accdfb3d1d4fd",
+          21900
+        ],
+        [
+          "dabin_woodwork/cursor.png",
+          "79ade183f40ba696f5a2377d47f892e5f292e7f5",
+          6649
+        ],
+        [
+          "dabin_woodwork/cursor_drag.png",
+          "ac581a2643135556d7135070a52fbdb30a973404",
+          6832
+        ],
+        [
+          "dabin_woodwork/icon.png",
+          "9564f1419579f7b89af7fd5abe83ab40970106c7",
+          7961
+        ],
+        [
+          "dabin_woodwork/insul_hatch.png",
+          "2c12a229445c3503dd264fddef3e28c7bad33380",
+          13389
+        ],
+        [
+          "dabin_woodwork/insul_pink.png",
+          "908666240797711fd4499e6d4248cb40ee48341e",
+          13162
+        ],
+        [
+          "dabin_woodwork/main.rb",
+          "afd0c3c5698735afe2f7fd69d9ca9cfac6c6296d",
+          69797
+        ]
+      ],
+      "log": [
+        [
+          "2026-12-25 21:47",
+          "새 루비 — TV 반매립 벽 · 가벽 · 단열 표시, 우물천장·아치게이트·몰딩·걸레받이를 목공으로 넣기"
         ]
       ]
     }
