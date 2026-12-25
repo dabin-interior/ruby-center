@@ -346,7 +346,7 @@ body{margin:0;font-family:'Malgun Gothic','Segoe UI',sans-serif;background:#eef1
     </div>
   </div>
 </div>
-<div class="foot"><button onclick="sketchup.cancel()">취소</button><button class="ok" onclick="sketchup.apply(sel)">확인</button></div>
+<div class="foot"><button onclick="sketchup.cancel()">닫기</button><button class="ok" onclick="sketchup.apply(sel)">확인</button></div>
 <script>
 var SHOT='#{shot}',ROWS=#{rows},GUIDE=#{GUIDE.to_json},GAP=#{GAP},sel='#{Tv.pick[:id]}',brand='';
 function el(i){return document.getElementById(i);}
@@ -400,7 +400,7 @@ render();
         dlg = @dlg
         dlg.add_action_callback('apply') do |_ctx, fam|
           Sketchup.write_default(DICT, 'tv_fam', Tv.find(fam)[:id])
-          dlg.close
+          Sketchup.focus if Sketchup.respond_to?(:focus)          # 확인을 눌러도 창은 닫지 않는다 (넣을 때마다 다시 열지 않게)
           Sketchup.active_model.select_tool(Tool.new)
         end
         dlg.add_action_callback('kind') { |_ctx, k| dlg.close; DabinAppliance.open_kind(k) }
