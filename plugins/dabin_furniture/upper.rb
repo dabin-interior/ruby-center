@@ -90,7 +90,11 @@ module DabinFurniture
       pt = out[:parts]
       cl = o[:cl]; cr = o[:cr]                                   # 코너 (sense 가 찾는다): { t: :butt, x: } = 옆 장 앞에서 시작 · { t: :blind, bw: } = 옆 장에 가려지는 멍장
       epl = o[:ep_l] && cl.nil?; epr = o[:ep_r] && cr.nil?
-      x0 = epl ? ET : 0.0; x1 = w - (epr ? ET : 0.0)
+      # 끝 라운드 (모든 가구 공통 설정): EP 가 있는 끝은 EP 자리에 폭 = 반지름인 둥근 기둥이 선다
+      rndl, rndr, rad = DabinFurniture.rounds(o)
+      rndl &&= epl; rndr &&= epr
+      ewl = rndl ? rad : ET; ewr = rndr ? rad : ET
+      x0 = epl ? ewl : 0.0; x1 = w - (epr ? ewr : 0.0)
       df = dd; dc = df - DT - BUMP
       # 코너 구조 (실제 싱크대처럼): 통끼리 바로 붙는다. 문 면에는 휠라 한 쪽씩만 붙어 안쪽 모서리에서 ㄱ자로 만난다.
       #   la/rb = 휠라가 시작하는 자리 · ca/cb = 끝 통의 옆판이 가는 자리 · 문은 x0..x1 에서 나눈다
@@ -109,7 +113,7 @@ module DabinFurniture
       end
       out[:span] = [sa, sb]
       if h < 300.0 then out[:error] = '박스가 낮습니다 (높이 300 이상).'
-      elsif x1 - x0 < 250.0 then out[:error] = (cl || cr) ? '코너를 빼면 남는 가로가 250 보다 좁습니다.' : '박스가 좁습니다 (가로 250 이상).'
+      elsif x1 - x0 < 250.0 then out[:error] = (cl || cr) ? '코너를 빼면 남는 가로가 250 보다 좁습니다.' : '박스가 좁습니다 (가로 250 이상).' + DabinFurniture.round_hint(rndl, rndr, rad)
       elsif dd < 200.0 then out[:error] = '박스가 얕습니다 (깊이 200 이상).'
       end
       return out if out[:error]
@@ -119,8 +123,9 @@ module DabinFurniture
       epb = DabinFurniture.respond_to?(:ep_back?) && DabinFurniture.ep_back?      # EP 를 문 뒤에 두면 EP 는 문 뒤에서 끝나고, 문이 EP 앞날까지 덮는다
       epd = epb ? df - DT - 2.0 : df
       epm = epb ? 2.0 - ET : GAP
-      pt << ['EP(왼쪽)', :ep, 0.0, ET, 0.0, epd, 0.0, h] if epl
-      pt << ['EP(오른쪽)', :ep, w - ET, w, 0.0, epd, 0.0, h] if epr
+      epml = rndl ? GAP : epm; epmr = rndr ? GAP : epm           # 둥근 EP 는 늘 문 앞선까지 나온다 (문이 덮지 않는다)
+      pt << (rndl ? ['EP(왼쪽) 라운드', :ep, 0.0, ewl, 0.0, df, 0.0, h, DabinFurniture.round_mark(:l, rad)] : ['EP(왼쪽)', :ep, 0.0, ET, 0.0, epd, 0.0, h]) if epl
+      pt << (rndr ? ['EP(오른쪽) 라운드', :ep, w - ewr, w, 0.0, df, 0.0, h, DabinFurniture.round_mark(:r, rad)] : ['EP(오른쪽)', :ep, w - ET, w, 0.0, epd, 0.0, h]) if epr
       pt << ['속몰딩', :mould, la, rb, df - DT - 18.0, df - DT, h - MH, h] if ml == 'in'
       pt << ['서라운딩 몰딩', :mould, la, rb, df - DT, df, h - MH, h] if ml == 'surround'
       pt << ['윗면 막음', :body, la, rb, 0.0, (ml == 'in' ? df - DT - 18.0 : df - DT), h - T, h] if ml != 'none'   # 윗면 막음: 몰딩이 있어도 장 위가 비어 보이지 않게 맨 위를 판으로 덮는다 (모든 가구 윗면 통일)
@@ -254,8 +259,8 @@ module DabinFurniture
         ns = [m['sh'], ((z1 - z0) / 150.0).floor - 1].min
         ns = 0 if ns < 0
         ns.times { |q| zz = z0 + (z1 - z0) * (q + 1) / (ns + 1.0); pt << ["#{tag} 선반 #{q + 1}", :body, ia, ib, BACK, dc - 20.0, zz - T / 2.0, zz + T / 2.0] }
-        mlf = k.zero? && epl ? epm : (k.zero? && cl ? GAP : GAP / 2.0)
-        mrt = k == n - 1 && epr ? epm : (k == n - 1 && cr ? GAP : GAP / 2.0)
+        mlf = k.zero? && epl ? epml : (k.zero? && cl ? GAP : GAP / 2.0)
+        mrt = k == n - 1 && epr ? epmr : (k == n - 1 && cr ? GAP : GAP / 2.0)
         dn = mw > 600.0 ? 2 : 1
         dw = (mw - mlf - mrt - GAP * (dn - 1)) / dn
         dn.times do |q|
@@ -341,7 +346,8 @@ module DabinFurniture
         js = g.get_attribute(DICT, 'opts'); wn = g.get_attribute(DICT, 'w'); hn = g.get_attribute(DICT, 'h'); dn = g.get_attribute(DICT, 'd')
         if js && wn && hn && dn
           v = JSON.parse(js.to_s)
-          o = { n: v['n'].to_i, half: v['half'].to_s, mods: (v['mods'] || []).map { |m| Upper.fix(m) }, mould: v['mould'].to_s, ep_l: v['ep_l'] ? true : false, ep_r: v['ep_r'] ? true : false }
+          o = { n: v['n'].to_i, half: v['half'].to_s, mods: (v['mods'] || []).map { |m| Upper.fix(m) }, mould: v['mould'].to_s, ep_l: v['ep_l'] ? true : false, ep_r: v['ep_r'] ? true : false,
+                rnd_l: v['rnd_l'] ? true : false, rnd_r: v['rnd_r'] ? true : false, rad: v['rad'].to_f }      # 끝 라운드는 그 장을 만들 때의 값 그대로 (적혀 있지 않은 예전 장은 없음)
         else                                                     # 코너 기능 전에 만든 상부장: 크기는 이름에서 읽고, 구성은 지금 설정창 그대로 다시 만든다
           mt = g.name.to_s.match(/상부장\s*(\d+(?:\.\d+)?)×(\d+(?:\.\d+)?)×(\d+(?:\.\d+)?)/)
           return :old unless mt
@@ -461,7 +467,8 @@ module DabinFurniture
         g.set_attribute(DICT, 'kind', 'upper')
         DabinFurniture.snap(g, 'upper', plan[:w], h, dd) if spread      # 옆 장을 다시 만들 때는 그 장의 옛 설정을 옮겨 적는다 (rebuild)
         { 'w' => plan[:w].to_f, 'h' => h.to_f, 'd' => dd.to_f, 'xa' => res[:span][0].to_f, 'xb' => res[:span][1].to_f, 'csig' => [cn[:l], cn[:r]].inspect,
-          'opts' => { 'n' => o[:n].to_i, 'half' => o[:half].to_s, 'mods' => o[:mods], 'mould' => o[:mould].to_s, 'ep_l' => o[:ep_l] ? true : false, 'ep_r' => o[:ep_r] ? true : false }.to_json }.each { |k, v| g.set_attribute(DICT, k, v) }
+          'opts' => { 'n' => o[:n].to_i, 'half' => o[:half].to_s, 'mods' => o[:mods], 'mould' => o[:mould].to_s, 'ep_l' => o[:ep_l] ? true : false, 'ep_r' => o[:ep_r] ? true : false,
+                      'rnd_l' => DabinFurniture.rounds(o)[0], 'rnd_r' => DabinFurniture.rounds(o)[1], 'rad' => DabinFurniture.rounds(o)[2] }.to_json }.each { |k, v| g.set_attribute(DICT, k, v) }
         g.layer = model.layers[DabinFurniture::TAG] || model.layers.add(DabinFurniture::TAG)
         if spread                                                            # 코너에서 만난 옆 장도 맞춰서 다시 만든다
           bad = cn[:nb].select(&:valid?).map { |nb| rebuild(model, nb) }
