@@ -502,11 +502,19 @@ module DabinLibrary
 
     # 매립형 소스: 앞판(전체 크기의 판)과 몸통(그보다 작은 부분)을 가른다.
     # 돌려주는 값: { back: 뒤 방향 번호, embed: 벽 속으로 들어가는 깊이, box: 몸통 상자 [최소점, 최대점] } 또는 nil
-    def self.recess(defn)
+    def self.recess(defn, plate_mm = nil)
       pts = points(defn)
       return nil if pts.size < 8
       b = defn.bounds
       lo = [b.min.x.to_f, b.min.y.to_f, b.min.z.to_f]; hi = [b.max.x.to_f, b.max.y.to_f, b.max.z.to_f]
+      if plate_mm.is_a?(Numeric) && plate_mm > 0          # 소스 옆 메모(json)에 앞판 두께 'plate'(mm)가 적혀 있으면 그대로 쓴다 (앞판 뒤가 비스듬해 판을 못 찾는 스위치·콘센트 커버)
+        edge = lo[1] + plate_mm * MM
+        body = pts.select { |q| q.y.to_f > edge + 0.3 * MM }
+        if body.size >= 4
+          bo = body.map { |q| q.x.to_f }; bz = body.map { |q| q.z.to_f }
+          return { back: 0, embed: hi[1] - edge, box: [[bo.min, edge, bz.min], [bo.max, hi[1], bz.max]], plate: plate_mm * MM }
+        end
+      end
       best = nil
       [0, 1].each do |a|                       # 앞뒤 축 후보: x 또는 y
         o = 1 - a
@@ -1055,7 +1063,7 @@ module DabinLibrary
 
       def initialize(defn, tab, name)
         @defn = defn; @tab = tab; @name = name
-        @rec = name.include?('매립') ? Place.recess(defn) : nil
+        @rec = name.include?('매립') ? Place.recess(defn, Place.memo(tab, name)['plate']) : nil
         @stick = @rec ? nil : Place.stick(tab, name)          # 닿은 면에 붙는 소스인가 (:top 천장용 / :back 벽용 / nil 세워 두는 것)
         saved = Place.memo(tab, name)['back']
         @back = saved.is_a?(Integer) ? saved % 8 : (@rec ? @rec[:back] : guess)
@@ -1397,6 +1405,14 @@ var st={tabs:[],tab:'',items:[]},SUB={};
 function inchOf(n){var m=String(n).match(/(\\d+)\\s*인치/);return m?m[1]:'';}
 function beamOf(n){return /확산형/.test(n)?'확산형':(/집중형/.test(n)?'집중형':'');}
 function shortName(n){var b=beamOf(n);if(!b)return n;var i=n.indexOf(b),rest=n.slice(i+b.length).trim(),front=n.slice(0,i).replace(/\\d+\\s*인치/,'').trim();return rest?(rest+' · '+front):front;}
+// 이름이 '브랜드 … 가로x세로x높이'로 끝나는 소스(식탁 등): 위에 브랜드 버튼을 두고, 카드 아래에는 치수만 보여 준다
+function dimOf(n){var m=String(n).match(/(\\d{2,5}\\s*[xX×]\\s*\\d{2,5}(\\s*[xX×]\\s*\\d{2,5})?)\\s*$/);return m?m[1].replace(/\\s+/g,''):'';}
+function brandOf(n){return dimOf(n)?String(n).trim().split(/\\s+/)[0]:'';}
+// 이름이 '브랜드 시리즈 [매립] 스위치|콘센트|8P …'인 소스(스위치 · 콘센트 탭): 위에 브랜드 버튼을 두고, 그 아래는 종류별로 묶어 보여 준다
+function wireOf(n){var m=String(n).trim().match(/^(\\S+\\s+\\S+)\\s+(매립\\s+)?(스위치|콘센트|8P\\s*랜\\s*단자|8P)\\s*(.*)$/);if(!m)return null;
+  var rest=m[4],form='',f=rest.match(/(국내형|유럽형)/);if(f){form=f[1];rest=rest.replace(f[1],'');}
+  rest=rest.replace(/\\s+/g,' ').trim();var col='',c=rest.match(/(\\S+)$/);if(c&&!/(구|모듈|가로형)$/.test(c[1])){col=c[1];rest=rest.slice(0,c.index).trim();}
+  return {brand:m[1],kind:m[3].replace(/\\s+/g,' '),form:form,col:col,label:rest};}
 function el(id){return document.getElementById(id);}
 function esc(s){return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');}
 function render(s){
@@ -1423,6 +1439,7 @@ function render(s){
   s.items.forEach(function(it){var q=inchOf(it.name);if(q&&inches.indexOf(q)<0)inches.push(q);if(beamOf(it.name))hasBeam=true;});
   inches.sort(function(a,b){return a-b;});
   var grouped=hasBeam&&inches.length>=2,sub=el('sub');
+  var brands=[];s.items.forEach(function(it){var b=brandOf(it.name);if(b&&brands.indexOf(b)<0)brands.push(b);});
   function card(it,i,label){
     return '<div class="card" data-i="'+i+'" title="'+esc(it.name)+' — 누르면 모델에 넣습니다"><span class="ren" data-a="ren" title="이름 바꾸기">✎</span><span class="del" data-a="del" title="지우기">×</span>'+
        '<div class="im">'+(it.img?'<img src="'+it.img+'">':'')+'</div><div class="nm">'+esc(label)+'</div></div>';
@@ -1442,6 +1459,29 @@ function render(s){
         if(part)g+='<div class="sec">'+(bm||'그 밖')+'</div>'+part;
       });
     }
+  }else if(s.items.some(function(it){return wireOf(it.name);})){
+    var wb=[];s.items.forEach(function(it){var w=wireOf(it.name),b=w?w.brand:'그 밖';if(wb.indexOf(b)<0)wb.push(b);});
+    var cw=SUB[s.tab];if(wb.indexOf(cw)<0){cw=wb[0];}
+    var wh='';wb.forEach(function(q){wh+='<button data-q="'+esc(q)+'" class="'+(q==cw?'on':'')+'">'+esc(q)+'</button>';});
+    sub.innerHTML=wh;sub.style.display='flex';
+    Array.prototype.forEach.call(sub.children,function(bt){bt.onclick=function(){SUB[st.tab]=bt.getAttribute('data-q');render(st);};});
+    var cols=[];s.items.forEach(function(it){var w=wireOf(it.name);if(w&&w.brand==cw&&w.col&&cols.indexOf(w.col)<0)cols.push(w.col);});
+    var multi=cols.length>1,secs=[],by={};
+    s.items.forEach(function(it,i){var w=wireOf(it.name);if((w?w.brand:'그 밖')!=cw)return;
+      var key=w?(w.kind+(w.form?' · '+w.form:'')+(multi&&w.col?' · '+w.col:'')):'';
+      var lab=w?((w.label+(multi?'':' '+w.col)).trim()||w.kind):it.name;
+      if(!by[key]){by[key]=[];secs.push(key);}by[key].push(card(it,i,lab));});
+    secs.forEach(function(k){g+=(k?'<div class="sec">'+esc(k)+'</div>':'')+by[k].join('');});
+  }else if(brands.length){
+    var other=false;s.items.forEach(function(it){if(!brandOf(it.name))other=true;});
+    var bl=brands.slice();if(other)bl.push('그 밖');
+    var cb=SUB[s.tab];if(bl.indexOf(cb)<0){cb=bl[0];}
+    var bh='';bl.forEach(function(q){bh+='<button data-q="'+esc(q)+'" class="'+(q==cb?'on':'')+'">'+esc(q)+'</button>';});
+    sub.innerHTML=bh;sub.style.display='flex';
+    Array.prototype.forEach.call(sub.children,function(bt){bt.onclick=function(){SUB[st.tab]=bt.getAttribute('data-q');render(st);};});
+    var ord=[];s.items.forEach(function(it,i){var b=brandOf(it.name);if((b||'그 밖')==cb)ord.push([parseInt(dimOf(it.name),10)||0,i,b]);});
+    ord.sort(function(p,q){return p[0]-q[0]||p[1]-q[1];});          // 작은 치수부터
+    ord.forEach(function(o){var it=s.items[o[1]];g+=card(it,o[1],o[2]?dimOf(it.name):it.name);});
   }else{
     sub.style.display='none';sub.innerHTML='';
     s.items.forEach(function(it,i){g+=card(it,i,it.name);});
