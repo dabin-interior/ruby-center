@@ -545,7 +545,11 @@ module DabinFurniture
       steps = (o[:steps] || []).map { |a, b, dr| [a.to_f, b.to_f, dr.to_f] }.select { |q| q[2].positive? }
       drop = lambda { |x| q = steps.find { |a, b, _| x >= a - 0.5 && x <= b + 0.5 }; q ? q[2] : 0.0 }
       epl = o[:ep_l] && !cl; epr = o[:ep_r] && !cr                 # 코너 쪽에는 EP 를 두지 않는다
-      x0 = epl ? ET : 0.0; x1 = w - (epr ? ET : 0.0)
+      # 끝 라운드 (모든 가구 공통 설정): EP 가 있는 끝은 EP 자리에 폭 = 반지름인 둥근 기둥이 선다
+      rndl, rndr, rad = DabinFurniture.rounds(o)
+      rndl &&= epl; rndr &&= epr
+      ewl = rndl ? rad : ET; ewr = rndr ? rad : ET
+      x0 = epl ? ewl : 0.0; x1 = w - (epr ? ewr : 0.0)
       df = dd; dc = df - DT - BUMP
       # 코너 (상부장과 같은 구조): 통끼리 바로 붙고, 문 면에는 휠라 한 쪽씩이 붙어 안쪽 모서리에서 ㄱ자로 만난다.
       #   la/rb = 휠라가 시작하는 자리 · ca/cb = 끝 통의 옆판이 가는 자리 · 문은 x0..x1 에서 나눈다
@@ -571,8 +575,9 @@ module DabinFurniture
       end
       epb = o.key?(:ep_back) ? o[:ep_back] : (DabinFurniture.respond_to?(:ep_back?) && DabinFurniture.ep_back?)
       epm = epb ? 2.0 - ET : GAP
+      epml = rndl ? GAP : epm; epmr = rndr ? GAP : epm             # 둥근 EP 는 늘 문 앞선까지 나온다 (문이 덮지 않는다)
       if h < 600.0 then out[:error] = '박스가 낮습니다. 신발장은 높이 600 이상의 박스에 만듭니다.'
-      elsif x1 - x0 < 300.0 then out[:error] = (cl || cr) ? '코너를 빼면 남는 가로가 300 보다 좁습니다.' : '박스가 좁습니다 (가로 300 이상).'
+      elsif x1 - x0 < 300.0 then out[:error] = (cl || cr) ? '코너를 빼면 남는 가로가 300 보다 좁습니다.' : '박스가 좁습니다 (가로 300 이상).' + DabinFurniture.round_hint(rndl, rndr, rad)
       elsif dd < 250.0 then out[:error] = '박스가 얕습니다 (깊이 250 이상).'
       end
       return out if out[:error]
@@ -628,7 +633,7 @@ module DabinFurniture
         m = md[k]; mw = ws[k]
         xa = x0 + ws[0, k].sum; xb = xa + mw
         ia = xa + T; ib = xb - T; mid = (xa + xb) / 2.0
-        dl = xa + (k.zero? && epl ? epm : GAP / 2.0); dr = xb - (k == n - 1 && epr ? epm : GAP / 2.0)
+        dl = xa + (k.zero? && epl ? epml : GAP / 2.0); dr = xb - (k == n - 1 && epr ? epmr : GAP / 2.0)
         tag = "#{k + 1}통#{mw < unit - 1.0 ? '(반통)' : ''}"
         dn = dns[k]
         dww = (dr - dl - GAP * (dn - 1)) / dn
@@ -827,13 +832,13 @@ module DabinFurniture
         out[:glows] << { name: "오픈장 간접등#{qi.zero? ? '' : " #{qi + 1}"}", pts: [[a, T + 1.5, oz + oh - 1.0], [b, T + 1.5, oz + oh - 1.0], [b, T + 1.5, oz + 1.0], [a, T + 1.5, oz + 1.0]] } if o[:lo]
       end
       # EP 는 하부 띄움이어도 바닥까지 내려온다
-      pt << ['EP(왼쪽)', :ep, 0.0, ET, 0.0, (epb ? dc : df), -drop.call(ET / 2.0), h] if epl
-      pt << ['EP(오른쪽)', :ep, w - ET, w, 0.0, (epb ? dc : df), -drop.call(w - ET / 2.0), h] if epr
+      pt << (rndl ? ['EP(왼쪽) 라운드', :ep, 0.0, ewl, 0.0, df, -drop.call(ewl / 2.0), h, DabinFurniture.round_mark(:l, rad)] : ['EP(왼쪽)', :ep, 0.0, ET, 0.0, (epb ? dc : df), -drop.call(ET / 2.0), h]) if epl
+      pt << (rndr ? ['EP(오른쪽) 라운드', :ep, w - ewr, w, 0.0, df, -drop.call(w - ewr / 2.0), h, DabinFurniture.round_mark(:r, rad)] : ['EP(오른쪽)', :ep, w - ET, w, 0.0, (epb ? dc : df), -drop.call(w - ET / 2.0), h]) if epr
       if ml != 'none'
         inm = ml == 'in'
         md0, md1 = inm ? [df - DT - 18.0, df - DT] : [df - DT, df]
-        mx0 = cepl ? (!inm && epb ? la : x0) : (cl ? la : (!inm && epb ? 0.0 : x0))
-        mx1 = cepr ? (!inm && epb ? rb : x1) : (cr ? rb : (!inm && epb ? w : x1))
+        mx0 = cepl ? (!inm && epb ? la : x0) : (cl ? la : (!inm && epb && !rndl ? 0.0 : x0))      # (둥근 EP 는 맨 위까지 올라가고, 몰딩은 그 안쪽에서 끝난다)
+        mx1 = cepr ? (!inm && epb ? rb : x1) : (cr ? rb : (!inm && epb && !rndr ? w : x1))
         pt << [inm ? '속몰딩' : '서라운딩 몰딩', :mould, mx0, mx1, md0, md1, h - MH, h]
         # 윗면 막음의 가로: 코너에서는 몰딩이 휠라부터 시작해도, 윗면은 통이 가는 데까지(멍장은 벽까지 · 맞붙는 쪽은 옆 장 윗면 앞까지) 덮는다 — 위에서 볼 때 코너가 비지 않게
         cin = inm ? DT + 18.0 : DT
@@ -946,20 +951,26 @@ module DabinFurniture
       pt = out[:parts]
       # 맨 끝 통이 화장대면 그쪽 끝 EP 는 따로 두지 않는다 (화장대 통의 옆판이 곧 EP 라서 한 장이면 된다)
       epl = o[:ep_l]; epr = o[:ep_r]
+      rq = DabinFurniture.rounds(o)                                # 끝 라운드면 EP 자리 폭이 반지름이다
       2.times do
-        xa0 = epl ? ET : 0.0; xb0 = w - (epr ? ET : 0.0)
+        xa0 = epl ? (rq[0] ? rq[2] : ET) : 0.0; xb0 = w - (epr ? (rq[1] ? rq[2] : ET) : 0.0)
         nn = o[:empty] ? 0 : count(o, xb0 - xa0) + (%w[l r].include?(o[:half].to_s) ? 1 : 0)
         break if nn.zero?
         epl = false if epl && (o[:mods][0] || {})['van'].to_i.positive?
         epr = false if epr && (o[:mods][nn - 1] || {})['van'].to_i.positive?
       end
-      x0 = epl ? ET : 0.0; x1 = w - (epr ? ET : 0.0)
+      # 끝 라운드 (모든 가구 공통 설정): EP 가 있는 끝은 EP 자리에 폭 = 반지름인 둥근 기둥이 선다
+      rndl, rndr, rad = DabinFurniture.rounds(o)
+      rndl &&= epl; rndr &&= epr
+      ewl = rndl ? rad : ET; ewr = rndr ? rad : ET
+      x0 = epl ? ewl : 0.0; x1 = w - (epr ? ewr : 0.0)
       df = dd; dc = df - DT - BUMP
       # EP 자리 (모든 가구 공통 설정): 문 앞 = EP 가 문 면까지 나와 정면에서 보인다 / 문 뒤 = EP 가 문 뒤에서 끝나고 문이 EP 앞날을 덮는다
       epb = o.key?(:ep_back) ? o[:ep_back] : (DabinFurniture.respond_to?(:ep_back?) && DabinFurniture.ep_back?)
       epm = epb ? 2.0 - ET : GAP                                   # EP 쪽 문 끝의 여유
+      epml = rndl ? GAP : epm; epmr = rndr ? GAP : epm             # 둥근 EP 는 늘 문 앞선까지 나온다 (문이 덮지 않는다)
       if h < 1500.0 then out[:error] = '박스가 낮습니다. 붙박이장은 높이 1500 이상의 박스에 만듭니다.'
-      elsif x1 - x0 < 300.0 then out[:error] = '박스가 좁습니다 (가로 300 이상).'
+      elsif x1 - x0 < 300.0 then out[:error] = '박스가 좁습니다 (가로 300 이상).' + DabinFurniture.round_hint(rndl, rndr, rad)
       elsif dd < 350.0 then out[:error] = '박스가 얕습니다 (깊이 350 이상).'
       end
       return out if out[:error]
@@ -985,8 +996,8 @@ module DabinFurniture
         ws.insert(hi, unit / 2.0)
       end
       n = ws.size
-      pt << ['EP(왼쪽)', :ep, 0.0, ET, 0.0, (epb ? dc : df), 0.0, h] if epl
-      pt << ['EP(오른쪽)', :ep, w - ET, w, 0.0, (epb ? dc : df), 0.0, h] if epr
+      pt << (rndl ? ['EP(왼쪽) 라운드', :ep, 0.0, ewl, 0.0, df, 0.0, h, DabinFurniture.round_mark(:l, rad)] : ['EP(왼쪽)', :ep, 0.0, ET, 0.0, (epb ? dc : df), 0.0, h]) if epl
+      pt << (rndr ? ['EP(오른쪽) 라운드', :ep, w - ewr, w, 0.0, df, 0.0, h, DabinFurniture.round_mark(:r, rad)] : ['EP(오른쪽)', :ep, w - ET, w, 0.0, (epb ? dc : df), 0.0, h]) if epr
       holes = []                                                   # 좌대가 끊기는 자리 (의자형 노출 화장대: 바닥까지 열린다)
       mods = []; doors = []
       # 통 k 가 '노출 화장대'인가 (문 없이 열린 칸). 옆 통의 문이 이 통의 옆판·옆 EP 앞날까지 덮어야 해서 미리 알아 둔다
@@ -1005,8 +1016,8 @@ module DabinFurniture
         mw = ws[k]
         xa = x0 + ws[0, k].sum; xb = xa + mw
         ia = xa + T; ib = xb - T
-        ml = k.zero? && epl ? epm : GAP / 2.0                  # 문 좌우 여유: EP 쪽은 틈 4, 통과 통 사이는 2 + 2
-        mr = k == n - 1 && epr ? epm : GAP / 2.0
+        ml = k.zero? && epl ? epml : GAP / 2.0                 # 문 좌우 여유: EP 쪽은 틈 4, 통과 통 사이는 2 + 2
+        mr = k == n - 1 && epr ? epmr : GAP / 2.0
         # 문·앞판의 좌우 끝. 옆 통이 노출 화장대면 이 통의 문이 그쪽 옆판과 옆 EP 앞날까지 덮는다 (EP 는 문 뒤에 숨는다).
         # 이 통이 노출 화장대면, 문 달린 옆 통이 있는 쪽은 열린 칸 안쪽 선에서 끝난다
         me_vex = vex_at.call(k)
@@ -1296,7 +1307,7 @@ module DabinFurniture
         inm = o[:mould] == 'in'
         mnm = inm ? '속몰딩' : '서라운딩 몰딩'
         md0, md1 = inm ? [df - DT - 18.0, df - DT] : [df - DT, df]
-        mx0 = !inm && epb ? 0.0 : x0; mx1 = !inm && epb ? w : x1
+        mx0 = !inm && epb && !rndl ? 0.0 : x0; mx1 = !inm && epb && !rndr ? w : x1      # (둥근 EP 는 맨 위까지 올라가고, 몰딩은 그 안쪽에서 끝난다)
         cur = mx0; q = 0
         mcuts.sort.each do |ca, cb|
           if ca - cur > 1.0
