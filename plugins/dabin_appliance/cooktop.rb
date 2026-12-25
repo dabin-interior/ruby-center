@@ -620,7 +620,7 @@ input:focus{outline:2px solid #8fb2f0;border-color:#8fb2f0}
     </div>
   </div>
 </div>
-<div class="foot"><button onclick="sketchup.cancel()">취소</button><button class="ok" onclick="ok()">확인</button></div>
+<div class="foot"><button onclick="sketchup.cancel()">닫기</button><button class="ok" onclick="ok()">확인</button></div>
 <script>
 var ROWS=#{rows},sel='#{pk[:fam][:id]}',color='#{pk[:color]}',brand='#{pk[:fam][:brand]}',GT=#{GT};
 var COL={black:['블랙','#17181b','#969aa0'],white:['화이트','#ececea','#60646a']};
@@ -692,7 +692,7 @@ render();
           Sketchup.write_default(DICT, 'cook_code', code.to_s.gsub(/[^A-Za-z0-9\-]/, '')[0, 24])
           Sketchup.write_default(DICT, 'cook_color', COLORS.key?(color.to_s) ? color.to_s : f[:color])
           Sketchup.write_default(DICT, 'cook_cut', cut.to_s == 'false' ? 'false' : 'true')
-          dlg.close
+          Sketchup.focus if Sketchup.respond_to?(:focus)          # 확인을 눌러도 창은 닫지 않는다 (넣을 때마다 다시 열지 않게)
           Sketchup.active_model.select_tool(Tool.new)
         end
         dlg.add_action_callback('kind') { |_ctx, k| dlg.close; DabinAppliance.open_kind(k) }
