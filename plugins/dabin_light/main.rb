@@ -79,7 +79,7 @@ module DabinLight
   # 종류: 'down'(호른형 다운라이트) / 'fan'(실링팬) / 'ac'(시스템에어컨) / 'edge'(엣지등: 발코니등·방등·거실등)
   def self.kind
     v = Sketchup.read_default(DICT, 'kind', 'down').to_s
-    %w[down fan ac edge multi clock faucet line rail pend].include?(v) ? v : 'down'
+    %w[down fan ac edge multi clock faucet line rail pend equip].include?(v) ? v : 'down'
   end
 
   # 라인조명 · 마그네틱 조명: 천장에 그은 선을 고른 뒤 버튼을 누르면 그 선을 중심으로 생긴다 (PathLight)
@@ -162,7 +162,7 @@ module DabinLight
     v >= 30.0 && v <= 5000.0 ? v : dflt
   end
 
-  # 조명 중심 간격 (묶음과 일자는 따로 기억한다). 넣을 때 마우스 휠로 바꾼다
+  # 조명 중심 간격 (묶음과 일자는 따로 기억한다). 넣을 때 방향키로 바꾼다
   def self.batch_gap
     batch_mode == 2 ? batch_num('line_gap', 600.0) : batch_num('batch_gap', 120.0)
   end
@@ -171,7 +171,7 @@ module DabinLight
     Sketchup.write_default(DICT, batch_mode == 2 ? 'line_gap' : 'batch_gap', [[v.to_f, 30.0].max, 5000.0].min)
   end
 
-  # 귀퉁이 묶음을 가이드선 중심(가이드선 교차점)에 붙였을 때, 중심에서 각 묶음 가운데까지의 거리. 휠로 벌리고 줄인다
+  # 귀퉁이 묶음을 가이드선 중심(가이드선 교차점)에 붙였을 때, 중심에서 각 묶음 가운데까지의 거리. 방향키로 벌리고 줄인다
   def self.batch_spread
     batch_num('batch_spread', 600.0)
   end
@@ -241,16 +241,41 @@ module DabinLight
 
   # 엣지등 (천장에 붙이는 직부등). 모양은 edge_*.json 에 들어 있다
   #   r = 둥근 등의 반지름 / w·d = 네모 등의 전체 가로·세로 / h = 천장 아래로 내려오는 두께 / n·pw·gap = 판 개수·판 하나의 폭·판 사이 틈
-  def self.edge_specs
+  def self.edge_light_specs
     { 'bal8' => { name: '8인치 원형 발코니등', short: '발코니등 8인치', r: 100.0, h: 30.0 },
       'bal10' => { name: '10인치 원형 발코니등', short: '발코니등 10인치', r: 125.0, h: 32.0 },
       'room' => { name: '슬림 엣지 방등 540', short: '방등 540', w: 540.0, d: 540.0, h: 55.0, n: 1, pw: 540.0, gap: 0.0 },
       'living' => { name: '직사각 3등 거실등 1300', short: '거실등 3등', w: 1299.0, d: 650.0, h: 60.0, n: 3, pw: 425.0, gap: 12.0 } }
   end
 
+  # 천장설비 (조명이 아닌 천장 부착물: 환기 디퓨저 · 스프링클러 · 스피커). 엣지등처럼 천장면에 붙인다 (타공 없음). 모양은 equip_*.json
+  def self.equip_specs
+    { 'dgs100d' => { name: '힘펠 디퓨져 DGS-100D', short: '디퓨저', r: 84.0, h: 23.0 },
+      'flush' => { name: '플러쉬 스프링클러 헤드 아파트용', short: '스프링클러', r: 38.0, h: 14.3 },
+      'speaker230' => { name: '삼미 원형 천장 스피커 230', short: '스피커', r: 115.0, h: 11.0 },
+      # 환풍기: 모양은 소스 파일(equip_nova.skp, 원점 = 천장면의 판넬 중심)을 그대로 불러온다
+      'hz2' => { name: '힘펠 휴젠트 2', short: '휴젠트 2', w: 477.0, d: 313.0, h: 31.8, n: 1, pw: 477.0, gap: 0.0, skp: 'equip_hz2.skp' },
+      'nova' => { name: '힘펠 복합 환풍기 휴젠뜨 노바 FHD2-C150P', short: '휴젠뜨 노바', w: 485.0, d: 334.0, h: 32.5, n: 1, pw: 485.0, gap: 0.0, skp: 'equip_nova.skp' },
+      'tioram' => { name: '티오람 미니 HMF-J300-01', short: '티오람 미니', w: 300.0, d: 300.0, h: 18.0, n: 1, pw: 300.0, gap: 0.0, skp: 'equip_tioram.skp' } }
+  end
+
+  def self.equip_model
+    v = Sketchup.read_default(DICT, 'equip_model', 'dgs100d').to_s
+    equip_specs.key?(v) ? v : 'dgs100d'
+  end
+
+  def self.equip?; kind == 'equip'; end
+  def self.edgelike?; %w[edge equip].include?(kind); end
+
+  # 지금 고른 종류가 천장설비면 천장설비 목록, 아니면 엣지등 목록
+  def self.edge_specs
+    equip? ? equip_specs : edge_light_specs
+  end
+
   def self.edge_model
+    return equip_model if equip?
     v = Sketchup.read_default(DICT, 'edge_model', 'room').to_s
-    edge_specs.key?(v) ? v : 'room'
+    edge_light_specs.key?(v) ? v : 'room'
   end
 
   # 엣지등 놓는 방향 (네모 등만: 0 또는 90)
@@ -385,7 +410,7 @@ module DabinLight
       sp = pend_specs[pend_model]
       size = sp[:r] ? "Φ#{(sp[:r] * 2).round}" : "#{sp[:w].round}×#{sp[:d].round}"
       "식탁등 #{sp[:name]} #{size} · 천장에서 #{sp[:h].round}"
-    elsif kind == 'edge'
+    elsif edgelike?
       sp = edge_specs[edge_model]
       size = sp[:r] ? "Φ#{(sp[:r] * 2).round} × #{sp[:h].round}" : "#{sp[:w].round}×#{sp[:d].round}×#{sp[:h].round}"
       "#{sp[:name]} #{size}"
@@ -396,7 +421,7 @@ module DabinLight
       sp = fan_specs[fan_size]
       "실링팬 #{sp[:name]} Φ#{(sp[:tip] * 2).round} · #{fan_colors[fan_color][0]}"
     else
-      "호른형 다운라이트 #{size}인치 #{BEAMS[beam]} #{color == 'black' ? '블랙' : '화이트'} · 타공 Φ#{hole.round} · 외경 Φ#{(spec[:flange_r] * 2).round}"
+      "호른형 다운라이트 #{self.size}인치 #{BEAMS[beam]} #{color == 'black' ? '블랙' : '화이트'} · 타공 Φ#{hole.round} · 외경 Φ#{(spec[:flange_r] * 2).round}"
     end
   end
 
@@ -405,7 +430,7 @@ module DabinLight
     ap = only_open ? (model.active_path || []) : []
     o = org
     40.times do
-      r = model.raytest([o, dir])
+      r = model.raytest([o, dir], !see_hidden?)
       return nil unless r
       path = r[1] || []
       bad = path.any? { |e| e.is_a?(Sketchup::Image) }
@@ -414,6 +439,60 @@ module DabinLight
       return r unless bad
       o = r[0].offset(dir, 0.5 * MM)
     end
+    nil
+  end
+
+  # 위에서 내려다보며 넣을 때(천장 보기를 켜지 않은 평면 화면)는 꺼 둔 천장도 맞춘다
+  def self.see_hidden=(v)
+    @see_hidden = v ? true : false
+  end
+
+  def self.see_hidden?
+    @see_hidden == true
+  end
+
+  # 위에서 내려다보는 화면에서 마우스 아래의 천장 면을 찾는다 (천장 태그가 꺼져 있어도 찾는다).
+  #   이름이나 태그에 '천장' 이 들어간 묶음의 수평 면을 먼저 잡고, 그런 것이 없으면 아래에 방(1m 이상 빈 곳)이 있는 첫 수평 면을 잡는다
+  def self.ceiling_from_above(model, org, dir)
+    ap = model.active_path || []
+    o = org
+    first = nil
+    last_named = nil
+    tagged = model.layers.any? { |l| l.name.to_s.include?('천장') }
+    60.times do
+      r = model.raytest([o, dir], false)
+      break unless r
+      path = r[1] || []
+      o = r[0].offset(dir, 0.5 * MM)
+      f = path.last
+      next unless f.is_a?(Sketchup::Face)
+      next if path.any? { |e| e.is_a?(Sketchup::Image) || (e.respond_to?(:get_attribute) && e.get_attribute(DICT, 'light')) }
+      next if !ap.empty? && path[0, ap.size] != ap
+      tr = Geom::Transformation.new
+      path[0...-1].each { |e| tr *= e.transformation if e.respond_to?(:transformation) }
+      n = f.normal.transform(tr)
+      len = n.length.to_f
+      next if len < 1.0e-9 || (n.z.to_f / len).abs < 0.95
+      named = path.any? do |e|
+        [(e.respond_to?(:name) ? e.name.to_s : ''), (e.respond_to?(:layer) && e.layer ? e.layer.name.to_s : '')].any? { |t| t.include?('천장') }
+      end
+      # 천장에 두께가 있으면 위에서는 윗면이 먼저 걸린다. 조명은 방 쪽 면(바로 아래가 1m 이상 빈 면)에 달아야 하므로 그런 면만 잡는다
+      b = ray(model, r[0].offset(Geom::Vector3d.new(0, 0, -1), 1.0 * MM), Geom::Vector3d.new(0, 0, -1), true, false)
+      room = b && (r[0].z.to_f - b[0].z.to_f) >= 1000.0 * MM
+      # 가구의 '천장 EP' 처럼 이름에만 천장이 들어간 가구 부재는 천장이 아니다
+      named = false if path.any? { |e| (e.respond_to?(:name) && e.name.to_s.include?('EP')) || (e.respond_to?(:layer) && e.layer && e.layer.name.to_s.include?('가구')) }
+      if named
+        return r if room
+        last_named = r
+        next
+      end
+      next if first || tagged          # '천장' 태그가 있는 모델에서는 그 천장만 잡는다 (벽 윗면 같은 곳에 놓이지 않게)
+      next if path.any? { |e| e.respond_to?(:name) && e.name.to_s =~ /벽|바닥|타일|가구/ }
+      first = r if room
+    end
+    first || last_named
+  rescue StandardError => e
+    log("위에서 천장 찾기 오류: #{e.class}: #{e.message}")
     nil
   end
 
@@ -918,9 +997,35 @@ module DabinLight
       end
     end
 
-    def self.run(model)
+    # 클릭해서 찍은 점들 → [점 목록, 닫혔는지, 지울 선(없음)]. 겹친 점과 일직선 위의 중간 점은 뺀다
+    def self.tidy(given)
+      pts = []
+      given.each { |q| pts << q if pts.empty? || pts.last.distance(q).to_f > 0.5 * MM }
+      closed = pts.size >= 4 && pts.first.distance(pts.last).to_f < 1.0 * MM
+      pts.pop if pts.size >= 2 && pts.first.distance(pts.last).to_f < 1.0 * MM
+      fail('선이 너무 짧습니다. 두 곳 이상을 클릭해 주세요.') if pts.size < 2
+      out = []
+      n = pts.size
+      n.times do |i|
+        a = pts[(i - 1) % n]; b = pts[i]; c = pts[(i + 1) % n]
+        if !closed && (i.zero? || i == n - 1)
+          out << b
+          next
+        end
+        u = b - a; v = c - b
+        next if u.length.to_f < 0.1 * MM
+        cr = (u.x * v.y - u.y * v.x) / (u.length.to_f * [v.length.to_f, 1.0e-9].max)
+        out << b if cr.abs > 0.002 || (u % v) < 0
+      end
+      fail('선이 너무 짧습니다.') if out.size < 2
+      closed = false if closed && out.size < 3
+      [out, closed, []]
+    end
+
+    # given = 클릭해서 찍은 점들(PathTool). 없으면 예전처럼 고른 선을 따라 만든다
+    def self.run(model, given = nil)
       kind = DabinLight.kind
-      pts3, closed, edges = chain(model)
+      pts3, closed, edges = given ? tidy(given) : chain(model)
       o = pts3[0]
       zc = o.z.to_f
       path = Path.new(pts3.map { |q| [(q.x.to_f - o.x.to_f) / MM, (q.y.to_f - o.y.to_f) / MM] }, closed)
@@ -1295,16 +1400,27 @@ module DabinLight
     def self.edge_definition(model)
       key = DabinLight.edge_model; sp = DabinLight.edge_specs[key]
       name = sp[:name]
+      if sp[:skp]          # 소스 파일로 들어 있는 것(환풍기): 그 파일을 그대로 불러 쓴다
+        file = File.join(File.dirname(__FILE__), sp[:skp])
+        raise "#{name} 모양 파일이 없습니다." unless File.exist?(file)
+        d = begin
+          model.definitions.load(file, allow_newer: true)
+        rescue ArgumentError
+          model.definitions.load(file)
+        end
+        d.set_attribute(DICT, 'light', 'equip')
+        return d
+      end
       d, fresh = take(model, name, 1)
       return d unless fresh
       require 'json'
-      path = File.join(File.dirname(__FILE__), "edge_#{key}.json")
+      path = File.join(File.dirname(__FILE__), "#{DabinLight.equip? ? 'equip' : 'edge'}_#{key}.json")
       raise '엣지등 모양 파일이 없습니다.' unless File.exist?(path)
       data = JSON.parse(File.read(path, encoding: 'UTF-8'))
       names = { 'frame' => '프레임 화이트', 'diff' => '확산커버', 'base' => '베이스 철판', 'gap' => '틈', 'accent' => '포인트 라인 실버', 'screw' => '나사', 'slot' => '나사홈' }
       g = d.entities.add_group
       data['parts']['light'].each do |mk, polys|
-        m = mat(model, "다빈_엣지등_#{names[mk] || mk}", data['colors'][mk] || [245, 245, 243])
+        m = mat(model, "다빈_#{DabinLight.equip? ? '천장설비' : '엣지등'}_#{names[mk] || mk}", data['colors'][mk] || [245, 245, 243])
         mesh = Geom::PolygonMesh.new
         polys.each { |poly| mesh.add_polygon(poly.map { |q| Geom::Point3d.new(q[0] * MM, q[1] * MM, q[2] * MM) }) }
         g.entities.add_faces_from_mesh(mesh, 0, m, m)
@@ -1322,7 +1438,7 @@ module DabinLight
       end
       g.name = sp[:name]
       d.description = "#{sp[:name]} / 원점 = 천장면의 등 중심"
-      d.set_attribute(DICT, 'light', 'edge')
+      d.set_attribute(DICT, 'light', DabinLight.equip? ? 'equip' : 'edge')
       d
     end
 
@@ -1473,7 +1589,7 @@ module DabinLight
       return multi_definition(model) if DabinLight.kind == 'multi'
       return fan_definition(model) if DabinLight.kind == 'fan'
       return ac_definition(model) if DabinLight.kind == 'ac'
-      return edge_definition(model) if DabinLight.kind == 'edge'
+      return edge_definition(model) if DabinLight.edgelike?
       return pend_definition(model) if DabinLight.kind == 'pend'
       sz = DabinLight.size; s = DabinLight.spec; black = DabinLight.color == 'black'
       spot = DabinLight.beam == 'spot'
@@ -1560,7 +1676,7 @@ module DabinLight
       elsif DabinLight.kind == 'pend'
         h = DabinLight.pend_specs[DabinLight.pend_model][:h]
         rr = 5.0 * MM; below = (h + 100.0) * MM; want = zc - h / 2.0 * MM; tol = (h / 2.0 + 30.0) * MM   # 등 어디든 걸리면 된다
-      elsif DabinLight.kind == 'edge'
+      elsif DabinLight.edgelike?
         rr = 50.0 * MM; below = 200.0 * MM; want = zc - DabinLight.edge_specs[DabinLight.edge_model][:h] * MM; tol = 12.0 * MM   # 확산커버
       elsif DabinLight.kind == 'ac'
         rr = 60.0 * MM; below = 200.0 * MM; want = zc - DabinLight.ac_specs[DabinLight.ac_model][:t] * MM; tol = 20.0 * MM   # 판넬 아랫면
@@ -1571,7 +1687,7 @@ module DabinLight
       end
       n = 0
       [[1, 0], [-1, 0], [0, 1], [0, -1]].each do |dx, dy|
-        r = model.raytest([Geom::Point3d.new(cx + dx * rr, cy + dy * rr, zc - below), Geom::Vector3d.new(0, 0, 1)])
+        r = model.raytest([Geom::Point3d.new(cx + dx * rr, cy + dy * rr, zc - below), Geom::Vector3d.new(0, 0, 1)], !DabinLight.see_hidden?)
         next unless r
         n += 1 if (r[0].z.to_f - want).abs < tol && (r[1] || []).include?(inst)
       end
@@ -1586,7 +1702,7 @@ module DabinLight
       base = Geom::Transformation.new(Geom::Point3d.new(cx, cy, zc))
       if DabinLight.kind == 'ac' && DabinLight.ac_rot != 0
         base *= Geom::Transformation.rotation(ORIGIN, Z_AXIS, DabinLight.ac_rot * Math::PI / 180.0)
-      elsif (DabinLight.kind == 'edge' && DabinLight.edge_rot != 0) || (DabinLight.kind == 'multi' && DabinLight.multi_rot != 0) || (DabinLight.kind == 'pend' && DabinLight.pend_rot != 0)
+      elsif (DabinLight.edgelike? && DabinLight.edge_rot != 0) || (DabinLight.kind == 'multi' && DabinLight.multi_rot != 0) || (DabinLight.kind == 'pend' && DabinLight.pend_rot != 0)
         base *= Geom::Transformation.rotation(ORIGIN, Z_AXIS, Math::PI / 2.0)
       end
       inst = model.entities.add_instance(d, base)
@@ -2131,7 +2247,7 @@ module DabinLight
       end
       view.draw(GL_LINES, hands)
       sc = view.screen_coords(@hit.origin)
-      view.draw_text(Geom::Point3d.new(sc.x + 16, sc.y + 16, 0), DabinLight.label)
+      view.draw_text(Geom::Point3d.new(sc.x + 44, sc.y + 40, 0), DabinLight.label)
     end
 
     def onLButtonDown(_flags, x, y, view)
@@ -2273,7 +2389,7 @@ module DabinLight
         view.draw_text(Geom::Point3d.new(tp.x + 10, tp.y - 8, 0), '물 나오는 쪽')
       end
       sc = view.screen_coords(@hit.origin)
-      view.draw_text(Geom::Point3d.new(sc.x + 16, sc.y + 16, 0), DabinLight.label)
+      view.draw_text(Geom::Point3d.new(sc.x + 44, sc.y + 40, 0), DabinLight.label)
     end
 
     def onLButtonDown(_flags, x, y, view)
@@ -2336,18 +2452,22 @@ module DabinLight
     def show_help
       if DabinLight.batch?
 Sketchup.status_text = if DabinLight.batch_mode == 2
-                                 "#{DabinLight.label}: 일자 배치 — 마우스 자리(가이드선에 자석처럼 붙음)가 첫 조명이고, 거기서 한쪽으로만 #{DabinLight.batch_n}개가 늘어납니다. 휠 = 간격 (Shift = 10 단위). Tab = 늘어나는 방향 돌리기. 클릭하면 한 번에 넣습니다."
+                                 "#{DabinLight.label}: 일자 배치 — 마우스 자리(가이드선에 자석처럼 붙음)가 첫 조명이고, 거기서 한쪽으로만 #{DabinLight.batch_n}개가 늘어납니다. ↑↓ = 간격 (Shift = 10 단위). Tab = 늘어나는 방향 돌리기. 클릭하면 한 번에 넣습니다."
                                else
-                                 "#{DabinLight.label}: 묶음 배치 — 마우스 자리가 첫 조명이고 같은 치수로 나머지 귀퉁이에도 놓입니다. 가이드선 교차점(중심 표시)에 마우스를 대면 거기에 붙어 그 중심 기준으로 놓이고, 휠 = 벌리기·줄이기 · Ctrl+휠 = 묶음 안 간격. 그 밖에는 휠 = 간격 (Shift = 10 단위). Tab = 줄 방향. 클릭하면 한 번에 넣습니다."
+                                 "#{DabinLight.label}: 묶음 배치 — 마우스 자리가 첫 조명이고 같은 치수로 나머지 귀퉁이에도 놓입니다. 가이드선 교차점(중심 표시)에 마우스를 대면 거기에 붙어 그 중심 기준으로 놓이고, ↑↓ = 벌리기·줄이기 · ←→ = 묶음 안 간격. 그 밖에는 ↑↓ = 간격 (Shift = 10 단위). Tab = 줄 방향. 클릭하면 한 번에 넣습니다."
                                end
         return
       end
-      extra = %w[ac edge multi pend].include?(DabinLight.kind) ? ' Tab = 90도씩 돌리기.' : ''
-      Sketchup.status_text = "#{DabinLight.label}: 천장에 마우스를 올리고 클릭하세요. 클릭할 때마다 하나씩 넣습니다. 가이드선·옆 조명 줄에 자석처럼 붙습니다.#{extra}"
+      extra = %w[ac edge equip multi pend].include?(DabinLight.kind) ? ' Tab = 90도씩 돌리기.' : ''
+      Sketchup.status_text = "#{DabinLight.label}: 천장에 마우스를 올리고 클릭하세요. 클릭할 때마다 하나씩 넣습니다. #{DabinLight.kind == 'ac' ? '가이드선에' : '가이드선·옆 조명 줄에'} 자석처럼 붙습니다.#{extra}"
     end
 
     # 시스템에어컨: Tab 을 누를 때마다 90도씩 돈다
     def onKeyDown(key, _repeat, _flags, view)
+      @shift = true if key == 16
+      if [37, 38, 39, 40].include?(key) && DabinLight.batch? && %w[down multi].include?(DabinLight.kind)     # 방향키 = 간격 (↑ → 늘리기, ↓ ← 줄이기)
+        return nudge_gap(key == 38 || key == 39, key == 37 || key == 39, view)
+      end
       if key == 9 && DabinLight.batch_mode == 2 && DabinLight.batch? && %w[down multi].include?(DabinLight.kind)   # 일자: 늘어나는 쪽을 90도씩 돌린다
         Sketchup.write_default(DICT, 'line_dir', (DabinLight.line_dir + 1) % 4)
         view.invalidate
@@ -2358,10 +2478,10 @@ Sketchup.status_text = if DabinLight.batch_mode == 2
         view.invalidate
         return true
       end
-      return unless key == 9 && %w[ac edge multi pend].include?(DabinLight.kind)
+      return unless key == 9 && %w[ac edge equip multi pend].include?(DabinLight.kind)
       if DabinLight.kind == 'multi'
         Sketchup.write_default(DICT, 'multi_rot', DabinLight.multi_rot == 90 ? 0 : 90)
-      elsif DabinLight.kind == 'edge'
+      elsif DabinLight.edgelike?
         Sketchup.write_default(DICT, 'edge_rot', DabinLight.edge_rot == 90 ? 0 : 90)
       elsif DabinLight.kind == 'pend'
         Sketchup.write_default(DICT, 'pend_rot', DabinLight.pend_rot == 90 ? 0 : 90)
@@ -2456,8 +2576,11 @@ Sketchup.status_text = if DabinLight.batch_mode == 2
         ents.grep(Sketchup::ConstructionPoint).each { |c| pts << [c.position.x.to_f, c.position.y.to_f] unless c.hidden? }
       end
       # 이미 넣은 조명들 (맨 바깥이든 천장 모음 그룹 안이든 모두)
-      Holes.centers(model).each do |o|
-        lines << [o.x.to_f, o.y.to_f, 1.0, 0.0, :light, o] << [o.x.to_f, o.y.to_f, 0.0, 1.0, :light, o]
+      # 시스템에어컨을 넣을 때는 옆 조명을 보지 않는다 (조명 줄에 끌려가지 않게). 가이드선에는 그대로 붙는다
+      unless DabinLight.kind == 'ac'
+        Holes.centers(model).each do |o|
+          lines << [o.x.to_f, o.y.to_f, 1.0, 0.0, :light, o] << [o.x.to_f, o.y.to_f, 0.0, 1.0, :light, o]
+        end
       end
       @src_at = now
       @src = [lines, pts]
@@ -2536,6 +2659,7 @@ Sketchup.status_text = if DabinLight.batch_mode == 2
     end
 
     STEP = 50.0 unless defined?(STEP)
+    FINE = 1.0 unless defined?(FINE)          # 조명 자리는 1mm 단위로 움직인다 (예전에는 50 단위)
 
     # 거리를 50 단위로 맞춘 자리를 돌려준다 (바꿀 게 없으면 nil)
     def step_snap(model, pt, rc, snap)
@@ -2562,7 +2686,7 @@ Sketchup.status_text = if DabinLight.batch_mode == 2
           [a, b].each { |i| ref = [i, rc[i]] if rc[i] && (ref.nil? || rc[i] < ref[1]) }
         end
         next unless ref
-        q = [(ref[1] / (STEP * MM)).round, 1].max * STEP * MM
+        q = [(ref[1] / (FINE * MM)).round, 1].max * FINE * MM
         mv = (ref[1] - q) * (ref[0].even? ? 1 : -1)
         ax.zero? ? (x += mv) : (y += mv)
       end
@@ -2595,8 +2719,11 @@ Sketchup.status_text = if DabinLight.batch_mode == 2
     def probe(view, x, y)
       model = view.model
       ray = view.pickray(x, y)
-      return nil unless ray[1].z > 0.05
-      r = DabinLight.ray(model, ray[0], ray[1])
+      # 올려다보는 화면이면 마우스가 닿은 천장, 내려다보는 화면(천장 보기를 켜지 않은 평면 화면)이면 마우스 아래의 천장
+      top = ray[1].z < -0.05
+      DabinLight.see_hidden = top
+      return nil unless top || ray[1].z > 0.05
+      r = top ? DabinLight.ceiling_from_above(model, ray[0], ray[1]) : DabinLight.ray(model, ray[0], ray[1])
       return nil unless r
       path = r[1] || []
       face = path.last
@@ -2655,7 +2782,7 @@ Sketchup.status_text = if DabinLight.batch_mode == 2
         @hold = nil
       end
       @hit = probe(view, x, y)
-      view.tooltip = @hit ? DabinLight.label : ''
+      view.tooltip = ''          # 이름은 화면에 따로 써 준다 — 풍선 도움말까지 뜨면 커서와 치수를 가린다
       view.invalidate
     end
 
@@ -2672,7 +2799,7 @@ Sketchup.status_text = if DabinLight.batch_mode == 2
                 DabinLight.fan_specs[DabinLight.fan_size][:tip] + 50.0
               elsif DabinLight.kind == 'multi'
                 DabinLight.multi_half.max + 60.0
-              elsif DabinLight.kind == 'edge'
+              elsif DabinLight.edgelike?
                 DabinLight.edge_half.max + 60.0
               elsif DabinLight.kind == 'pend'
                 [DabinLight.pend_half.max, DabinLight.pend_specs[DabinLight.pend_model][:h]].max + 60.0
@@ -2727,7 +2854,7 @@ Sketchup.status_text = if DabinLight.batch_mode == 2
       draw_gaps(view, 101.0 * MM, zc)
       draw_snap(view, zc)
       sc = view.screen_coords(@hit[:pt])
-      view.draw_text(Geom::Point3d.new(sc.x + 16, sc.y + 16, 0), DabinLight.label)
+      view.draw_text(Geom::Point3d.new(sc.x + 44, sc.y + 40, 0), DabinLight.label)
     end
 
     # 시스템에어컨 미리보기: 판넬 테두리(파란 선)와 천장 속 본체 자리(주황 점선)
@@ -2791,7 +2918,7 @@ Sketchup.status_text = if DabinLight.batch_mode == 2
       draw_gaps(view, [hx, hy].min * MM, zc)
       draw_snap(view, zc)
       sc = view.screen_coords(@hit[:pt])
-      view.draw_text(Geom::Point3d.new(sc.x + 16, sc.y + 16, 0), DabinLight.label)
+      view.draw_text(Geom::Point3d.new(sc.x + 44, sc.y + 40, 0), DabinLight.label)
     end
 
     # 엣지등 미리보기: 프레임 테두리(파란 선)와 안쪽 확산커버(노란 면). 거실등은 판 세 장이 따로 보인다
@@ -2820,7 +2947,7 @@ Sketchup.status_text = if DabinLight.batch_mode == 2
       draw_gaps(view, DabinLight.pend_half.min * MM, zc)
       draw_snap(view, zc)
       sc = view.screen_coords(@hit[:pt])
-      view.draw_text(Geom::Point3d.new(sc.x + 16, sc.y + 16, 0), DabinLight.label)
+      view.draw_text(Geom::Point3d.new(sc.x + 44, sc.y + 40, 0), DabinLight.label)
     end
 
     def draw_edge(view)
@@ -2828,7 +2955,7 @@ Sketchup.status_text = if DabinLight.batch_mode == 2
       zc = @hit[:pt].z.to_f
       cx = @hit[:pt].x.to_f; cy = @hit[:pt].y.to_f
       blue = Sketchup::Color.new(30, 90, 200)
-      glow = Sketchup::Color.new(255, 205, 90, 150)
+      glow = DabinLight.equip? ? Sketchup::Color.new(150, 175, 205, 150) : Sketchup::Color.new(255, 205, 90, 150)
       view.line_stipple = ''
       if sp[:r]
         view.drawing_color = glow
@@ -2857,7 +2984,7 @@ Sketchup.status_text = if DabinLight.batch_mode == 2
       draw_gaps(view, DabinLight.edge_half.min * MM, zc)
       draw_snap(view, zc)
       sc = view.screen_coords(@hit[:pt])
-      view.draw_text(Geom::Point3d.new(sc.x + 16, sc.y + 16, 0), DabinLight.label)
+      view.draw_text(Geom::Point3d.new(sc.x + 44, sc.y + 40, 0), DabinLight.label)
     end
 
     # 멀티 매입등 미리보기: 프레임(파란 선) 안에 검은 셀이 구 수만큼, 타공은 회색 점선
@@ -2886,7 +3013,7 @@ Sketchup.status_text = if DabinLight.batch_mode == 2
       draw_gaps(view, DabinLight.multi_half.min * MM, zc)
       draw_snap(view, zc)
       sc = view.screen_coords(@hit[:pt])
-      view.draw_text(Geom::Point3d.new(sc.x + 16, sc.y + 16, 0), DabinLight.label)
+      view.draw_text(Geom::Point3d.new(sc.x + 44, sc.y + 40, 0), DabinLight.label)
     end
 
     # ---- 묶음 배치 ----
@@ -2921,11 +3048,11 @@ Sketchup.status_text = if DabinLight.batch_mode == 2
         hx, hy = ld.even? ? [ha, hs] : [hs, ha]
         bad = pts.any? { |px, py| px - hx * MM < x0 - 0.5 * MM || px + hx * MM > x1 + 0.5 * MM || py - hy * MM < y0 - 0.5 * MM || py + hy * MM > y1 + 0.5 * MM }
         if bad
-          return { error: "간격 #{(g * 25.4).round} 으로 #{n}개를 놓으면 천장을 벗어납니다. 휠을 내려 간격을 줄이거나 Tab 으로 방향을 돌려 주세요." }
+          return { error: "간격 #{(g * 25.4).round} 으로 #{n}개를 놓으면 천장을 벗어납니다. ↓ 키로 간격을 줄이거나 Tab 으로 방향을 돌려 주세요." }
         end
         return { pts: pts, rect: [x0, x1, y0, y1], dir: ld.even? ? 'x' : 'y', n: n, g: g, zc: hit[:pt].z.to_f, hs: hs, line: true, ld: ld }
       end
-      # 묶음: 가이드선 교차점(중심 표시)에 붙었으면 그 중심 기준으로 네 귀퉁이에 대칭 (휠 = 벌리기·줄이기)
+      # 묶음: 가이드선 교차점(중심 표시)에 붙었으면 그 중심 기준으로 네 귀퉁이에 대칭 (↑↓ = 벌리기·줄이기)
       if centered?(hit)
         sd = DabinLight.batch_spread * MM
         half = (n - 1) * g / 2.0
@@ -2942,10 +3069,10 @@ Sketchup.status_text = if DabinLight.batch_mode == 2
         pts = pts.uniq { |q| [(q[0] * 254.0).round, (q[1] * 254.0).round] }
         hx, hy = dir == 'x' ? [ha, hs] : [hs, ha]
         if pts.any? { |px, py| px - hx * MM < x0 - 0.5 * MM || px + hx * MM > x1 + 0.5 * MM || py - hy * MM < y0 - 0.5 * MM || py + hy * MM > y1 + 0.5 * MM }
-          return { error: "중심에서 #{(sd * 25.4).round} 씩 벌리면 천장을 벗어납니다. 휠을 내려 줄여 주세요." }
+          return { error: "중심에서 #{(sd * 25.4).round} 씩 벌리면 천장을 벗어납니다. ↓ 키로 줄여 주세요." }
         end
         if n > 1 && 2 * sd < (n - 1) * g + 2 * ha * MM
-          return { error: '묶음끼리 겹칩니다. 휠을 올려 더 벌리거나 Ctrl+휠로 묶음 안 간격을 줄여 주세요.' }
+          return { error: '묶음끼리 겹칩니다. ↑ 키로 더 벌리거나 ← 키로 묶음 안 간격을 줄여 주세요.' }
         end
         return { pts: pts, rect: [x0, x1, y0, y1], dir: dir, n: n, g: g, zc: hit[:pt].z.to_f, hs: hs, center: [cx, cy], sd: sd }
       end
@@ -2975,9 +3102,9 @@ Sketchup.status_text = if DabinLight.batch_mode == 2
       red = Sketchup::Color.new(215, 50, 40)
       if lay[:error]
         begin
-          view.draw_text(Geom::Point3d.new(sc.x + 16, sc.y + 16, 0), lay[:error], color: red, size: 13, bold: true)
+          view.draw_text(Geom::Point3d.new(sc.x + 44, sc.y + 40, 0), lay[:error], color: red, size: 13, bold: true)
         rescue StandardError
-          view.draw_text(Geom::Point3d.new(sc.x + 16, sc.y + 16, 0), lay[:error])
+          view.draw_text(Geom::Point3d.new(sc.x + 44, sc.y + 40, 0), lay[:error])
         end
         return
       end
@@ -3044,7 +3171,7 @@ Sketchup.status_text = if DabinLight.batch_mode == 2
         end
         draw_snap(view, zc)
         arrow = %w[→ ↑ ← ↓][lay[:ld]]
-        view.draw_text(Geom::Point3d.new(sc.x + 16, sc.y + 16, 0), "#{DabinLight.label} · 일자 #{lay[:n]}개 #{arrow} · 간격 #{(lay[:g] * 25.4).round} (휠 = 간격, Tab = 방향, 클릭하면 한 번에)")
+        view.draw_text(Geom::Point3d.new(sc.x + 44, sc.y + 40, 0), "#{DabinLight.label} · 일자 #{lay[:n]}개 #{arrow} · 간격 #{(lay[:g] * 25.4).round} (↑↓ = 간격, Tab = 방향, 클릭하면 한 번에)")
         return
       end
       if lay[:center]
@@ -3060,7 +3187,7 @@ Sketchup.status_text = if DabinLight.batch_mode == 2
           nb = lay[:pts].min_by { |q| d = Math.hypot(q[0] - near[0], q[1] - near[1]); d < 1.0 * MM ? 1.0e9 : d }
           dim.call(near, nb, 8)
         end
-        view.draw_text(Geom::Point3d.new(sc.x + 16, sc.y + 16, 0), "#{DabinLight.label} · 가이드 중심 기준 #{lay[:pts].size}개 · 중심에서 #{(lay[:sd] * 25.4).round} (휠 = 벌리기·줄이기, Ctrl+휠 = 묶음 안 간격 #{(lay[:g] * 25.4).round})")
+        view.draw_text(Geom::Point3d.new(sc.x + 44, sc.y + 40, 0), "#{DabinLight.label} · 가이드 중심 기준 #{lay[:pts].size}개 · 중심에서 #{(lay[:sd] * 25.4).round} (↑↓ = 벌리기·줄이기, ←→ = 묶음 안 간격 #{(lay[:g] * 25.4).round})")
         return
       end
       # 묶음: 마우스 자리(첫 조명)에서 천장 끝까지 — 하나씩 넣을 때와 같은 빨간 치수. 조명 간격도 적는다
@@ -3071,25 +3198,31 @@ Sketchup.status_text = if DabinLight.batch_mode == 2
         nx = lay[:pts].min_by { |q| d = Math.hypot(q[0] - cx, q[1] - cy); d < 1.0 * MM ? 1.0e9 : d }     # 마우스 조명 바로 옆 조명
         dim.call([cx, cy], nx, 8)
       end
-      view.draw_text(Geom::Point3d.new(sc.x + 16, sc.y + 16, 0), "#{DabinLight.label} · #{lay[:n]}개 × #{lay[:pts].size / lay[:n]}곳 = #{lay[:pts].size}개 · 간격 #{(lay[:g] * 25.4).round} (휠 = 간격, 클릭하면 한 번에)")
+      view.draw_text(Geom::Point3d.new(sc.x + 44, sc.y + 40, 0), "#{DabinLight.label} · #{lay[:n]}개 × #{lay[:pts].size / lay[:n]}곳 = #{lay[:pts].size}개 · 간격 #{(lay[:g] * 25.4).round} (↑↓ = 간격, 클릭하면 한 번에)")
     end
 
-    # 묶음·일자 배치: 마우스 휠로 조명 간격을 벌리고 줄인다 (50 단위, Shift 를 누르면 10 단위). 미리보기가 떠 있을 때만 — 그 밖에는 평소처럼 화면 확대·축소
-    def onMouseWheel(flags, delta, _x, _y, view)
+    # 묶음·일자 배치: 방향키로 조명 간격을 벌리고 줄인다 (50 단위, Shift 를 누른 채면 10 단위). 휠은 건드리지 않는다 — 넣는 중에도 화면 확대·축소가 그대로 된다
+    #   up: 늘리는 쪽이면 true / side: ← → 키 (가이드 중심에 붙어 있을 때는 묶음 안 간격)
+    def nudge_gap(up, side, view)
       return false unless @hit && DabinLight.batch?
-      step = (flags & CONSTRAIN_MODIFIER_MASK) != 0 ? 10.0 : 50.0
-      if DabinLight.batch_mode != 2 && centered?(@hit) && (flags & COPY_MODIFIER_MASK) == 0     # 가이드 중심에 붙어 있으면 휠 = 벌리기·줄이기
-        sp = ((DabinLight.batch_spread + (delta > 0 ? step : -step)) / step).round * step
+      step = @shift ? 10.0 : 50.0
+      if DabinLight.batch_mode != 2 && centered?(@hit) && !side     # 가이드 중심에 붙어 있으면 ↑↓ = 벌리기·줄이기
+        sp = ((DabinLight.batch_spread + (up ? step : -step)) / step).round * step
         DabinLight.set_batch_spread([sp, step].max)
         view.invalidate
         return true
       end
       ha = DabinLight.kind == 'multi' ? DabinLight.multi_specs[DabinLight.multi_model][:w] / 2.0 : DabinLight.spec[:flange_r]
       low = ((ha * 2.0 + 10.0) / step).ceil * step
-      g = ((DabinLight.batch_gap + (delta > 0 ? step : -step)) / step).round * step
+      g = ((DabinLight.batch_gap + (up ? step : -step)) / step).round * step
       DabinLight.set_batch_gap([g, low].max)
       view.invalidate
       true
+    end
+
+    def onKeyUp(key, _repeat, _flags, _view)
+      @shift = false if key == 16
+      false
     end
 
     # 주어진 자리(모델 좌표)의 천장 면을 아래에서 올려다봐 찾는다
@@ -3136,7 +3269,7 @@ Sketchup.status_text = if DabinLight.batch_mode == 2
       return draw_multi(view) if DabinLight.kind == 'multi'
       return draw_fan(view) if DabinLight.kind == 'fan'
       return draw_ac(view) if DabinLight.kind == 'ac'
-      return draw_edge(view) if DabinLight.kind == 'edge'
+      return draw_edge(view) if DabinLight.edgelike?
       return draw_pend(view) if DabinLight.kind == 'pend'
       hole = DabinLight.hole; trim = DabinLight.trim
       n = DabinLight.segs(hole)
@@ -3156,7 +3289,7 @@ Sketchup.status_text = if DabinLight.batch_mode == 2
       draw_gaps(view, hole / 2.0 * MM, zc)
       draw_snap(view, zc)
       sc = view.screen_coords(@hit[:pt])
-      view.draw_text(Geom::Point3d.new(sc.x + 16, sc.y + 16, 0), DabinLight.label)
+      view.draw_text(Geom::Point3d.new(sc.x + 44, sc.y + 40, 0), DabinLight.label)
     end
 
     # 조명 중심에서 천장 끝까지의 치수 (조명 배치는 중심 기준으로 잰다)
@@ -3250,6 +3383,173 @@ Sketchup.status_text = if DabinLight.batch_mode == 2
           nil
         end
       end
+    end
+  end
+
+  # 라인조명 · 마그네틱: 천장을 클릭해 시작 → 지나갈 곳을 차례로 클릭(이어진다) → Enter 로 만든다.
+  #   다른 조명처럼 마우스 자리에 모양과 천장 끝까지의 치수가 뜨고, 천장은 두께와 상관없이 방 쪽 면을 잡는다 (LightTool 의 찾기를 그대로 쓴다)
+  class PathTool < LightTool
+    def activate
+      @pts = []
+      @cur = nil
+      @hit = nil
+      @bad = nil
+      show_help
+    end
+
+    def show_help
+      Sketchup.status_text = "#{DabinLight.label}: 천장을 클릭해 시작 → 지나갈 곳을 차례로 클릭 → Enter 로 만들기. (Backspace = 마지막 점 취소, Esc = 처음부터 다시)"
+    end
+
+    def half_mm
+      DabinLight.kind == 'rail' ? PathLight.rail_half : DabinLight.line_w / 2.0
+    end
+
+    # 마우스 자리 → 다음 점. 앞 점에서 가로·세로에 가까우면(12도 안쪽) 똑바로 맞추고, 시작점 가까이면 시작점에 붙는다(닫기). 높이는 첫 점의 천장 높이
+    def aim(view, hit)
+      @bad = nil
+      return nil unless hit
+      p = hit[:pt]
+      return p if @pts.empty?
+      z0 = @pts.first.z.to_f
+      if (p.z.to_f - z0).abs > 1.0 * MM
+        @bad = '천장 높이가 다른 곳입니다. 같은 높이의 천장 안에서 이어 주세요.'
+        return nil
+      end
+      a = @pts.last
+      dx = p.x.to_f - a.x.to_f; dy = p.y.to_f - a.y.to_f
+      ang = Math.atan2(dy.abs, dx.abs) * 180.0 / Math::PI
+      if ang < 12.0 then dy = 0.0 elsif ang > 78.0 then dx = 0.0 end
+      q = Geom::Point3d.new(a.x.to_f + dx, a.y.to_f + dy, z0)
+      if @pts.size >= 3
+        tol = view.pixels_to_model(14, @pts.first).to_f
+        q = @pts.first if q.distance(@pts.first).to_f < tol
+      end
+      q
+    end
+
+    def onMouseMove(_flags, x, y, view)
+      @hit = probe(view, x, y)
+      @cur = aim(view, @hit)
+      view.tooltip = ''          # 이름은 화면에 따로 써 준다 — 풍선 도움말까지 뜨면 커서와 치수를 가린다
+      view.invalidate
+    end
+
+    def onLButtonDown(_flags, x, y, view)
+      @hit = probe(view, x, y)
+      q = aim(view, @hit)
+      unless q
+        UI.beep
+        Sketchup.status_text = @bad || '천장 면에 마우스를 올린 뒤 클릭하세요.'
+        return
+      end
+      return if !@pts.empty? && q.distance(@pts.last).to_f < 1.0 * MM
+      @pts << q
+      Sketchup.status_text = "#{DabinLight.label}: 점 #{@pts.size}개 — 이어서 클릭하거나 Enter 로 만드세요. (Backspace = 마지막 점 취소)"
+      view.invalidate
+    end
+
+    def finish(view)
+      return if @pts.nil? || @pts.size < 2
+      pts = @pts
+      @pts = []
+      @cur = nil
+      PathLight.run(view.model, pts)
+      @src = nil
+      show_help
+      view.invalidate
+    end
+
+    def onReturn(view)
+      finish(view)
+    end
+
+    def onKeyDown(key, _repeat, _flags, view)
+      if key == 13
+        finish(view)
+        return true
+      end
+      if key == 8 && @pts && !@pts.empty?
+        @pts.pop
+        view.invalidate
+        return true
+      end
+      false
+    end
+
+    def onKeyUp(_key, _repeat, _flags, _view)
+      false
+    end
+
+    def onCancel(_reason, view)
+      @pts = []
+      @cur = nil
+      show_help
+      view.invalidate
+    end
+
+    def getExtents
+      bb = Geom::BoundingBox.new
+      (@pts || []).each { |q| bb.add(q) }
+      bb.add(@cur) if @cur
+      bb.add(@hit[:pt]) if @hit
+      bb
+    end
+
+    def draw(view)
+      pts = (@pts || []).dup
+      pts << @cur if @cur && (pts.empty? || @cur.distance(pts.last).to_f > 0.5 * MM)
+      h = half_mm * MM
+      blue = Sketchup::Color.new(30, 90, 200)
+      view.line_stipple = ''
+      if pts.size >= 2
+        quads = []
+        (0...pts.size - 1).each do |i|
+          a = pts[i]; b = pts[i + 1]
+          d = b - a
+          next if d.length.to_f < 0.5 * MM
+          d.normalize!
+          n = Geom::Vector3d.new(-d.y * h, d.x * h, 0)
+          quads << a.offset(n) << b.offset(n) << b.offset(n.reverse) << a.offset(n.reverse)
+        end
+        unless quads.empty?
+          view.drawing_color = Sketchup::Color.new(255, 205, 90, 150)
+          view.draw(GL_QUADS, quads)
+          view.line_width = 1
+          view.drawing_color = Sketchup::Color.new(240, 120, 20)
+          quads.each_slice(4) { |q4| view.draw(GL_LINE_LOOP, q4) }
+        end
+        view.line_width = 3
+        view.drawing_color = blue
+        view.draw(GL_LINE_STRIP, pts)
+        (0...pts.size - 1).each do |i|
+          len = pts[i].distance(pts[i + 1]).to_f
+          next if len < 1.0 * MM
+          sc = view.screen_coords(Geom::Point3d.linear_combination(0.5, pts[i], 0.5, pts[i + 1]))
+          view.draw_text(Geom::Point3d.new(sc.x + 8, sc.y - 18, 0), (len * 25.4).round.to_s, color: blue, size: 12, bold: true) rescue view.draw_text(Geom::Point3d.new(sc.x + 8, sc.y - 18, 0), (len * 25.4).round.to_s)
+        end
+      elsif @cur
+        sq = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map { |sx, sy| Geom::Point3d.new(@cur.x.to_f + sx * h, @cur.y.to_f + sy * h, @cur.z.to_f) }
+        view.drawing_color = Sketchup::Color.new(255, 205, 90, 150)
+        view.draw(GL_QUADS, sq)
+        view.line_width = 3
+        view.drawing_color = blue
+        view.draw(GL_LINE_LOOP, sq)
+      end
+      view.draw_points(@pts, 8, 2, blue) if @pts && !@pts.empty?
+      return unless @hit
+      zc = @hit[:pt].z.to_f
+      draw_gaps(view, h, zc)
+      draw_snap(view, zc)
+      sc = view.screen_coords(@cur || @hit[:pt])
+      total = (0...[pts.size - 1, 0].max).inject(0.0) { |s, i| s + pts[i].distance(pts[i + 1]).to_f }
+      msg = if @bad then @bad
+            elsif (@pts || []).empty? then "#{DabinLight.label} · 클릭 = 시작"
+            else "#{DabinLight.label} · 길이 #{(total * 25.4).round} · 클릭 = 이어 가기, Enter = 만들기"
+            end
+      view.draw_text(Geom::Point3d.new(sc.x + 44, sc.y + 40, 0), msg)
+    rescue StandardError => e
+      DabinLight.log("선 조명 미리보기 오류: #{e.class}: #{e.message}")
     end
   end
 
@@ -3361,6 +3661,14 @@ Sketchup.status_text = if DabinLight.batch_mode == 2
       ''
     end
 
+    # 욕실환풍기 미리보기: 실제 소스 모습 (equip_*.png)
+    def self.equip_img(key)
+      f = File.join(File.dirname(__FILE__), "equip_#{key}.png")
+      File.exist?(f) ? 'data:image/png;base64,' + Base64.strict_encode64(File.binread(f)) : ''
+    rescue StandardError
+      ''
+    end
+
     def self.html
       data = DabinLight.specs.map do |k, v|
         "'#{k}':{" + v.map { |a, b| "#{a}:#{num(b)}" }.join(',') + '}'
@@ -3373,7 +3681,8 @@ Sketchup.status_text = if DabinLight.batch_mode == 2
       fbody = ([[0.0, 0.0], [88.0, 0.0], [88.0, -108.0], [80.0, -112.0], [80.0, -120.0]] + DabinLight.fan_hub_profile[1..-1]).map { |a, b| "[#{a},#{b}]" }.join(',')
       mdata = DabinLight.multi_specs.map { |k, v| "'#{k}':{name:'#{v[:name]}',short:'#{v[:short]}',w:#{num(v[:w])},d:#{num(v[:d])},n:#{v[:n]},hw:#{num(v[:hw])},hd:#{num(v[:hd])},lip:#{num(v[:lip])},up:#{num(v[:up])}}" }.join(',')
       pdata = DabinLight.pend_specs.map { |k, v| "'#{k}':{name:'#{v[:name]}',short:'#{v[:short]}',r:#{v[:r] ? num(v[:r]) : 0},w:#{v[:w] ? num(v[:w]) : 0},d:#{v[:d] ? num(v[:d]) : 0},h:#{num(v[:h])}}" }.join(',')
-      edata = DabinLight.edge_specs.map { |k, v| "'#{k}':{name:'#{v[:name]}',short:'#{v[:short]}',r:#{v[:r] ? num(v[:r]) : 0},w:#{v[:w] ? num(v[:w]) : 0},d:#{v[:d] ? num(v[:d]) : 0},h:#{num(v[:h])},n:#{v[:n] || 1},pw:#{v[:pw] ? num(v[:pw]) : 0},gap:#{v[:gap] ? num(v[:gap]) : 0}}" }.join(',')
+      qdata = DabinLight.equip_specs.map { |k, v| "'#{k}':{name:'#{v[:name]}',short:'#{v[:short]}',r:#{v[:r] ? num(v[:r]) : 0},w:#{v[:w] ? num(v[:w]) : 0},d:#{v[:d] ? num(v[:d]) : 0},h:#{num(v[:h])},n:1,pw:#{v[:w] ? num(v[:w]) : 0},gap:0,fan:#{v[:skp] ? 1 : 0},img:'#{v[:skp] ? equip_img(k) : ''}'}" }.join(',')
+      edata = DabinLight.edge_light_specs.map { |k, v| "'#{k}':{name:'#{v[:name]}',short:'#{v[:short]}',r:#{v[:r] ? num(v[:r]) : 0},w:#{v[:w] ? num(v[:w]) : 0},d:#{v[:d] ? num(v[:d]) : 0},h:#{num(v[:h])},n:#{v[:n] || 1},pw:#{v[:pw] ? num(v[:pw]) : 0},gap:#{v[:gap] ? num(v[:gap]) : 0}}" }.join(',')
       adata = DabinLight.ac_specs.map { |k, v| "'#{k}':{name:'#{v[:name]}',short:'#{v[:short]}',w:#{num(v[:w])},d:#{num(v[:d])},t:#{num(v[:t])},bw:#{num(v[:bw])},bd:#{num(v[:bd])},bh:#{num(v[:bh])},brand:'#{v[:brand]}'}" }.join(',')
       <<-HTML
 <!DOCTYPE html><html><head><meta charset="UTF-8"><style>
@@ -3438,7 +3747,8 @@ var data={#{data}},sz='#{DabinLight.size}',col='#{DabinLight.color}';
 var beam='#{DabinLight.beam}',BM=#{DabinLight::BEAMS.map { |k, v| [k, v] }.to_json};
 var tmp='#{DabinLight.temp}',TM=#{DabinLight::TEMPS.map { |k, v| [k, v] }.to_json},TK=#{DabinLight::TEMP_KINDS.to_json};
 var adata={#{adata}},ack='#{DabinLight.ac_model}',acr='#{DabinLight.ac_rot}';
-var edata={#{edata}},edk='#{DabinLight.edge_model}',pdata={#{pdata}},pdk='#{DabinLight.pend_model}';
+var qdata={#{qdata}},eqk='#{DabinLight.equip_model}';
+var edata={#{edata}},edk='#{Sketchup.read_default(DICT, 'edge_model', 'room').to_s.then { |v| DabinLight.edge_light_specs.key?(v) ? v : 'room' }}',pdata={#{pdata}},pdk='#{DabinLight.pend_model}';
 var mdata={#{mdata}},mtk='#{DabinLight.multi_model}';
 var fauk='#{DabinLight.faucet_model}';
 var lcol='#{DabinLight.line_color}',rcol='#{DabinLight.rail_color}',rmod='#{DabinLight.rail_mod}',rgap=#{DabinLight.rail_gap.round},rset=false,lw=#{DabinLight.line_w.round},rw=#{DabinLight.rail_w.round},wkind='';
@@ -3462,8 +3772,9 @@ function seg(id,items,sel,fn){
   Array.prototype.forEach.call(el(id).children,function(b){b.onclick=function(){fn(b.getAttribute('data-k'));};});
 }
 function load(){
-  if(kind=='ac')kind='down';   // 시스템에어컨은 다빈 가전에서 고른다
-  seg('kind',[['down','다운라이트'],['multi','멀티 매입등'],['edge','엣지등'],['line','라인조명'],['rail','마그네틱'],['fan','실링팬'],['pend','식탁등'],['clock','시계 벽등'],['faucet','수전']],kind,function(k){kind=k;load();});
+  if(!booted&&kind=='equip'&&qdata[eqk]&&qdata[eqk].fan)kind='vent';   // 욕실환풍기는 천장설비와 같은 방식으로 넣지만 탭은 따로 보여 준다
+  if(kind=='faucet')kind='down';   // 수전은 소스넣기에서 뺐다 (소스 보관함에서 넣는다)
+  seg('kind',[['down','다운라이트'],['multi','멀티 매입등'],['edge','엣지등'],['line','라인조명'],['rail','마그네틱'],['fan','실링팬'],['ac','시스템에어컨'],['vent','욕실환풍기'],['pend','식탁등'],['clock','시계 벽등'],['equip','천장설비']],kind,function(k){kind=k;if(k=='equip'||k=='vent'){var want=(k=='vent');if(!qdata[eqk]||!!qdata[eqk].fan!=want){eqk=Object.keys(qdata).filter(function(q){return !!qdata[q].fan==want;})[0];}}load();});
   el('kind').className='seg wrapseg';
   var wall=(kind=='clock'),fau=(kind=='faucet'),pth=(kind=='line'||kind=='rail');
   el('prow').style.display=(kind=='rail')?'':'none';
@@ -3479,18 +3790,19 @@ function load(){
     el('bopt').style.display=bat?'':'none';
     if(bat){bshown=bat;el('bn').value=bv[bat].n;el('bgap').value=bv[bat].gap;el('bnl').textContent=bat==2?'한 줄에':'한 곳에';el('bnu').textContent=bat==2?'개':'개 × 4곳';}else{bshown=0;}
   }
-  var pick=(kind=='ac'||kind=='edge'||kind=='multi'||kind=='pend'||wall||fau);
+  var pick=(kind=='ac'||kind=='edge'||kind=='equip'||kind=='vent'||kind=='multi'||kind=='pend'||wall||fau);
   el('lsz').textContent=kind=='rail'?'모듈':(pick?'종류':'크기');el('lcol').parentNode.style.display=pick?'none':'';
   el('rbeam').style.display=kind=='down'?'':'none';seg('beam',BM,beam,function(k){beam=k;sketchup.beam(k);load();});
   el('tmp').parentNode.style.display=TK.indexOf(kind)>=0?'':'none';seg('tmp',TM,tmp,function(k){tmp=k;sketchup.temp(k);seg('tmp',TM,tmp,arguments.callee);});
   el('lsz').parentNode.style.display=(wall||kind=='line')?'none':'';
   el('sz').className=pick?'seg wrapseg':'seg';
-  el('hint').textContent=pth?'천장에 선을 긋고 → 그 선을 고른 뒤 → 확인':wall?'벽에 마우스를 올려 미리보기 → 클릭':(fau?'상판에 마우스를 올려 미리보기 → 클릭':'천장에 마우스를 올려 미리보기 → 클릭');
-  el('note').textContent=wall?'벽 면에 붙습니다. 가이드선과 끝점에 맞춰 놓을 수 있습니다.':(fau?'상판 위에 놓습니다. 넣을 때 Tab을 누르면 90도씩 돕니다.':((canb&&bat==2)?'가이드선으로 첫 조명 자리를 표시해 두고 마우스를 대면 거기에 붙습니다. 그 자리에서 한쪽으로만 줄이 늘어납니다. 휠 = 간격, Tab = 늘어나는 방향 돌리기(→ ↑ ← ↓). 클릭 한 번에 전부 넣습니다.':(canb&&bat)?'마우스로 한 귀퉁이의 첫 조명 자리를 잡으면 나머지 귀퉁이에도 같은 치수로 놓입니다. 가이드선 두 줄로 중심을 표시하고 그 교차점에 마우스를 대면 중심에 붙어서, 휠 = 벌리기·줄이기, Ctrl+휠 = 묶음 안 간격. Tab = 줄 방향 바꾸기.':'가이드선(보조선)이 만나는 곳과 옆 조명의 줄에 자석처럼 붙습니다.'));
+  el('hint').textContent=pth?'고르면 바로 시작 → 천장 클릭 → 이어서 클릭 → Enter':wall?'고르면 바로 시작 → 벽에 마우스를 올려 미리보기 → 클릭':(fau?'고르면 바로 시작 → 상판에 마우스를 올려 미리보기 → 클릭':'고르면 바로 시작 → 천장에 마우스를 올려 미리보기 → 클릭');
+  el('note').textContent=wall?'벽 면에 붙습니다. 가이드선과 끝점에 맞춰 놓을 수 있습니다.':(fau?'상판 위에 놓습니다. 넣을 때 Tab을 누르면 90도씩 돕니다.':((canb&&bat==2)?'가이드선으로 첫 조명 자리를 표시해 두고 마우스를 대면 거기에 붙습니다. 그 자리에서 한쪽으로만 줄이 늘어납니다. ↑↓ = 간격, Tab = 늘어나는 방향 돌리기(→ ↑ ← ↓). 클릭 한 번에 전부 넣습니다.':(canb&&bat)?'마우스로 한 귀퉁이의 첫 조명 자리를 잡으면 나머지 귀퉁이에도 같은 치수로 놓입니다. 가이드선 두 줄로 중심을 표시하고 그 교차점에 마우스를 대면 중심에 붙어서, ↑↓ = 벌리기·줄이기, ←→ = 묶음 안 간격. Tab = 줄 방향 바꾸기.':'가이드선(보조선)이 만나는 곳과 옆 조명의 줄에 자석처럼 붙습니다.'));
+  auto();
   el('cap1').textContent=wall?'앞에서 본 모양':(fau?'옆에서 본 모양 · 왼쪽이 싱크':'단면 · 위가 천장 속, 아래가 방');
   el('cap2').textContent=wall?'옆에서 본 모양 · 왼쪽이 벽':(fau?'위에서 본 모양 · 아래쪽이 싱크':'아래에서 올려다본 모양');
   if(pth){
-    el('note').textContent='천장 면에 선 도구로 조명이 지나갈 자리를 긋고, 그 선을 고른 다음 이 창에서 확인을 누르면 선을 중심으로 조명이 생깁니다. 선은 꺾여도 되고(꺾이는 곳은 맞물립니다) ㅁ자로 닫혀도 됩니다. 넣은 뒤 그은 선은 지워집니다.';
+    el('note').textContent='천장을 클릭해 시작하고, 지나갈 곳을 차례로 클릭하면 이어집니다. Enter 를 누르면 그 길을 따라 조명이 생깁니다. 꺾여도 되고(꺾이는 곳은 맞물립니다) 시작점을 다시 클릭하면 ㅁ자로 닫힙니다. Backspace = 마지막 점 취소.';
     el('cap1').textContent='단면 · 위가 천장, 아래가 방';el('cap2').textContent='아래에서 올려다본 모양';
     if(kind=='line'){seg('col',[['white','화이트'],['black','블랙']],lcol,function(k){lcol=k;load();});drawLine();}
     else{mseg('sz',[['spot','스팟'],['grill','그릴'],['bar','라인 바'],['none','레일만']]);
@@ -3507,6 +3819,9 @@ function load(){
   }else if(kind=='pend'){
     seg('sz',Object.keys(pdata).map(function(k){return [k,pdata[k].short];}),pdk,function(k){pdk=k;load();});
     drawPend();
+  }else if(kind=='equip'||kind=='vent'){
+    seg('sz',Object.keys(qdata).filter(function(k){return !!qdata[k].fan==(kind=='vent');}).map(function(k){return [k,qdata[k].short];}),eqk,function(k){eqk=k;load();});
+    drawEdge();
   }else if(kind=='edge'){
     seg('sz',Object.keys(edata).map(function(k){return [k,edata[k].short];}),edk,function(k){edk=k;load();});
     drawEdge();
@@ -3658,14 +3973,14 @@ function drawPend(){
   el('plan').innerHTML=p;
 }
 function drawEdge(){
-  var e=edata[edk],o='',ox=150,cy=70,round=e.r>0,W=round?e.r*2:e.w,D=round?e.r*2:e.d,line='#4a5564';
+  var eq=(kind=='equip'||kind=='vent'),e=eq?qdata[eqk]:edata[edk],o='',ox=150,cy=70,round=e.r>0,W=round?e.r*2:e.w,D=round?e.r*2:e.d,line='#4a5564';
   el('spec').innerHTML='<div><span>크기</span><b>'+(round?'Φ'+W:W+' × '+D)+'</b></div><div><span>천장 아래로 나옴</span><b>'+e.h+' mm</b></div>'+(e.n>1?'<div><span>구성</span><b>'+e.pw+' × '+D+' 판 '+e.n+'개</b></div>':'')+'<div><span>타공</span><b>없음 (천장에 부착)</b></div>'+(round?'':'<div><span>방향</span><b>넣을 때 Tab = 90도</b></div>');
   var k=Math.min(250/W,1.6);
   o+='<rect x="0" y="0" width="300" height="'+cy+'" fill="#dfe3e9"/><line x1="0" y1="'+cy+'" x2="300" y2="'+cy+'" stroke="#8f98a6" stroke-width="1.5"/>';
   var n=e.n||1,pw=round?W:e.pw,step=pw+(e.gap||0);
   for(var i=0;i<n;i++){var c=ox+(i-(n-1)/2)*step*k,hh=Math.max(e.h*k,9);
     o+='<rect x="'+(c-pw/2*k)+'" y="'+cy+'" width="'+(pw*k)+'" height="'+hh+'" rx="4" fill="#f6f7f9" stroke="'+line+'" stroke-width="1.3"/>';
-    o+='<rect x="'+(c-pw/2*k+13*k+2)+'" y="'+(cy+hh-3.5)+'" width="'+(pw*k-26*k-4)+'" height="3.5" fill="#ffe7a8" stroke="#f2b13b" stroke-width="0.8"/>';}
+    if(!eq)o+='<rect x="'+(c-pw/2*k+13*k+2)+'" y="'+(cy+hh-3.5)+'" width="'+(pw*k-26*k-4)+'" height="3.5" fill="#ffe7a8" stroke="#f2b13b" stroke-width="0.8"/>';}
   var red='#e0563f',y1=cy+Math.max(e.h*k,9)+20;
   o+='<line x1="'+(ox-W/2*k)+'" y1="'+y1+'" x2="'+(ox+W/2*k)+'" y2="'+y1+'" stroke="'+red+'" stroke-width="1.2"/>';
   o+='<text x="'+ox+'" y="'+(y1+15)+'" font-size="12" font-weight="bold" fill="'+red+'" text-anchor="middle">'+(round?'Φ'+W:W+' × '+D)+' · 두께 '+e.h+'</text>';
@@ -3673,12 +3988,13 @@ function drawEdge(){
   var p='',pk=Math.min(270/W,112/D);
   p+='<rect x="0" y="0" width="300" height="130" fill="#dfe3e9"/>';
   if(round){
-    p+='<circle cx="150" cy="65" r="'+(e.r*pk)+'" fill="#f6f7f9" stroke="'+line+'" stroke-width="1.5"/><circle cx="150" cy="65" r="'+((e.r-11)*pk)+'" fill="#fff6dc" stroke="#f2b13b" stroke-width="1"/>';
+    p+='<circle cx="150" cy="65" r="'+(e.r*pk)+'" fill="#f6f7f9" stroke="'+line+'" stroke-width="1.5"/><circle cx="150" cy="65" r="'+((eq?e.r*0.62:e.r-11)*pk)+'" fill="'+(eq?'#eef0f3':'#fff6dc')+'" stroke="'+(eq?line:'#f2b13b')+'" stroke-width="1"/>';
   }else{
     for(var j=0;j<n;j++){var cc=150+(j-(n-1)/2)*step*pk;
       p+='<rect x="'+(cc-pw/2*pk)+'" y="'+(65-D/2*pk)+'" width="'+(pw*pk)+'" height="'+(D*pk)+'" rx="'+(28*pk)+'" fill="#f6f7f9" stroke="'+line+'" stroke-width="1.4"/>';
       p+='<rect x="'+(cc-pw/2*pk+15*pk)+'" y="'+(65-D/2*pk+15*pk)+'" width="'+(pw*pk-30*pk)+'" height="'+(D*pk-30*pk)+'" rx="'+(16*pk)+'" fill="#fff6dc" stroke="#f2b13b" stroke-width="1"/>';}
   }
+  if(eq&&e.img){p='<rect x="0" y="0" width="300" height="130" fill="#dfe3e9"/><image href="'+e.img+'" xlink:href="'+e.img+'" x="85" y="0" width="130" height="130" preserveAspectRatio="xMidYMid meet"/>';el('cap2').textContent='실제 소스 모습';}
   el('plan').innerHTML=p;
 }
 function drawAc(){
@@ -3769,9 +4085,14 @@ function draw(){
   }
   el('plan').innerHTML=p;
 }
-function ok(){var rg=parseFloat(el('rgap').value);if(rg>=60&&rg<=5000)rgap=rg;var wv=parseFloat(el('pwid').value);if(kind=='line'&&wv>=20&&wv<=150)lw=wv;if(kind=='rail'&&wv>=16&&wv<=70)rw=wv;sketchup.path(JSON.stringify({lcol:lcol,rcol:rcol,rmod:rmod,rgap:rgap,lw:lw,rw:rw}));bkeep();sketchup.batch(JSON.stringify({on:(kind=='down'||kind=='multi')?bat:0,n1:bv[1].n,g1:bv[1].gap,n2:bv[2].n,g2:bv[2].gap}));sketchup.pend(pdk);sketchup.apply(kind,sz,col,fsz,fcol,ack,acr,edk,mtk,fauk);}
-document.addEventListener('keydown',function(e){if(e.key=='Enter'){ok();}if(e.key=='Escape'){sketchup.cancel();}});
+function ok(a){var rg=parseFloat(el('rgap').value);if(rg>=60&&rg<=5000)rgap=rg;var wv=parseFloat(el('pwid').value);if(kind=='line'&&wv>=20&&wv<=150)lw=wv;if(kind=='rail'&&wv>=16&&wv<=70)rw=wv;sketchup.path(JSON.stringify({lcol:lcol,rcol:rcol,rmod:rmod,rgap:rgap,lw:lw,rw:rw}));bkeep();sketchup.batch(JSON.stringify({on:(kind=='down'||kind=='multi')?bat:0,n1:bv[1].n,g1:bv[1].gap,n2:bv[2].n,g2:bv[2].gap}));sketchup.pend(pdk);sketchup.equip(eqk);sketchup.apply(kind=='vent'?'equip':kind,sz,col,fsz,fcol,ack,acr,edk,mtk,fauk,a===true?'auto':'ok');}
+document.addEventListener('keydown',function(e){if(e.key=='Enter'){ok(false);}if(e.key=='Escape'){sketchup.cancel();}});
+// 고르면 바로 넣기 도구가 켜진다 (확인을 누르지 않아도). 라인·마그네틱은 클릭 → 클릭 → Enter 로 만든다
+var booted=false,autoT=null;
+function auto(){if(!booted)return;clearTimeout(autoT);autoT=setTimeout(function(){ok(true);},80);}
 load();
+booted=true;
+['bn','bgap'].forEach(function(i){el(i).onchange=auto;});
 </script></body></html>
       HTML
     end
@@ -3787,14 +4108,17 @@ load();
       dlg = @dlg
       dlg.add_action_callback('temp') { |_ctx, k| Sketchup.write_default(DICT, 'temp', k.to_s) if DabinLight::TEMPS.key?(k.to_s) }
       dlg.add_action_callback('beam') { |_ctx, k| Sketchup.write_default(DICT, 'beam', k.to_s) if DabinLight::BEAMS.key?(k.to_s) }
+      dlg.add_action_callback('equip') do |_ctx, eqk|
+        Sketchup.write_default(DICT, 'equip_model', eqk.to_s) if DabinLight.equip_specs.key?(eqk.to_s)
+      end
       dlg.add_action_callback('pend') do |_ctx, pdk|
         Sketchup.write_default(DICT, 'pend_model', pdk.to_s) if DabinLight.pend_specs.key?(pdk.to_s)
       end
-      dlg.add_action_callback('apply') do |_ctx, kind, sz, col, fsz, fcol, ack, acr, edk, mtk, fauk|
-        Sketchup.write_default(DICT, 'kind', kind.to_s) if %w[down fan ac edge multi clock faucet line rail pend].include?(kind.to_s)
+      dlg.add_action_callback('apply') do |_ctx, kind, sz, col, fsz, fcol, ack, acr, edk, mtk, fauk, how|
+        Sketchup.write_default(DICT, 'kind', kind.to_s) if %w[down fan ac edge multi clock faucet line rail pend equip].include?(kind.to_s)
         Sketchup.write_default(DICT, 'faucet_model', fauk.to_s) if DabinLight.faucet_specs.key?(fauk.to_s)
         Sketchup.write_default(DICT, 'multi_model', mtk.to_s) if DabinLight.multi_specs.key?(mtk.to_s)
-        Sketchup.write_default(DICT, 'edge_model', edk.to_s) if DabinLight.edge_specs.key?(edk.to_s)
+        Sketchup.write_default(DICT, 'edge_model', edk.to_s) if DabinLight.edge_light_specs.key?(edk.to_s)
         Sketchup.write_default(DICT, 'ac_model', ack.to_s) if DabinLight.ac_specs.key?(ack.to_s)
         Sketchup.write_default(DICT, 'ac_rot', [0, 90, 180, 270].include?(acr.to_s.to_i) ? acr.to_s.to_i : 0)
         Sketchup.write_default(DICT, 'size', sz.to_s) if DabinLight.specs.key?(sz.to_s)
@@ -3803,8 +4127,13 @@ load();
         Sketchup.write_default(DICT, 'fan_color', fcol.to_s) if DabinLight.fan_colors.key?(fcol.to_s)
         # 확인을 눌러도 창은 닫지 않는다 (다른 것을 넣을 때마다 다시 열지 않게). 키보드는 스케치업 쪽으로 넘겨 스페이스·Esc 가 바로 먹게 한다
         Sketchup.focus if Sketchup.respond_to?(:focus)
-        if %w[line rail].include?(DabinLight.kind)          # 선을 따라가는 조명: 고른 선에 바로 만든다 (도구를 켜지 않는다)
-          UI.start_timer(0.05, false) { PathLight.run(Sketchup.active_model) }
+        if %w[line rail].include?(DabinLight.kind)          # 선을 따라가는 조명: 클릭 → 클릭 → Enter 로 만든다
+          m = Sketchup.active_model
+          if how.to_s != 'auto' && !m.selection.grep(Sketchup::Edge).empty?     # 선을 미리 골라 두고 확인을 누르면 예전처럼 그 선을 따라 만든다
+            UI.start_timer(0.05, false) { PathLight.run(m) }
+          else
+            m.select_tool(PathTool.new)
+          end
         else
           Sketchup.active_model.select_tool(LightTool.new)
         end
