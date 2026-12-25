@@ -141,6 +141,11 @@ module DabinFurniture
     end
 
     def self.box(ents, part, m, plain = false)
+      # 끝 라운드: 둥근 표시가 있는 부재는 상자 대신 그쪽 앞 모서리를 둥글린 모양으로 만든다 (EP 기둥 · 그 선을 따라가는 판)
+      if DabinFurniture.respond_to?(:round_part?) && DabinFurniture.round_part?(part)
+        rg = DabinFurniture.round_box(ents, part, m)
+        return rg if rg
+      end
       name, _kind, x0, x1, d0, d1, z0, z1 = part
       # 모서리 굴림(제로조인트 엣지)은 뺐다: 굴린 판은 밀기/끌기가 안 돼서, 모든 판을 그냥 네모 상자로 만든다
       if false && !plain && %i[door ep].include?(_kind) && x1 - x0 > EDGE_R * 2 + 3.0 && z1 - z0 > EDGE_R * 2 + 3.0 && d1 - d0 > EDGE_R + 3.0
