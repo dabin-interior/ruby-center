@@ -436,6 +436,10 @@ module DabinArch
       soften(g, i, einv)
       g.material = i[:face].material if i[:face].valid? && i[:face].material
       g.name = '아치게이트 인방'
+      if DabinArch.wood?          # 목공으로 넣는 것은 목공 태그로
+        g.set_attribute(DICT, 'kind', 'fill')
+        g.layer = model.layers['목공'] || model.layers.add('목공')
+      end
       g
     end
 
@@ -460,6 +464,10 @@ module DabinArch
       soften(g, i, einv)
       g.name = "아치게이트 문선 #{((i[:hi] - i[:lo]) * 25.4).round}×#{((i[:apex] - i[:floor]) * 25.4).round}"
       g.set_attribute(DICT, 'kind', 'trim')
+      if DabinArch.wood?          # 목공으로 넣는 것은 표시를 남기고 목공 태그로
+        g.set_attribute(DICT, 'wood', true)
+        g.layer = model.layers['목공'] || model.layers.add('목공')
+      end
       Wrap.attach(g)
       g
     end
@@ -731,7 +739,20 @@ draw();
     end
   end
 
+  # 목공 루비의 [아치게이트] 버튼으로 연 것인가: 그렇게 넣은 아치게이트에는 표시를 해 둔다 → 제안서의 목공 쪽에 나온다.
+  #   아치게이트 버튼으로 직접 넣은 것은 표시하지 않는다 (제안서에 예전처럼 나온다)
+  def self.wood?
+    @wood ? true : false
+  end
+
+  def self.start_wood
+    @wood_next = true
+    start
+  end
+
   def self.start
+    @wood = @wood_next ? true : false
+    @wood_next = false
     return unless License.require_license
     Sketchup.active_model.select_tool(Tool.new)
   end
