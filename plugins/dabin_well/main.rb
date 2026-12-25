@@ -880,7 +880,7 @@ label{display:block;font-size:12px;color:#5d6877;margin-bottom:5px;font-weight:b
     <div class="tip">방향키 ↑↓ 세로 · ←→ 가로 (50씩, 누르고 있으면 계속)</div>
   </div>
 </div>
-<div class="foot"><button onclick="sketchup.cancel()">취소</button><button class="ok" onclick="ok()">확인</button></div>
+<div class="foot"><button onclick="sketchup.cancel()">닫기</button><button class="ok" onclick="ok()">확인</button></div>
 <script>
 var v={#{vals}},fin='#{DabinWell.finish}',kind='#{DabinWell.kind}';
 var keys=#{DabinWell.fields.keys.inspect};
@@ -974,7 +974,7 @@ load();
         Sketchup.write_default(DICT, 'kind', kind.to_s) if %w[plain cove].include?(kind.to_s)
         nums = csv.to_s.split(',')
         DabinWell.fields.keys.each_with_index { |k, i| DabinWell.set(k, nums[i]) if nums[i] }
-        dlg.close
+        Sketchup.focus if Sketchup.respond_to?(:focus)          # 확인을 눌러도 창은 닫지 않는다 (넣을 때마다 다시 열지 않게)
         Sketchup.active_model.select_tool(WellTool.new)
       end
       dlg.add_action_callback('cancel') { |_ctx| dlg.close }
