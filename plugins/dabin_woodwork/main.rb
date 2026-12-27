@@ -119,7 +119,7 @@ module DabinWoodwork
 
     # 선반을 위에서 본 테두리 (뒤쪽 변이 첫 변)
     def self.shelf_profile(pl)
-      u0 = pl[:shelf][:u0]; u1 = pl[:shelf][:u1]; r = SHELF[:r]; f = T + SHELF[:d]
+      u0 = pl[:shelf][:u0]; u1 = pl[:shelf][:u1]; r = ENDR; f = T + SHELF[:d]          # 선반 앞 모서리는 벽 끝 라운드와 같은 반지름
       pts = [[u0, T], [u1, T]]
       arc = []
       (0..ARC).each { |i| a = Math::PI / 2.0 * i / ARC; arc << pts.size; pts << [u1 - r + r * Math.cos(a), f - r + r * Math.sin(a)] }
