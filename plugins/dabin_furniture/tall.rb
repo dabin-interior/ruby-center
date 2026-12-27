@@ -1147,7 +1147,7 @@ setState(#{state(tool).to_json});
   module Hub
     remove_const(:TABS) if const_defined?(:TABS) && !(TABS.size == 7 && TABS[4][0] == 'shoe')
     remove_const(:TABS) if const_defined?(:TABS)      # 탭이 늘면(아일랜드) 다시 읽을 때 새 목록이 들어가게
-    TABS = [%w[upper 상부장], %w[lower 하부장], %w[island 아일랜드], ['tall', '주방 키큰장'], %w[closet 붙박이장], %w[shoe 신발장], %w[vanity 화장대], %w[door 도어]].freeze
+    TABS = [%w[upper 상부장], %w[lower 하부장], %w[island 아일랜드], %w[plan 도안], ['tall', '주방 키큰장'], %w[closet 붙박이장], %w[shoe 신발장], %w[vanity 화장대], %w[door 도어]].freeze
 
     class << self
       attr_accessor :box, :live
@@ -1305,8 +1305,15 @@ setState(#{state(tool).to_json});
       TABS.any? { |t| t[0] == m } ? m : 'upper'
     end
 
+    # 도안은 탭이 아니다 (하부장·아일랜드 탭에서 박스 윗면을 누르면 열리는 화면) — 탭 줄에는 그리지 않고, 열어 준 탭을 켜진 것으로 보여 준다
+    def self.plan_home
+      m = Sketchup.read_default(DICT, 'plan_from', 'lower').to_s
+      %w[lower island].include?(m) ? m : 'lower'
+    end
+
     def self.tabs_html(cur)
-      btn = TABS.map { |k, n| "<button class=\"#{k == cur ? 'on' : ''}\" onclick=\"sketchup.tab('#{k}')\">#{n}</button>" }.join
+      cur = plan_home if cur.to_s == 'plan'
+      btn = TABS.reject { |k, _n| k == 'plan' }.map { |k, n| "<button class=\"#{k == cur ? 'on' : ''}\" onclick=\"sketchup.tab('#{k}')\">#{n}</button>" }.join
       eb = DabinFurniture.ep_back?
       # 끝 라운드 (모든 가구 공통): 왼쪽 · 오른쪽을 켜고 끄고, 반지름 칩은 누를 때마다 100 → 150 → 200 → 300 으로 바뀐다
       rl = DabinFurniture.round?(:l); rr = DabinFurniture.round?(:r); rv = DabinFurniture.round_r
@@ -1345,7 +1352,7 @@ setState(#{state(tool).to_json});
           nil
         end
         # 창을 이어 쓸 때: 앞 탭이 달아 둔 버튼 동작이 남아 새 탭에서 엉뚱하게 불리지 않게 모두 비운다 (새 탭이 곧 자기 것을 다시 단다)
-        %w[apply auto cancel change doors hoodstep kind pick space step tab].each { |nm| @shared.add_action_callback(nm) { |*_a| nil } }
+        %w[apply auto cancel change doors flip hoodstep jslog kind pick plan space step tab zchange zone].each { |nm| @shared.add_action_callback(nm) { |*_a| nil } }
         return @shared
       end
       DabinFurniture.log("설정창: 새로 띄움 (#{@owner})")
@@ -1364,7 +1371,7 @@ setState(#{state(tool).to_json});
       end
       # 창이 뜨기 전에 모든 버튼 이름을 미리 달아 둔다: 창이 뜬 뒤에 처음 다는 이름은 버튼을 눌러도 불리지 않는다
       #   (기다리는 화면처럼 탭 버튼만 있는 화면으로 창이 처음 뜨면, 나중에 그 창에 들어오는 가구 설정의 버튼이 전부 먹지 않았다)
-      %w[apply auto cancel change doors hoodstep kind pick space step tab].each { |nm| @shared.add_action_callback(nm) { |*_a| nil } }
+      %w[apply auto cancel change doors flip hoodstep jslog kind pick plan space step tab zchange zone].each { |nm| @shared.add_action_callback(nm) { |*_a| nil } }
       # 창의 X 를 누르면 가구를 완전히 끈다: 어느 탭이 '닫힘' 동작을 달든, 먼저 여기로 알려 오게 한다
       def @shared.set_on_closed(&blk)
         super() do
@@ -1453,11 +1460,13 @@ setState(#{state(tool).to_json});
       Closet::Panel.close if defined?(Closet::Panel)
       Door::Panel.close if defined?(Door::Panel)
       Upper::Panel.close if defined?(Upper::Panel)
+      Plan::Panel.close if defined?(Plan::Panel)
     end
 
     # 박스를 고르기 전: 지금 탭의 설정창을 예시 크기로 보여 준다
     # 지금 탭의 예시 설정창(박스를 고르기 전 창)이 이미 떠 있는가
     def self.ghost_up?
+      return true if mode == 'plan' && defined?(Plan::Panel) && Plan::Panel.resting? && window_up? && owner == Plan::Panel.key      # 도안: 스페이스로 나가도 나눠 둔 도안 창을 그대로 둔다
       return false unless @ghost == mode
       pan = { 'lower' => Lower::Panel, 'tall' => Tall::Panel, 'closet' => (defined?(Closet::Panel) ? Closet::Panel : nil), 'vanity' => (defined?(Closet::Panel) ? Closet::Panel : nil), 'shoe' => (defined?(Closet::Panel) ? Closet::Panel : nil), 'upper' => (defined?(Upper::Panel) ? Upper::Panel : nil),
               'door' => (defined?(Door::Panel) ? Door::Panel : nil) }[mode]
