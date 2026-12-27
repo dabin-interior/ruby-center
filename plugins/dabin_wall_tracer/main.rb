@@ -57,7 +57,7 @@ module DabinWallTracer
       n.times { |q| m[q] = 1 if m[q] == 0 && near[q] == 1 && gray[q] && (d = lum[q] - mode) >= -45 && d < -7 }
 
       t = thickness(m, w, h)
-      k = [t / 3, 1].max
+      k = [t / 5, 1].max                                 # 보통 벽의 절반 두께인 얇은 벽(가벽·날개벽)도 벽이다. 그보다 가는 선(창 그림·치수선)만 걸러 낸다
       core = box(m, w, h, k, true)                       # 둘레 k 칸이 전부 벽 색인 '속'
       a = box(core, w, h, k, false)
       b1 = box(m, w, h, 1, false)
@@ -363,7 +363,10 @@ module DabinWallTracer
       ys = res[:ys]
       cells = res[:cells]
       out = []
-      midline = lambda { |x, y| q = (y * w + x) * 3; r = rgb[q]; r >= 140 && r <= 225 && (r - rgb[q + 1]).abs <= 12 && (rgb[q + 1] - rgb[q + 2]).abs <= 12 }
+      cands = []                     # 창 표시가 있는 끊긴 자리 전부 (방 사이 창 포함)
+      # 창 가운데 선은 도면마다 짙기가 다르다(두 줄이 겹치면 더 짙다) → 옅은 회색부터 검정까지, 선이면 다 창 표시로 본다.
+      # 현관문·방문 자리는 가운데가 비어 있어(문짝과 열리는 호만 있다) 여기에 걸리지 않는다
+      midline = lambda { |x, y| q = (y * w + x) * 3; r = rgb[q]; r <= 225 && (r - rgb[q + 1]).abs <= 12 && (rgb[q + 1] - rgb[q + 2]).abs <= 12 }
       [false, true].each do |vert|
         c = vert ? cells.transpose : cells
         pm = vert ? ys : xs          # 끊긴 길이 방향
@@ -376,7 +379,7 @@ module DabinWallTracer
           a0 = pm[st]; a1 = pm[en]; b0 = pc[j0]; b1 = pc[j1 + 1]
           th = b1 - b0
           len = a1 - a0
-          next if th < 0.6 * t || th > 1.7 * t || len < 1.5 * t
+          next if th < 0.4 * t || th > 1.7 * t || len < 1.5 * t      # 얇은 외벽(보통 벽의 절반 두께)에 난 창도 본다
           # 창 표시 = 끊긴 자리의 한가운데(두께의 25~75%)를 길이 방향으로 가로지르는 회색 선이 있다. 문 자리는 가운데가 비어 있다
           mid = false
           m0 = b0 + (th * 0.25).floor
@@ -387,14 +390,7 @@ module DabinWallTracer
             (mid = true; break) if n >= 0.8 * len
           end
           next unless mid
-          free = [0, 0]
-          (st...en).each do |i|
-            px = pm[i + 1] - pm[i]
-            free[0] += px if (0...j0).none? { |jj| c[jj][i] }
-            free[1] += px if ((j1 + 1)...nj).none? { |jj| c[jj][i] }
-          end
-          next unless free.max >= 0.8 * len
-          out << (vert ? [b0, a0, b1, a1] : [a0, b0, a1, b1])
+          cands << [vert, st, en, j0, j1, len, (vert ? [b0, a0, b1, a1] : [a0, b0, a1, b1])]
         end
         nj.times do |j|
           row = c[j]
@@ -417,6 +413,22 @@ module DabinWallTracer
           cur.each_key { |key| open[key] ? (open[key][1] = j) : (open[key] = [j, j]) }
         end
         open.each { |key, v| flush.call(key, v[0], v[1]) }
+      end
+      # 바깥 샤시만 남긴다: 한쪽 바깥으로 벽이 하나도 없는 곳.
+      #   창 자리를 먼저 모두 벽으로 메우고 본다 — 안 그러면 방과 발코니 사이의 창이, 그 너머 바깥 벽의 창(뚫린 자리)과 나란할 때 바깥으로 뚫린 것으로 잘못 읽힌다
+      filled = with_rects(cells, xs, ys, cands.map(&:last))
+      ft = filled.transpose
+      cands.each do |vert, st, en, j0, j1, len, rect|
+        c = vert ? ft : filled
+        pm = vert ? ys : xs
+        nj = c.size
+        free = [0, 0]
+        (st...en).each do |i|
+          px = pm[i + 1] - pm[i]
+          free[0] += px if (0...j0).none? { |jj| c[jj][i] }
+          free[1] += px if ((j1 + 1)...nj).none? { |jj| c[jj][i] }
+        end
+        out << rect if free.max >= 0.8 * len
       end
       out
     end
@@ -955,11 +967,15 @@ window.onload=function(){document.getElementById('box').focus();};
           model = Sketchup.active_model
           model.start_operation('도면 넣기', true)
           # 크기는 어림(1픽셀 = 15mm)으로 깔아 둔다. 정확한 크기는 줄자로 맞춘다
-          img = model.active_entities.add_image(path, ORIGIN, (rep.width * 15).mm)
-          model.commit_operation
+          # 도면은 '도면' 태그의 묶음 안에 넣는다 (태그를 끄면 도면만 숨는다)
+          grp = model.active_entities.add_group
+          img = grp.entities.add_image(path, ORIGIN, (rep.width * 15).mm)
           raise '도면을 넣지 못했습니다.' unless img
+          grp.name = '도면'
+          grp.layer = model.layers['도면'] || model.layers.add('도면')
+          model.commit_operation
           model.selection.clear
-          model.selection.add(img)
+          model.selection.add(grp)
           model.active_view.zoom_extents
           log("도면 넣기: #{rep.width}x#{rep.height}")
           Sketchup.status_text = '도면 넣기: 도면을 바닥에 깔았습니다. 줄자로 크기를 맞춘 뒤 벽라인 그리기를 누르세요.'
