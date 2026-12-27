@@ -1048,6 +1048,17 @@ module DabinBaseboard
   # 도구
   # ---------------------------------------------------------------
   class BaseTool
+    # 실행 중 마우스: 기본 화살표 + 오른쪽 아래 이 루비 아이콘
+    def cursor_file; 'cursor.png'; end
+    def onSetCursor
+      h = self.class.instance_variable_get(:@dabin_cur) || self.class.instance_variable_set(:@dabin_cur, {})
+      f = cursor_file
+      unless h.key?(f)
+        ic = File.join(File.dirname(__FILE__), f)
+        h[f] = File.exist?(ic) ? UI.create_cursor(ic, 2, 2) : false
+      end
+      UI.set_cursor(h[f]) if h[f]
+    end
     END_NAMES = { inner: '안쪽45도', outer: '바깥45도', flat: '직각' }.freeze unless defined?(END_NAMES)
 
     def activate
