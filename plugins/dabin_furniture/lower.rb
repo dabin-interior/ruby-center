@@ -110,6 +110,13 @@ module DabinFurniture
     end
 
     # 아일랜드 설정: 바의자 자리(없음 · 뒤쪽 · 왼쪽 끝 · 오른쪽 끝)와 그 크기, 옆 마감(상판 내림 · EP · 없음)
+    # 적어 둔 설정(cfg 의 'isl')에서 단이 진 아일랜드의 모양을 읽는다 → { x0, x1, d1 } 또는 nil
+    def self.step_of(iv)
+      sv = iv.is_a?(Hash) ? iv['step'] : nil
+      return nil unless sv.is_a?(Hash) && sv['x1'].to_f - sv['x0'].to_f > 1.0 && sv['d1'].to_f > 1.0
+      { x0: sv['x0'].to_f, x1: sv['x1'].to_f, d1: sv['d1'].to_f, front: [true, 1, '1'].include?(sv['front']) }
+    end
+
     def self.isl_opts
       seat = Sketchup.read_default(DICT, 'isl_seat', 'back').to_s
       seat = 'back' unless %w[none back door l r].include?(seat)
@@ -403,6 +410,7 @@ module DabinFurniture
       if (iv = cfg['isl']).is_a?(Hash)
         o[:isl] = { seat: (%w[none back door l r].include?(iv['seat'].to_s) ? iv['seat'].to_s : 'none'), sd: [[iv['sd'].to_f, 150.0].max, 600.0].min, sw: [[iv['sw'].to_f, 300.0].max, 2500.0].min, bd: [[(iv['bd'] || 300.0).to_f, 280.0].max, 600.0].min, nk: [true, 1, '1'].include?(iv['nk']), nc: [true, 1, '1'].include?(iv['nc']), rnc: [true, 1, '1'].include?(iv.key?('rnc') ? iv['rnc'] : iv['nc']), rmods: rear_list(iv['rm']), rw: (iv.key?('rw') && !iv['rw'].nil? ? iv['rw'].to_f : -1.0), rs: (iv['rs'].to_s == 'r' ? 'r' : 'l'),
                     side: (%w[wf ep none].include?(iv['side'].to_s) ? iv['side'].to_s : 'none') }
+        o[:isl][:step] = Lower.step_of(iv)
       end
       if cfg['mods'].is_a?(Array)
         o[:mods] = cfg['mods'].select { |m| m.is_a?(Hash) && TYPES.key?(m['t'].to_s) }.first(12).map { |m| { t: m['t'].to_s, w: [[m['w'].to_f, 0.0].max, 3000.0].min, n: m['n'].to_i == 2 ? 2 : 3, dn: [[m['dn'].to_i, 0].max, 3].min } }
@@ -413,6 +421,8 @@ module DabinFurniture
       o[:ep_r] = cfg['ep_r'].to_i == 1 if cfg.key?('ep_r')
       o[:rnd_l] = cfg['rnd_l'].to_i == 1; o[:rnd_r] = cfg['rnd_r'].to_i == 1; o[:rad] = cfg['rad'].to_f      # 끝 라운드는 그 장을 만들 때의 값 그대로 (적혀 있지 않은 예전 장은 없음)
       o[:back] = cfg['back'].to_i == 1 if cfg.key?('back')
+      o[:cend] = cfg['cend'].map { |v| v.to_i == 1 } if cfg['cend'].is_a?(Array)      # (도안) 트인 멍장 끝 마감
+      o[:czsame] = true if cfg['czsame'].to_i == 1
       unless o[:isl]
         o[:nk] = [true, 1, '1'].include?(cfg['nk']); o[:nc] = [true, 1, '1'].include?(cfg['nc'])      # (적혀 있지 않은 예전 하부장은 둘 다 있음)
         rv = cfg['rear']
@@ -724,11 +734,12 @@ module DabinFurniture
       { 'mods' => o[:mods].map { |m| { 't' => m[:t], 'w' => m[:w], 'n' => m[:n] || 3, 'dn' => m[:dn] || 0 } },
         'top_t' => o[:top_t], 'kick_h' => o[:kick_h], 'ep_l' => o[:ep_l] ? 1 : 0, 'ep_r' => o[:ep_r] ? 1 : 0, 'back' => o[:back] ? 1 : 0,
         'rnd_l' => DabinFurniture.rounds(o)[0] ? 1 : 0, 'rnd_r' => DabinFurniture.rounds(o)[1] ? 1 : 0, 'rad' => DabinFurniture.rounds(o)[2],
+        'cend' => (o[:cend].is_a?(Array) ? o[:cend].map { |v| v ? 1 : 0 } : nil), 'czsame' => (o[:czsame] ? 1 : 0),
         'sink' => o[:sink] ? o[:sink][:id] : 'none', 'faucet' => o[:faucet] || 'none',
         'robo' => !o[:robo_put] ? 'none' : (o[:robo] ? o[:robo][:id] : ''), 'dish' => o[:dish] ? o[:dish][:id] : '', 'nk' => o[:nk] ? 1 : 0, 'nc' => o[:nc] ? 1 : 0 }
         .merge(!o[:isl] && o[:rear] && (o[:rear][:seat] == 'back' || o[:rear][:cz].to_s != 'none') ? { 'rear' => { 'seat' => o[:rear][:seat], 'cz' => o[:rear][:cz], 'sd' => o[:rear][:sd], 'rw' => o[:rear][:rw], 'rs' => o[:rear][:rs], 'rnc' => o[:rear][:rnc] ? 1 : 0, 'exp' => o[:rexp], 'eo' => o[:eopen],
                                                                        'rm' => (o[:rear][:rmods] || []).map { |m| { 't' => m[:t], 'w' => m[:w], 'n' => m[:n] || 3, 'dn' => m[:dn] || 0 } } } } : {})
-        .merge(o[:isl] ? { 'isl' => { 'seat' => o[:isl][:seat], 'sd' => o[:isl][:sd], 'sw' => o[:isl][:sw], 'bd' => o[:isl][:bd], 'rw' => o[:isl][:rw], 'rs' => o[:isl][:rs], 'nk' => o[:isl][:nk] ? 1 : 0, 'nc' => o[:isl][:nc] ? 1 : 0, 'rnc' => o[:isl][:rnc] ? 1 : 0, 'rm' => (o[:isl][:rmods] || []).map { |m| { 't' => m[:t], 'w' => m[:w], 'n' => m[:n] || 3, 'dn' => m[:dn] || 0 } }, 'side' => o[:isl][:side] } } : {})
+        .merge(o[:isl] ? { 'isl' => { 'seat' => o[:isl][:seat], 'sd' => o[:isl][:sd], 'sw' => o[:isl][:sw], 'bd' => o[:isl][:bd], 'rw' => o[:isl][:rw], 'rs' => o[:isl][:rs], 'nk' => o[:isl][:nk] ? 1 : 0, 'nc' => o[:isl][:nc] ? 1 : 0, 'rnc' => o[:isl][:rnc] ? 1 : 0, 'rm' => (o[:isl][:rmods] || []).map { |m| { 't' => m[:t], 'w' => m[:w], 'n' => m[:n] || 3, 'dn' => m[:dn] || 0 } }, 'side' => o[:isl][:side] }.merge(o[:isl][:step].is_a?(Hash) ? { 'step' => { 'x0' => o[:isl][:step][:x0].to_f, 'x1' => o[:isl][:step][:x1].to_f, 'd1' => o[:isl][:step][:d1].to_f, 'front' => o[:isl][:step][:front] ? 1 : 0 } } : {}) } : {})
     end
 
     # 만들어 둔 하부장 묶음을 '고칠 박스'로 읽는다. { ents:, plan:, h:, d:, edit: true, cfg: } 또는 nil
@@ -890,8 +901,23 @@ module DabinFurniture
       xa = st + (swl > 0 ? swl + ET : 0.0); xb = w - st - (swr > 0 ? swr + ET : 0.0)
       # 뒤쪽 사용: 깊이 dep 만큼을 뒤쪽에 쓴다. 그 가운데 의자 자리 폭(rw)은 비우고, 나머지는 거실 쪽으로 문이 달린 얕은 장으로 채운다
       #   rw 가 전체면 전부 의자 자리, 0 이면 전부 수납. ('door' = 예전에 저장된 '뒤쪽에도 문' → 전부 수납)
-      rear = %w[back door].include?(il[:seat])
-      dep = rear ? (il[:seat] == 'door' ? (il[:bd] || 300.0) : il[:sd]) : 0.0
+      # 단이 진 아일랜드(step): 깊은 쪽의 더 나온 부분 = 뒤쪽. 깊이는 박스 그대로(깊은 깊이 - 얕은 깊이), 가로는 깊은 쪽 범위만.
+      #   뒤쪽을 무엇으로 쓸지 안 골랐으면(없음·끝 자리) 깊이가 280 이상이면 수납, 얕으면 의자 자리
+      stp = !low && il[:step].is_a?(Hash) ? il[:step] : nil
+      seat = il[:seat]; rwset = il[:rw]
+      sf = stp && stp[:front] ? true : false        # 앞(누른 면)이 더 나온 부분 쪽인가 — 그러면 앞 장은 그 폭만, 뒤쪽은 곧은 쪽 전체
+      if stp
+        sdep = sf ? stp[:d1].to_f - BP : dd - stp[:d1].to_f
+        if sf
+          xa += stp[:x0].to_f; xb -= w - stp[:x1].to_f
+        end
+        unless %w[back door].include?(seat)
+          seat = sdep >= 280.0 ? 'door' : 'back'; rwset = nil
+        end
+      end
+      rear = %w[back door].include?(seat)
+      dep = rear ? (seat == 'door' ? (il[:bd] || 300.0) : il[:sd]) : 0.0
+      dep = sdep if stp
       off = rear ? dep + BP : BP
       sdp = rear ? dep : 0.0
       if xb - xa < 300.0
@@ -926,7 +952,8 @@ module DabinFurniture
       cza = czb = nil; czs = []; cz_note = nil
       if low && %w[door robo].include?(il[:cz].to_s) && !out[:mods].empty?
         depc = dd - 80.0                          # 코너 장 깊이: 앞쪽의 걸레받이·목찬넬 줄에 닿지 않게
-        ro3 = o.merge(kick_h: NK, nochan: (il[:rnc] ? true : false), cl: nil, cr: nil, ep_l: false, ep_r: false, found: [], sink: nil, cook: nil, dish: nil, rback: true, mods: [{ t: il[:cz].to_s, w: 0.0, n: 3, dn: 0 }])
+        # (도안) 코너장이 주방 장들과 나란히 바깥을 보고 선다: 걸레받이 높이와 목찬넬을 옆 장들과 똑같이 맞춘다
+        ro3 = o.merge(kick_h: (o[:czsame] ? o[:kick_h] : NK), nochan: (o[:czsame] ? (o[:nochan] || o[:nc] ? true : false) : (il[:rnc] ? true : false)), cl: nil, cr: nil, ep_l: false, ep_r: false, found: [], sink: nil, cook: nil, dish: nil, rback: true, mods: [{ t: il[:cz].to_s, w: 0.0, n: 3, dn: 0 }])
         [[o[:cl], '왼쪽', 0.0, out[:mods].first[:x0]], [o[:cr], '오른쪽', out[:mods].last[:x1], w]].each do |c, side, c0, c1|
           next unless c && c[:t] == :blind
           ex = o[:rexp]
@@ -940,20 +967,34 @@ module DabinFurniture
           if eo
             side == '왼쪽' ? (c0 += ET) : (c1 -= ET)
           end
+          i0 = c0; i1 = c1                         # (도안) 코너장 안쪽 끝(옆 장과 만나는 쪽)에도 EP 한 장을 바닥까지 세운다 — 코너장 통이 그만큼 줄고, 걸레받이·문 옆이 막힌다
+          if o[:czsame]
+            side == '왼쪽' ? (c1 -= ET) : (c0 += ET)
+          end
           rc = calc0(ro3, c1 - c0, h, depc)
           if rc[:error]
             cz_note = "#{side} 코너 장을 넣지 못했습니다 (#{rc[:error]})"
             next
           end
           pt.reject! { |q| q[0].to_s.start_with?("멍장(#{side})") }
-          pt << ["코너 EP(#{side})", :ep, (side == '왼쪽' ? e0 : e1 - ET), (side == '왼쪽' ? e0 + ET : e1), OVER, dd, 0.0, zt, :rear] if eo
-          rc[:parts].each { |q| pt << ["코너 #{q[0]}", q[1], c1 - q[3], c1 - q[2], depc - q[5], depc - q[4], q[6], q[7], :rear] unless q[1] == :top }
+          cov = o[:czsame] ? OVER : 0.0            # (도안) 코너장 문 면을 그 옆 백판 면(박스 끝)과 한 면으로 맞춘다 — 문만 5 들어가 턱이 지지 않게
+          pt << ["코너 EP(#{side})", :ep, (side == '왼쪽' ? e0 : e1 - ET), (side == '왼쪽' ? e0 + ET : e1), OVER - cov, dd, 0.0, zt, :rear] if eo
+          rc[:parts].each { |q| pt << ["코너 #{q[0]}", q[1], c1 - q[3], c1 - q[2], depc - q[5] - cov, depc - q[4] - cov, q[6], q[7], :rear] unless q[1] == :top }
+          pt << ["코너 안쪽 EP(#{side})", :ep, (side == '왼쪽' ? c1 : i0), (side == '왼쪽' ? i1 : c0), OVER - cov, depc - cov, 0.0, zt, :rear] if o[:czsame]
+          c0 = i0; c1 = i1
           czs << [e0, e1]
           side == '왼쪽' ? (cza = c1) : (czb = c0)
         end
       end
       # 뒤쪽을 쓸 수 있는 가로 범위: 아일랜드 = 통 전체 · 하부장 = 상판 범위 가운데 뒤가 벽에 막히지 않은 곳 (EP 안쪽)
       ra = low ? span[0] : xa; rb = low ? span[1] : xb
+      nl = stp && !sf && stp[:x0].to_f > 1.0; nr = stp && !sf && stp[:x1].to_f < w - 1.0      # (앞이 곧은 쪽) 얕은 쪽(뒤가 비는 쪽)이 왼쪽 / 오른쪽
+      bl = sf && stp[:x0].to_f > 1.0; br = sf && stp[:x1].to_f < w - 1.0                        # (앞이 나온 쪽) 앞 장이 없는 쪽(뒤쪽만 있는 쪽)이 왼쪽 / 오른쪽
+      if stp && !sf
+        ra = [ra, stp[:x0].to_f + (nl ? ET : 0.0)].max; rb = [rb, stp[:x1].to_f - (nr ? ET : 0.0)].min
+      elsif sf
+        ra = ET if bl; rb = w - ET if br          # 뒤쪽은 곧은 쪽 전체 (앞 장보다 더 나간 끝은 마감판 한 장)
+      end
       if low
         if o[:rexp].is_a?(Array) && o[:rexp].size == 2
           ra = [ra, o[:rexp][0].to_f].max; rb = [rb, o[:rexp][1].to_f].min
@@ -964,15 +1005,21 @@ module DabinFurniture
         rb = [rb, czb - (sdp > 0 ? ET : 0.0)].min if czb
       end
       full = [rb - ra, 0.0].max
-      rw = !rear ? 0.0 : (il[:seat] == 'door' ? 0.0 : ((il[:rw].nil? || il[:rw].to_f < 0) ? full : [il[:rw].to_f, full].min))
+      rw = !rear ? 0.0 : (seat == 'door' ? 0.0 : ((rwset.nil? || rwset.to_f < 0) ? full : [rwset.to_f, full].min))
       rw = full if rear && full - rw < 300.0 + ET             # 남는 폭이 장 하나(300)도 안 되면 전부 의자 자리
       gw = rear ? full - rw - (rw > 0 ? ET : 0.0) : 0.0       # 뒤 장 폭 (자리 쪽 끝에는 마감판 한 장)
       gw = 0.0 if gw < 300.0
       pa = low ? span[0] + (o[:ep_l] && o[:cl].nil? ? ET : 0.0) : xa; pb = low ? span[1] - (o[:ep_r] && o[:cr].nil? ? ET : 0.0) : xb      # (EP 가 뒤쪽 끝까지 가므로 백판은 EP 사이)
       pa = [pa, cza].max if cza; pb = [pb, czb].min if czb
+      pa = 0.0 if bl; pb = w if br                 # 앞 장이 없는 쪽: 뒤 장의 등(주방 쪽에서 보이는 면)도 백판으로 막는다
       pt << ['코너 장 마감판(왼쪽)', :ep, cza, cza + ET, OVER, sdp, 0.0, zt, :rear] if cza && sdp > OVER + 1.0
       pt << ['코너 장 마감판(오른쪽)', :ep, czb - ET, czb, OVER, sdp, 0.0, zt, :rear] if czb && sdp > OVER + 1.0
       pt << ['백판', :backp, pa, pb, sdp, sdp + BP, 0.0, zt]        # 앞 장의 뒤는 언제나 백판으로 막는다 (의자 자리에서 보이는 면)
+      # 단이 지는 자리: 더 나온 부분의 옆(얕은 쪽에서 보이는 면)을 마감판 한 장으로 막는다 (의자 자리면 상판을 받치는 다리가 된다)
+      pt << ['끝 마감판', :ep, 0.0, ET, 0.0, sdp, 0.0, zt, :rear] if bl && sdp > 1.0
+      pt << ['끝 마감판', :ep, w - ET, w, 0.0, sdp, 0.0, zt, :rear] if br && sdp > 1.0
+      pt << ['단 마감판', :ep, stp[:x0].to_f, stp[:x0].to_f + ET, 0.0, sdp, 0.0, zt, :rear] if nl && sdp > 1.0
+      pt << ['단 마감판', :ep, stp[:x1].to_f - ET, stp[:x1].to_f, 0.0, sdp, 0.0, zt, :rear] if nr && sdp > 1.0
       rear_n = 0; s0 = s1 = g0 = g1 = nil
       if rear && full > 0
         # 자리 위치: 거실 쪽에서 봤을 때 왼쪽('l') = 모델에서는 오른쪽 끝
@@ -1012,23 +1059,30 @@ module DabinFurniture
         end
       end
       # 끝 자리 쪽 통 옆: 앉는 쪽에서 보이므로 마감판으로 막는다
-      pt << ['자리 쪽 마감판(왼쪽)', :ep, xa - ET, xa, 0.0, df, 0.0, zt] if swl > 0
-      pt << ['자리 쪽 마감판(오른쪽)', :ep, xb, xb + ET, 0.0, df, 0.0, zt] if swr > 0
+      pt << ['자리 쪽 마감판(왼쪽)', :ep, xa - ET, xa, (nl ? sdp : 0.0), df, 0.0, zt] if swl > 0
+      pt << ['자리 쪽 마감판(오른쪽)', :ep, xb, xb + ET, (nr ? sdp : 0.0), df, 0.0, zt] if swr > 0
       if st > 0
-        [[0.0, st, '왼쪽', swl], [w - st, w, '오른쪽', swr]].each do |e0, e1, side, sw|
-          if il[:side] == 'wf' then pt << ["상판 내림(#{side})", :wfall, e0, e1, 0.0, dd, 0.0, zt]
-          else pt << ["EP(#{side})", :ep, e0, e1, (sw > 0 ? 0.0 : (g0 ? OVER : sdp)), (sw > 0 ? dd : df), 0.0, zt]      # 끝 자리 쪽 EP 는 상판을 받치는 다리라 깊이 전체
+        lx = sf ? stp[:x0].to_f : 0.0; rx = sf ? stp[:x1].to_f : w          # 옆 마감은 앞 장의 양 끝에 선다
+        [[lx, lx + st, '왼쪽', swl, (nl ? sdp : (bl ? off : nil))], [rx - st, rx, '오른쪽', swr, (nr ? sdp : (br ? off : nil))]].each do |e0, e1, side, sw, shal|      # shal = 그쪽 끝은 뒤가 비었거나(얕은 쪽) 뒤쪽이 더 나가 있어서, 옆 마감이 이 깊이에서 시작한다
+          if il[:side] == 'wf' then pt << ["상판 내림(#{side})", :wfall, e0, e1, (shal || 0.0), dd, 0.0, zt]
+          else pt << ["EP(#{side})", :ep, e0, e1, (shal || (sw > 0 ? 0.0 : (g0 ? OVER : sdp))), (sw > 0 ? dd : df), 0.0, zt]      # 끝 자리 쪽 EP 는 상판을 받치는 다리라 깊이 전체
           end
         end
       end
       pt << ['상판', :top, span[0], span[1], 0.0, dd, zt, h]
+      # 상판에서 빠지는 네모: 앞이 곧은 쪽이면 얕은 쪽의 뒤, 앞이 나온 쪽이면 앞 장이 없는 쪽의 앞
+      out[:tnotch] = if (nl || nr) && sdp > 1.0 then { x0: (nl ? 0.0 : stp[:x1].to_f), x1: (nl ? stp[:x0].to_f : w), da: 0.0, db: sdp }
+                     elsif bl || br then { x0: (bl ? 0.0 : stp[:x1].to_f), x1: (bl ? stp[:x0].to_f : w), da: off, db: dd }
+                     end
       # 설정창의 '거실 쪽에서 본 그림': 뒤에서 보이는 것 전부 (백판 → 옆 마감 · 상판 → 뒤 장), 좌우를 뒤집어서
       rv = lambda { |q| [q[1].to_s, w - q[3], w - q[2]] + q[4, 4] }
       out[:rview] = pt.select { |q| q[1] == :backp }.map(&rv) + pt.select { |q| q[8] != :rear && %i[ep wfall top].include?(q[1]) }.map(&rv) + pt.select { |q| q[8] == :rear }.map(&rv)
       out[:span] = span
       out[:tjoin] = low ? tj : nil
-      out[:isl] = { xa: (low ? span[0] : xa), xb: (low ? span[1] : xb), sdp: sdp, swl: swl, swr: swr, st: st, rn: rear_n, s0: s0, s1: s1, g0: g0, g1: g1, rw: rw, full: full, ra: ra, rb: rb, cz: czs }
+      out[:isl] = { xa: (low ? span[0] : xa), xb: (low ? span[1] : xb), sdp: sdp, swl: swl, swr: swr, st: st, rn: rear_n, s0: s0, s1: s1, g0: g0, g1: g1, rw: rw, full: full, ra: ra, rb: rb, cz: czs, step: (stp ? { x0: stp[:x0].to_f, x1: stp[:x1].to_f, front: sf } : nil), notch: out[:tnotch], sx0: (sf ? stp[:x0].to_f : 0.0), sx1: (sf ? stp[:x1].to_f : w), sy0: (nl ? sdp : (bl ? off : 0.0)), sy1: (nr ? sdp : (br ? off : 0.0)) }
       nt = ["#{lab}: 앞 장 깊이 #{(dd - off).round} · 뒤는 백판 #{BP.round}T 로 막습니다."]
+      nt << "단이 진 박스: 앞 장은 얕은 깊이 #{stp[:d1].to_f.round} 로 끝까지 가고, 더 나온 부분(가로 #{(stp[:x1].to_f - stp[:x0].to_f).round} · 깊이 #{sdp.round})을 뒤쪽으로 씁니다. 상판은 박스 모양 그대로 한 장입니다." if stp && !sf
+      nt << "단이 진 박스: 앞 장은 누른 면의 폭 #{(stp[:x1].to_f - stp[:x0].to_f).round} 만큼만 서고, 곧은 쪽(가로 #{w.round} · 깊이 #{stp[:d1].to_f.round})을 전부 뒤쪽으로 씁니다. 상판은 박스 모양 그대로 한 장입니다." if sf
       nt << "뒤쪽을 쓸 수 있는 곳(벽에 막히지 않은 곳)은 가로 #{full.round} 입니다." if low && rear && full < span[1] - span[0] - 2 * ET - 1.0
       nt << '뒤쪽이 전부 벽에 막혀 있어 뒤쪽 자리·수납을 만들지 않았습니다.' if low && rear && full <= 0
       czs.each { |c0, c1| nt << "코너(멍장) 자리 #{(c1 - c0).round} 를 거실 쪽에서 씁니다: #{il[:cz].to_s == 'robo' ? '로봇청소기장 (자리만 — 로봇청소기 모형은 넣지 않습니다)' : '문장'} · 깊이 #{(dd - 80.0).round}." }
@@ -1066,7 +1120,15 @@ module DabinFurniture
       out[:parts].each { |q| q[4] += BP; q[5] += BP }
       out[:parts].each { |q| q[4] = 0.0 if q[1] == :top }
       zt = h - o[:top_t]
-      out[:parts] << ['백판', :backp, 0.0, w, 0.0, BP, 0.0, zt]
+      bpa = 0.0; bpb = w
+      if o[:cend].is_a?(Array)                 # (도안) 트인 멍장 끝의 코너 EP 는 맨 뒤까지 가고, 백판은 그 사이에 선다 (끝에서 백판 마구리가 보이지 않게)
+        out[:parts].each do |q|
+          next unless (q[0].to_s.start_with?('코너 EP(') || q[0].to_s =~ /\AEP\((왼쪽|오른쪽)\)\z/) && q[8].nil?      # 끝 EP 도 맨 뒤까지 (백판 마구리가 끝에서 보이지 않게 · 옆의 판과 한 장으로 이어지게)
+          q[4] = 0.0
+          q[0].include?('왼쪽') ? (bpa = ET) : (bpb = w - ET)
+        end
+      end
+      out[:parts] << ['백판', :backp, bpa, bpb, 0.0, BP, 0.0, zt]
       (out[:dishes] + out[:shown]).each { |q| q[:back] += BP }
       out[:holes] = out[:holes].map { |poly| poly.map { |x, d| [x, d + BP] } }
       out[:sink][:dcen] += BP if out[:sink]
@@ -1117,7 +1179,7 @@ module DabinFurniture
       cells = []
       if (cl || cr) && x1 - x0 < 250.0 then out[:error] = '코너를 빼면 남는 가로가 250 보다 좁습니다.'
       elsif list.empty? then out[:error] = "칸이 없습니다. 위의 '칸 넣기'에서 넣을 칸을 눌러 주세요."
-      elsif zt - kh < 300.0 || dc < 250.0 then out[:error] = '박스가 너무 낮거나 얕습니다 (높이·깊이를 확인해 주세요).'
+      elsif zt - kh < 300.0 || dc < 200.0 then out[:error] = '박스가 너무 낮거나 얕습니다 (높이·깊이를 확인해 주세요).'      # 통 깊이 200 부터 (도안의 얕은 문장: 구역 깊이 250 → 통 230)
       elsif found.empty? then out[:error] = spread(cells, list, x0, x1)
       else
         groups = [[]]
@@ -1165,6 +1227,12 @@ module DabinFurniture
       # 죽는 장(멍장): 옆 장에 가려지는 자리에도 통을 만든다 - 벽 쪽 옆판 · 밑판 · 뒷판 · 뒤 보강목 (문 쪽은 옆 칸 옆판이 막는다)
       [[cl, '왼쪽', 0.0, x0, 0.0, T], [cr, '오른쪽', x1, w, w - T, w]].each do |c, side, ba, bb, sa2, sb2|
         next unless c && c[:t] == :blind && bb - ba > 100.0
+        if o[:cend].is_a?(Array) && o[:cend][side == '왼쪽' ? 0 : 1]      # (도안) 멍장 끝이 벽 없이 트여 있다: 그 끝을 EP 로 마감하고 통은 그만큼 줄인다
+          pt << ["코너 EP(#{side})", :ep, (side == '왼쪽' ? 0.0 : w - ET), (side == '왼쪽' ? ET : w), 0.0, dd, 0.0, zt]
+          if side == '왼쪽' then ba += ET; sa2 += ET; sb2 += ET
+          else bb -= ET; sa2 -= ET; sb2 -= ET
+          end
+        end
         ia = side == '왼쪽' ? ba + T : ba; ib = side == '왼쪽' ? bb : bb - T
         pt << ["멍장(#{side}) 옆판", :body, sa2, sb2, 0.0, dc, kh, zc - 30.0]             # 통 앞까지 꽉 채운다 (옆 장 통과 사이가 비어 보이지 않게)
         pt << ["멍장(#{side}) 옆판 따냄", :body, sa2, sb2, 0.0, cd - T, zc - 30.0, zt]     # 목찬넬 자리만큼만 앞이 따져 있다
@@ -1408,18 +1476,36 @@ module DabinFurniture
 
       # 상판: 싱크볼 자리가 뚫린 한 덩어리
       #   round = { l: 반지름, r: 반지름 } — 끝 라운드: 그쪽 앞 모서리를 둥글린다 (둥근 EP 를 따라가는 상판)
-      def self.top(ents, part, holes, m, join = nil, round = nil)
+      #   notch = { x0, x1, d } — 단이 진 아일랜드: 뒤쪽 한 끝의 네모(가로 x0~x1 · 뒤에서 d 까지)를 뺀 ㄱ자 한 장
+      def self.top(ents, part, holes, m, join = nil, round = nil, notch = nil)
         _n, _k, x0, x1, d0, d1, z0, z1 = part
         g = ents.add_group
         rl = round && round[:l] ? [round[:l].to_f, (x1 - x0) / 2.0, d1 - d0].min : 0.0
         rr = round && round[:r] ? [round[:r].to_f, (x1 - x0) / 2.0, d1 - d0].min : 0.0
         xy = [[x0, d0], [x1, d0]]                                  # 위에서 본 테두리 [x, 벽에서 나온 거리]: 뒤 왼쪽 → 뒤 오른쪽 → 앞 오른쪽 → 앞 왼쪽
+        nt = notch && notch[:db].to_f - notch[:da].to_f > 1.0 && notch[:x1].to_f - notch[:x0].to_f > 1.0 ? notch : nil
+        nleft = nt && nt[:x0].to_f <= x0 + 1.0 && nt[:x1].to_f < x1 - 1.0
+        nright = nt && !nleft && nt[:x1].to_f >= x1 - 1.0 && nt[:x0].to_f > x0 + 1.0
+        nback = nt && nt[:da].to_f <= d0 + 1.0 && nt[:db].to_f < d1 - 1.0          # 뒤쪽 모서리가 빠진다
+        nfront = nt && !nback && nt[:db].to_f >= d1 - 1.0 && nt[:da].to_f > d0 + 1.0  # 앞쪽 모서리가 빠진다
+        if nfront && (nleft || nright)            # 앞쪽이 빠진 모양은 테두리를 여기서 다 정한다 (둥근 모서리 없음)
+          na = nt[:da].to_f
+          xy = nleft ? [[x0, d0], [x1, d0], [x1, d1], [nt[:x1].to_f, d1], [nt[:x1].to_f, na], [x0, na]] : [[x0, d0], [x1, d0], [x1, na], [nt[:x0].to_f, na], [nt[:x0].to_f, d1], [x0, d1]]
+          rl = rr = 0.0
+          whole = true
+        end
+        nleft = nright = false unless nback
+        xy = [[nt[:x1].to_f, d0], [x1, d0]] if nleft
+        xy = [[x0, d0], [nt[:x0].to_f, d0], [nt[:x0].to_f, nt[:db].to_f], [x1, nt[:db].to_f]] if nright
+        unless whole
         if rr > 1.0 then (0..20).each { |i| a = Math::PI / 2.0 * i / 20.0; xy << [x1 - rr + rr * Math.cos(a), d1 - rr + rr * Math.sin(a)] }
         else xy << [x1, d1]
         end
         if rl > 1.0 then (0..20).each { |i| a = Math::PI / 2.0 * (1.0 + i / 20.0); xy << [x0 + rl + rl * Math.cos(a), d1 - rl + rl * Math.sin(a)] }
         else xy << [x0, d1]
         end
+        end
+        xy << [x0, nt[:db].to_f] << [nt[:x1].to_f, nt[:db].to_f] if nleft
         pts = xy.map { |x, d| Geom::Point3d.new(x * MM, -d * MM, z0 * MM) }
         f = g.entities.add_face(pts)
         (holes || []).each do |hole|
@@ -1628,7 +1714,7 @@ module DabinFurniture
         raise res[:error] if res[:error]
         g = model.active_entities.add_group
         res[:parts].each do |part|
-          if part[1] == :top then top(g.entities, part, res[:holes], mat(model, :top), res[:tjoin], res[:tround])
+          if part[1] == :top then top(g.entities, part, res[:holes], mat(model, :top), res[:tjoin], res[:tround], res[:tnotch])
           else DabinFurniture::Builder.box(g.entities, part, %i[door ep fill chan backp].include?(part[1]) ? nil : mat(model, part[1] == :wfall ? :top : part[1]))   # 겉면은 그룹 색을 따른다 (페인트통 한 번)
           end
         end
@@ -1826,9 +1912,15 @@ module DabinFurniture
         o[:rexp] = @rexp if o[:rear] && @rexp
         o[:eopen] = @ends if o[:rear] && @ends
         x0 = o[:ep_l] ? ET : 0.0; x1 = plan[:w] - (o[:ep_r] ? ET : 0.0)
+        if o[:isl] && (sq = step_now)
+          o[:isl] = o[:isl].merge(step: sq)       # 단이 진 박스: 모양은 박스(고칠 때는 만들 때 적어 둔 것)에서 온다
+        end
         if o[:isl]                               # 아일랜드: 통이 들어가는 범위 (옆 마감 · 끝 자리를 뺀 곳)
           st = o[:isl][:side] == 'wf' ? o[:top_t] : (o[:isl][:side] == 'ep' ? ET : 0.0)
           x0 = st + (o[:isl][:seat] == 'l' ? o[:isl][:sw] + ET : 0.0); x1 = plan[:w] - st - (o[:isl][:seat] == 'r' ? o[:isl][:sw] + ET : 0.0)
+          if (sq = o[:isl][:step]) && sq[:front]         # 앞이 나온 쪽인 단 박스: 앞 장은 그 폭 안에만
+            x0 += sq[:x0].to_f; x1 -= plan[:w] - sq[:x1].to_f
+          end
         end
         fit = Lower.fit(o[:mods], found, x0, x1)
         if fit != o[:mods]
@@ -1840,6 +1932,22 @@ module DabinFurniture
 
       def plan
         @box[:plan]
+      end
+
+      # 지금 박스의 단 모양 (새 박스 = 읽은 것 · 고칠 때 = 만들 때 적어 둔 것)
+      def step_now
+        @box[:step] || (@box[:cfg].is_a?(Hash) ? Lower.step_of(@box[:cfg]['isl']) : nil)
+      end
+
+      # 앞뒤 바꾸기 (아일랜드): 반대쪽 면을 앞(주방 쪽 · 문)으로 본다. 단이 진 박스도 된다 (곧은 쪽 ↔ 나온 쪽)
+      def flip
+        return UI.beep unless Lower.isl?
+        pl = @box[:plan]
+        sq = step_now
+        @box[:step] = { x0: pl[:w] - sq[:x1].to_f, x1: pl[:w] - sq[:x0].to_f, d1: sq[:d1].to_f, front: !sq[:front] } if sq
+        @box[:plan] = pl.merge(origin: pl[:origin].offset(pl[:right], pl[:w] * MM).offset(pl[:out], @box[:d] * MM), right: pl[:right].reverse, out: pl[:out].reverse)
+        @found = Lower.find_dishes(Sketchup.active_model, plan, @box[:d])
+        changed
       end
 
       def result
@@ -1918,6 +2026,7 @@ module DabinFurniture
           end
           gone = @box[:ents].select(&:valid?)
           model.active_entities.erase_entities(gone) unless gone.empty?
+          DabinFurniture::Plan.retop(model) if defined?(DabinFurniture::Plan) && DabinFurniture::Plan.respond_to?(:retop)      # 도안으로 만든 장을 고쳤으면 한 장짜리 상판에 다시 합친다
           Lower.wrap_sets(model) unless isl                   # 코너로 이어진 하부장들은 한 묶음으로
           model.commit_operation
           wn = Build.warn
@@ -1978,6 +2087,19 @@ module DabinFurniture
         df = @box[:d] - OVER
         res[:mods].each do |m|
           text(view, world((m[:x0] + m[:x1]) / 2.0, df, @box[:h] + 40.0), "#{TYPES[m[:t]] || '마감판'} #{(m[:x1] - m[:x0]).round}", m[:t] == 'dish' ? green : Sketchup::Color.new(20, 60, 150), -30)
+        end
+        if Lower.isl?          # 아일랜드: 어느 쪽이 앞(주방 · 문)이고 어느 쪽이 뒤(거실)인지 그 면에 적어 둔다
+          ly = res[:isl] || {}
+          fx = ly[:xa] && ly[:xb] ? (ly[:xa] + ly[:xb]) / 2.0 : plan[:w] / 2.0
+          rx = ly[:ra] && ly[:rb] && ly[:sdp].to_f > 1.0 ? (ly[:ra] + ly[:rb]) / 2.0 : plan[:w] / 2.0
+          [[world(fx, @box[:d] + 2.0, @box[:h] * 0.45), '앞 (주방 쪽 · 문)', -50], [world(rx, -2.0, @box[:h] * 0.45), '뒤 (거실 쪽)', -36]].each do |pt3, str, dx|
+            sc = view.screen_coords(pt3)
+            begin
+              view.draw_text(Geom::Point3d.new(sc.x + dx, sc.y - 9, 0), str, color: Sketchup::Color.new(10, 40, 120), size: 14, bold: true)
+            rescue StandardError
+              view.draw_text(Geom::Point3d.new(sc.x + dx, sc.y - 9, 0), str)
+            end
+          end
         end
         res[:shown].each do |ds|
           fr = [[ds[:x0] + 1.0, 0.0], [ds[:x1] - 1.0, 0.0], [ds[:x1] - 1.0, ds[:h]], [ds[:x0] + 1.0, ds[:h]]].map { |x, z| world(x, ds[:back] + ds[:d], z) }
@@ -2071,7 +2193,10 @@ body{margin:0;font-family:'Malgun Gothic','Segoe UI',sans-serif;background:#eef1
   <div class="cards" id="shape"></div>
   <div style="display:flex;gap:12px;align-items:center;margin-top:9px">
     <div class="chips" id="seatbar" style="flex:1;min-width:0;align-content:center"></div>
-    <svg id="plan" width="290" height="130" viewBox="0 0 290 130" style="flex:none"></svg>
+    <div style="flex:none;text-align:center">
+      <svg id="plan" width="290" height="130" viewBox="0 0 290 130" style="display:block"></svg>
+      <div class="chips" id="flipbar" style="justify-content:center;margin-top:5px"><button onclick="sketchup.flip()" title="찍은 면을 주방 쪽(문)으로 볼지 거실 쪽으로 볼지 바꿉니다">앞뒤 바꾸기 (주방 ↔ 거실)</button></div>
+    </div>
   </div>
 </div>
 <div class="box">
@@ -2217,7 +2342,7 @@ function islBar(){if(S.isl&&S.isl.low&&VIEW=='r'){var q2=el('lkc'),J=S.isl;     
     if(nx<=0)nx=0;I.rw=(nx>=full||full-nx<318)?-1:nx;send();};});
   Array.prototype.forEach.call(el('sidebar').querySelectorAll('button'),function(x){x.onclick=function(){I.side=x.getAttribute('data-d');send();};});
   var v=el('seatv');if(v)v.onchange=function(){var n=parseFloat(v.value)||0;if(I.seat=='back')I.sd=Math.min(600,Math.max(150,n));else I.sw=Math.min(2500,Math.max(300,n));send();};}
-function plan(){if(!S.isl)return;var L=S.lay,W=S.w,D=S.d,k=Math.min(240/W,62/D),x0=(290-W*k)/2,y0=34,o='';
+function plan(){var fb=el('flipbar');if(fb)fb.style.display=(S.isl&&!S.isl.low)?'flex':'none';if(!S.isl)return;var L=S.lay,W=S.w,D=S.d,k=Math.min(240/W,62/D),x0=(290-W*k)/2,y0=34,o='';
   function stool(cx,cy){return '<circle cx="'+cx+'" cy="'+cy+'" r="'+Math.max(5,170*k)+'" fill="#c9a27a" stroke="#8a6a48" stroke-width="1"/>';}
   function has(v){return v!==null&&v!==undefined;}
   o+='<rect x="0" y="0" width="290" height="130" rx="8" fill="#eceef2"/>';
@@ -2229,7 +2354,10 @@ function plan(){if(!S.isl)return;var L=S.lay,W=S.w,D=S.d,k=Math.min(240/W,62/D),
     o+='<text x="'+(x0+(L.xa+L.xb)/2*k)+'" y="'+(y0+(bk+(D-bk)/2)*k+4)+'" font-size="11" font-weight="bold" fill="#1857c2" text-anchor="middle">앞 장 '+Math.round(L.xb-L.xa)+' × '+Math.round(D-bk)+'</text>';
     if(has(L.g0)){o+='<rect x="'+(x0+L.g0*k)+'" y="'+y0+'" width="'+((L.g1-L.g0)*k)+'" height="'+(L.sdp*k)+'" fill="#e9e2f3" stroke="#6a46b4" stroke-width="1" stroke-dasharray="4 3"/><text x="'+(x0+(L.g0+L.g1)/2*k)+'" y="'+(y0+L.sdp*k/2+4)+'" font-size="10" font-weight="bold" fill="#6a46b4" text-anchor="middle">수납 '+Math.round(L.g1-L.g0)+'</text>';}
     (L.cz||[]).forEach(function(c){o+='<rect x="'+(x0+c[0]*k)+'" y="'+y0+'" width="'+((c[1]-c[0])*k)+'" height="'+((D-80)*k)+'" fill="#ffe2bd" stroke="#d9730d" stroke-width="1.2"/><text x="'+(x0+(c[0]+c[1])/2*k)+'" y="'+(y0+(D-80)*k/2+4)+'" font-size="10" font-weight="bold" fill="#a04e00" text-anchor="middle">코너</text>';});
-    if(L.st>0){o+='<rect x="'+x0+'" y="'+y0+'" width="'+Math.max(2,L.st*k)+'" height="'+(D*k)+'" fill="#8a93a1"/><rect x="'+(x0+W*k-Math.max(2,L.st*k))+'" y="'+y0+'" width="'+Math.max(2,L.st*k)+'" height="'+(D*k)+'" fill="#8a93a1"/>';}
+    if(L.st>0){var q0=has(L.sx0)?L.sx0:0,q1=has(L.sx1)?L.sx1:W;var u0=L.sy0||0,u1=L.sy1||0;o+='<rect x="'+(x0+q0*k)+'" y="'+(y0+u0*k)+'" width="'+Math.max(2,L.st*k)+'" height="'+((D-u0)*k)+'" fill="#8a93a1"/><rect x="'+(x0+q1*k-Math.max(2,L.st*k))+'" y="'+(y0+u1*k)+'" width="'+Math.max(2,L.st*k)+'" height="'+((D-u1)*k)+'" fill="#8a93a1"/>';}
+    if(L.notch){var N=L.notch,ix=N.x0<1?N.x1:N.x0,id=N.da<1?N.db:N.da;      // 단이 진 박스: 상판이 없는 네모를 바탕색으로 덮고 꺾인 선을 그린다
+      o+='<rect x="'+(x0+N.x0*k-1)+'" y="'+(y0+N.da*k-1)+'" width="'+((N.x1-N.x0)*k+2)+'" height="'+((N.db-N.da)*k+2)+'" fill="#eceef2"/>';
+      o+='<path d="M'+(x0+ix*k)+' '+(y0+N.da*k)+' V'+(y0+N.db*k)+' M'+(x0+N.x0*k)+' '+(y0+id*k)+' H'+(x0+N.x1*k)+'" fill="none" stroke="#5d6877" stroke-width="1.2"/>';}
     if(has(L.s0))t='의자 자리 '+Math.round(L.s1-L.s0)+(has(L.g0)?' + 수납 '+Math.round(L.g1-L.g0):'')+' (뒤쪽 깊이 '+Math.round(L.sdp)+')';
     else if(has(L.g0))t='뒤쪽 전체 수납 (깊이 '+Math.round(L.sdp)+')';
     if(L.swl+L.swr>0)t=(L.swl>0?'왼쪽':'오른쪽')+' 끝 자리 '+Math.round(L.swl+L.swr)+' (통 없이 상판만)';
@@ -2373,6 +2501,7 @@ setState(#{state(tool).to_json});
         dlg.add_action_callback('space') { |_ctx| DabinFurniture::Hub.space }      # 설정창에서 스페이스를 눌러도 선택 도구로 간다
         dlg.add_action_callback('apply') { |_ctx| @tool.commit if @tool }
         dlg.add_action_callback('cancel') { |_ctx| @tool.cancel if @tool }
+        dlg.add_action_callback('flip') { |_ctx| @tool.flip if @tool && @tool.respond_to?(:flip) }
         @bound = 2
         dlg.set_html(html(tool))
         dlg.set_on_closed { @tool.closed if @tool }
