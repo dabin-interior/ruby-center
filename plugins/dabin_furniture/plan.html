@@ -1,0 +1,248 @@
+<!DOCTYPE html>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>하부장 · 아일랜드 도안</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;font-family:'Malgun Gothic','Noto Sans KR','Segoe UI',sans-serif;background:#eef1f5;color:#1f2733;user-select:none;font-size:13px}
+.wrap{max-width:780px;margin:0 auto}
+.head{padding:10px 14px;background:#fff;border-bottom:1px solid #dde2ea;font-size:15px;font-weight:bold}
+.head small{font-weight:normal;color:#8a93a1;font-size:12px;margin-left:8px}
+.box{background:#fff;border:1px solid #dde2ea;border-radius:10px;margin:10px 12px;padding:10px 12px}
+.stp{display:flex;align-items:center;gap:8px;font-size:14px;font-weight:bold;margin-bottom:8px;flex-wrap:wrap}
+.stp i{font-style:normal;width:22px;height:22px;border-radius:50%;background:#1f64d6;color:#fff;display:inline-flex;align-items:center;justify-content:center;font-size:12px;flex:none}
+.stp small{font-weight:normal;font-size:12px;color:#8a93a1}
+.chips{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-top:6px}
+.chips b{font-size:12px;color:#4a5564;margin-right:2px;min-width:52px}
+.chips button{border:1px solid #cfd6e0;background:#fff;border-radius:16px;padding:6px 12px;font-family:inherit;font-size:13px;cursor:pointer}
+.chips button:hover{background:#eef4ff;border-color:#1f64d6}
+.chips button.on{background:#1f64d6;border-color:#1f64d6;color:#fff;font-weight:bold}
+.chips button:disabled{opacity:.35;cursor:default;background:#fff;border-color:#cfd6e0}
+#pl{display:block;width:100%;height:auto;border-radius:8px;background:#eceef2;touch-action:none}
+.zd{border:1px solid #e1e6ee;border-radius:9px;padding:8px 10px;margin-top:8px}
+.zd.on{border-color:#e07a10;box-shadow:0 0 0 1px #e07a10}
+.zd h5{margin:0 0 2px;font-size:13px;color:#1857c2;cursor:pointer}
+.zd h5 span{font-weight:normal;color:#7a8494;font-size:12px}
+.cells button{border-radius:8px;padding:6px 9px;background:#eef4ff;border-color:#b9cdf2}
+.cells button.on{background:#1f64d6;color:#fff}
+.adds button{padding:4px 9px;font-size:12px;color:#4a5564}
+.zd input{width:74px;padding:4px 6px;border:1px solid #cfd6e0;border-radius:6px;font-family:inherit;font-size:13px}
+.hint{font-size:12px;color:#7a8494;margin-top:6px;min-height:17px}
+.foot{display:flex;justify-content:flex-end;gap:8px;padding:2px 12px 12px}
+.foot button{border:1px solid #cfd6e0;background:#fff;border-radius:9px;padding:9px 24px;font-size:14px;font-family:inherit;cursor:pointer}
+.foot button.ok{background:#1f64d6;border-color:#1f64d6;color:#fff;font-weight:bold}
+#demo{display:none}
+.hubpick .rndside{display:none!important}
+</style></head><body><!--TABS--><div class="wrap">
+<div class="head">도안<small id="psize"></small><small>위에서 본 모양 그대로 (누른 면이 아래쪽) · 구역을 나누고 구역마다 쓰임을 고릅니다</small></div>
+<div class="box" id="demo"><div class="chips" style="margin-top:0"><b>예시 모양</b><button data-d="step">단이 진 모양</button><button data-d="L">ㄱ자</button><button data-d="rect">네모</button><button data-d="U">ㄷ자</button></div></div>
+<div class="box">
+  <div class="stp"><i>1</i>구역 나누기 <small>나누기 버튼을 켜고 도안을 누르면 그 자리에 선이 그어집니다 · 테두리 바로 바깥을 누르면 벽 ↔ 열림</small></div>
+  <div class="chips" style="margin:0 0 8px"><button id="mv">│ 세로로 나누기</button><button id="mh">─ 가로로 나누기</button><button id="ud">↶ 되돌리기 (Ctrl+Z)</button><button id="rs">처음 모양으로</button></div>
+  <svg id="pl" viewBox="0 0 720 380"></svg>
+  <div class="hint" id="hint"></div>
+</div>
+<div class="box">
+  <div class="stp"><i>2</i>고른 구역 <small id="zname">도안에서 구역을 눌러 고르세요</small></div>
+  <div class="chips"><b>쓰임</b><span id="kinds" class="chips" style="margin:0"></span></div>
+  <div class="chips"><b>문 방향</b><span id="fronts" class="chips" style="margin:0"></span></div>
+  <div class="chips" id="prow" style="display:none"><b>옆판</b><span id="pans" class="chips" style="margin:0"></span><span style="color:#9aa5b5;font-size:12px">의자 자리의 트인 끝을 바닥까지 막는 판 (상판을 받칩니다)</span></div>
+  <div class="chips"><b>합치기</b><span id="merges" class="chips" style="margin:0"></span></div>
+</div>
+<div class="box" id="zbox" style="display:none">
+  <div id="znums" style="display:none"></div>
+  <div id="zrnd" style="display:none;margin-top:0;align-items:center;gap:6px;font-size:12px;color:#4a5564"></div><div id="zs" style="display:none"></div><div id="zw" style="display:none;margin-top:8px"></div>
+</div>
+<div class="foot"><button onclick="if(window.sketchup)sketchup.cancel()">취소</button><button class="ok" onclick="if(window.sketchup)sketchup.apply()">만들기</button></div>
+</div>
+<script>
+(function(){
+var SVG=document.getElementById('pl'),VW=720,VH=380,PAD=46;
+var ZR={},GR=null,S=null,SEL=-1,MODE='',HOV=null,K=1,OX=0,OY=0,ZSEL=-1,ZKEY='',ZREADY=false,HIST=[],LAST='';
+var KIND={cab:'장 (문 달림)',seat:'의자 자리',fill:'막음',raw:'아직 안 나눔'},SIDES=['n','e','s','w'],ARROW={n:'↑',e:'→',s:'↓',w:'←'};
+var MIN=100,CAB_MIN=240,EPS=0.5;
+function el(i){return document.getElementById(i);}
+function near(a,b){return Math.abs(a-b)<EPS;}
+function uniq(a){a=a.slice().sort(function(p,q){return p-q;});var o=[];a.forEach(function(v){if(!o.length||Math.abs(v-o[o.length-1])>EPS)o.push(v);});return o;}
+function inside(px,py,P){var c=false;for(var i=0,j=P.length-1;i<P.length;j=i++){var a=P[i],b=P[j];if((a[1]>py)!=(b[1]>py)&&px<(b[0]-a[0])*(py-a[1])/(b[1]-a[1])+a[0])c=!c;}return c;}
+// 모양을 네모 칸들로 (가로 띠로 묶고 위아래 같은 폭이면 합친다) → [[x0,y0,x1,y1]…]
+function cellsOf(P){var xs=uniq(P.map(function(q){return q[0];})),ys=uniq(P.map(function(q){return q[1];})),runs=[],j,i;
+  for(j=0;j<ys.length-1;j++){var st=null;for(i=0;i<xs.length-1;i++){var on=inside((xs[i]+xs[i+1])/2,(ys[j]+ys[j+1])/2,P);
+      if(on&&st===null)st=i;if((!on||i==xs.length-2)&&st!==null){var en=on?i+1:i;runs.push([xs[st],ys[j],xs[en],ys[j+1]]);st=null;}}}
+  var out=[];runs.forEach(function(r){var m=null;out.forEach(function(o){if(near(o[0],r[0])&&near(o[2],r[2])&&near(o[3],r[1]))m=o;});if(m)m[3]=r[3];else out.push(r.slice());});return out;}
+// 칸 묶음 하나를 구역으로: 합쳐서 네모면 쓸 수 있는 구역, 아니면 '아직 안 나눔' (선을 더 그어야 한다)
+function pieceOf(cells,from){var x0=Math.min.apply(0,cells.map(function(c){return c[0];})),y0=Math.min.apply(0,cells.map(function(c){return c[1];})),x1=Math.max.apply(0,cells.map(function(c){return c[2];})),y1=Math.max.apply(0,cells.map(function(c){return c[3];}));
+  var ar=cells.reduce(function(s,c){return s+(c[2]-c[0])*(c[3]-c[1]);},0),rect=Math.abs(ar-(x1-x0)*(y1-y0))<1;
+  return {x0:x0,y0:y0,x1:x1,y1:y1,cells:rect?[[x0,y0,x1,y1]]:cells,kind:rect?((from&&from.kind!='raw')?from.kind:'cab'):'raw',front:rect&&from?from.front:''};}
+function start(P){return [pieceOf(cellsOf(P),null)];}
+function cellAt(z,x,y){for(var i=0;i<z.cells.length;i++){var c=z.cells[i];if(x>c[0]&&x<c[2]&&y>c[1]&&y<c[3])return c;}return null;}
+// 선 긋기: 누른 자리를 지나는 세로(또는 가로) 선을, 그 구역 안에서 이어지는 데까지 긋는다 → [c, 시작, 끝] 또는 null
+function lineAt(z,v,x,y){var c0=cellAt(z,x,y);if(!c0)return null;var t=v?x:y,u=v?y:x,lo=v?c0[0]:c0[1],hi=v?c0[2]:c0[3],z0=v?z.x0:z.y0,z1=v?z.x1:z.y1,tol=10/K,c=null;
+  // 모양이 꺾이는 자리(꼭짓점 줄) 가까이를 누르면 그 줄에 딱 붙는다. 아니면 50 단위
+  uniq(S.poly.map(function(q){return v?q[0]:q[1];})).forEach(function(q){if(Math.abs(q-t)<tol&&q>z0+EPS&&q<z1-EPS&&(c===null||Math.abs(q-t)<Math.abs(c-t)))c=q;});
+  if(c===null){if(hi-lo<MIN*2)return null;c=Math.min(Math.max(snap(t,z0),lo+MIN),hi-MIN);}
+  var iv=[];z.cells.forEach(function(q){if(v?(q[0]<c-EPS&&q[2]>c+EPS):(q[1]<c-EPS&&q[3]>c+EPS))iv.push(v?[q[1],q[3]]:[q[0],q[2]]);
+    if(near(v?q[2]:q[3],c))z.cells.forEach(function(r){if(near(v?r[0]:r[1],c)){var a=Math.max(v?q[1]:q[0],v?r[1]:r[0]),b=Math.min(v?q[3]:q[2],v?r[3]:r[2]);if(b-a>EPS)iv.push([a,b]);}});});
+  if(!iv.length)return null;iv.sort(function(a,b){return a[0]-b[0];});var runs=[];iv.forEach(function(q){var l=runs[runs.length-1];if(l&&q[0]<l[1]+EPS)l[1]=Math.max(l[1],q[1]);else runs.push(q.slice());});
+  var best=null,bd=1e9;runs.forEach(function(r){var d=u<r[0]?r[0]-u:(u>r[1]?u-r[1]:0);if(d<bd){bd=d;best=r;}});
+  return best?[c,best[0],best[1]]:null;}
+function cut(i,v,L){var z=S.zones[i],c=L[0],a=L[1],b=L[2],cs=[];
+  z.cells.forEach(function(q){var lo=v?q[1]:q[0],hi=v?q[3]:q[2];if((v?(q[0]<c-EPS&&q[2]>c+EPS):(q[1]<c-EPS&&q[3]>c+EPS))&&lo>a-EPS&&hi<b+EPS){if(v){cs.push([q[0],q[1],c,q[3]]);cs.push([c,q[1],q[2],q[3]]);}else{cs.push([q[0],q[1],q[2],c]);cs.push([q[0],c,q[2],q[3]]);}}else cs.push(q.slice());});
+  var comp=cs.map(function(){return -1;}),n=0;
+  function adj(p,q){var ox=Math.min(p[2],q[2])-Math.max(p[0],q[0]),oy=Math.min(p[3],q[3])-Math.max(p[1],q[1]);
+    if(ox>EPS&&(near(p[3],q[1])||near(q[3],p[1]))){var yy=near(p[3],q[1])?p[3]:q[3];return !(!v&&near(yy,c)&&Math.max(p[0],q[0])>a-EPS&&Math.min(p[2],q[2])<b+EPS);}
+    if(oy>EPS&&(near(p[2],q[0])||near(q[2],p[0]))){var xx=near(p[2],q[0])?p[2]:q[2];return !(v&&near(xx,c)&&Math.max(p[1],q[1])>a-EPS&&Math.min(p[3],q[3])<b+EPS);}
+    return false;}
+  for(var s0=0;s0<cs.length;s0++){if(comp[s0]>=0)continue;var st=[s0];comp[s0]=n;while(st.length){var u=st.pop();for(var w=0;w<cs.length;w++)if(comp[w]<0&&adj(cs[u],cs[w])){comp[w]=n;st.push(w);}}n++;}
+  if(n<2)return false;var out=[];for(var k=0;k<n;k++)out.push(pieceOf(cs.filter(function(q,m){return comp[m]==k;}),z));
+  S.zones.splice.apply(S.zones,[i,1].concat(out));return true;}
+function sideSeg(z,s){return s=='n'?[z.x0,z.y0,z.x1,z.y0]:s=='s'?[z.x0,z.y1,z.x1,z.y1]:s=='w'?[z.x0,z.y0,z.x0,z.y1]:[z.x1,z.y0,z.x1,z.y1];}
+function sideOf(z,s){var g=sideSeg(z,s),hz=near(g[1],g[3]),len=hz?g[2]-g[0]:g[3]-g[1],wall=0,open=0;
+  S.poly.forEach(function(a,i){var b=S.poly[(i+1)%S.poly.length],eh=near(a[1],b[1]),lo,hi;if(eh!=hz)return;
+    if(hz){if(!near(a[1],g[1]))return;lo=Math.max(Math.min(a[0],b[0]),g[0]);hi=Math.min(Math.max(a[0],b[0]),g[2]);}
+    else{if(!near(a[0],g[0]))return;lo=Math.max(Math.min(a[1],b[1]),g[1]);hi=Math.min(Math.max(a[1],b[1]),g[3]);}
+    if(hi-lo>EPS){if(S.walls[i])wall+=hi-lo;else open+=hi-lo;}});
+  return {open:open,wall:wall,zone:Math.max(0,len-open-wall)};}
+function depthOf(z,s){return (s=='n'||s=='s')?z.y1-z.y0:z.x1-z.x0;}
+function widthOf(z,s){return (s=='n'||s=='s')?z.x1-z.x0:z.y1-z.y0;}
+function fix(){S.zones.forEach(function(z){if(z.kind=='raw'){z.ok=[];z.front='';return;}var inf={};SIDES.forEach(function(s){inf[s]=sideOf(z,s);});
+    var ok=SIDES.filter(function(s){return inf[s].open>=300&&inf[s].wall<EPS&&depthOf(z,s)>=CAB_MIN;});z.ok=ok;
+    if(z.kind=='cab'){if(!ok.length)z.kind=(Math.min(z.x1-z.x0,z.y1-z.y0)<CAB_MIN?'fill':'seat');
+      else if(ok.indexOf(z.front)<0)z.front=ok.slice().sort(function(a,b){return inf[b].open-inf[a].open;})[0];}
+    if(z.kind!='cab')z.front='';
+    // 의자 자리의 옆판: 바깥으로 트인 변에만 세울 수 있다. 처음에는 긴 쪽의 양 끝(짧은 변) 가운데 트인 곳에 세운다
+    if(z.kind=='seat'){var can=SIDES.filter(function(s){return openEnd(z,s);}),lg=(z.x1-z.x0)>=(z.y1-z.y0);
+      if(!z.panels)z.panels=can.filter(function(s){return lg?(s=='w'||s=='e'):(s=='n'||s=='s');});
+      z.pcan=can;z.panels=z.panels.filter(function(s){return can.indexOf(s)>=0;});}
+    else{z.panels=null;z.pcan=[];}});}
+function X(v){return OX+(v-S.bx0)*K;}function Y(v){return OY+(v-S.by0)*K;}
+function fit(){var xs=S.poly.map(function(q){return q[0];}),ys=S.poly.map(function(q){return q[1];});S.bx0=Math.min.apply(0,xs);S.by0=Math.min.apply(0,ys);
+  var w=Math.max.apply(0,xs)-S.bx0,h=Math.max.apply(0,ys)-S.by0;K=Math.min((VW-PAD*2)/w,(VH-PAD*2)/h);OX=(VW-w*K)/2;OY=(VH-h*K)/2;}
+function zkey(z){return [z.x0,z.y0,z.x1,z.y1,z.front].join(',');}
+function draw(){fix();var o='',n=S.poly.length;
+  S.zones.forEach(function(z,i){var x=X(z.x0),y=Y(z.y0),w=(z.x1-z.x0)*K,h=(z.y1-z.y0)*K,sel=i==SEL;
+    if(z.kind=='raw'){z.cells.forEach(function(c){o+='<rect x="'+X(c[0])+'" y="'+Y(c[1])+'" width="'+((c[2]-c[0])*K)+'" height="'+((c[3]-c[1])*K)+'" fill="'+(sel?'#fdf1e2':'#f6f5f1')+'"/>';});
+      var big=z.cells.slice().sort(function(a,b){return (b[2]-b[0])*(b[3]-b[1])-(a[2]-a[0])*(a[3]-a[1]);})[0];
+      o+='<text x="'+((X(big[0])+X(big[2]))/2)+'" y="'+((Y(big[1])+Y(big[3]))/2+4)+'" font-size="12" fill="#8a6a48" text-anchor="middle">나누기 버튼을 켜고 선을 그어 주세요</text>';return;}
+    var fill=z.kind=='cab'?'#dfe6f3':z.kind=='seat'?'#f7ecdc':'#d9dde3';
+    var rc=z.kind=='cab'?roundOf(z):null;
+    if(rc&&(rc.l||rc.r))o+='<path d="'+roundPath(z,rc)+'" fill="'+fill+'" stroke="'+(sel?'#e07a10':'#7f8b9c')+'" stroke-width="'+(sel?3:1)+'" stroke-dasharray="'+(sel?'':'5 4')+'"/>';
+    else o+='<rect x="'+x+'" y="'+y+'" width="'+w+'" height="'+h+'" fill="'+fill+'" stroke="'+(sel?'#e07a10':'#7f8b9c')+'" stroke-width="'+(sel?3:1)+'" stroke-dasharray="'+(sel?'':'5 4')+'"/>';
+    if(z.kind=='seat'){var hz=w>=h,len=hz?z.x1-z.x0:z.y1-z.y0,c=Math.max(1,Math.floor(len/600)),r=Math.max(5,Math.min(170*K,Math.min(w,h)/2-3));
+      (z.panels||[]).forEach(function(s){var g=sideSeg(z,s);o+='<path d="M'+X(g[0])+' '+Y(g[1])+' L'+X(g[2])+' '+Y(g[3])+'" stroke="#8a6a48" stroke-width="6"/>';});
+      for(var q=0;q<c;q++)o+='<circle cx="'+(hz?x+w*(q+0.5)/c:x+w/2)+'" cy="'+(hz?y+h/2:y+h*(q+0.5)/c)+'" r="'+r+'" fill="#c9a27a" fill-opacity="0.75" stroke="#8a6a48"/>';}
+    if(z.kind=='cab'&&z.front){var g=sideSeg(z,z.front);o+='<path d="M'+X(g[0])+' '+Y(g[1])+' L'+X(g[2])+' '+Y(g[3])+'" stroke="#1f64d6" stroke-width="6" stroke-linecap="butt"/>';}
+    var cx=x+w/2,cy=y+h/2,t1=(z.kind=='cab'?'문 '+ARROW[z.front]:KIND[z.kind]),t2=Math.round(z.x1-z.x0)+' × '+Math.round(z.y1-z.y0);
+    o+='<circle cx="'+(x+13)+'" cy="'+(y+13)+'" r="9" fill="'+(i==ZSEL?'#e07a10':'#5d6877')+'"/><text x="'+(x+13)+'" y="'+(y+17)+'" font-size="11" font-weight="bold" fill="#fff" text-anchor="middle">'+(i+1)+'</text>';
+    if(w>58&&h>30){o+='<text x="'+cx+'" y="'+(cy-2)+'" font-size="12.5" font-weight="bold" fill="'+(z.kind=='cab'?'#1857c2':z.kind=='seat'?'#7a5a34':'#4a5564')+'" text-anchor="middle">'+t1+'</text><text x="'+cx+'" y="'+(cy+14)+'" font-size="10.5" fill="#5d6877" text-anchor="middle">'+t2+'</text>';}
+    else o+='<text x="'+cx+'" y="'+(cy+4)+'" font-size="10" fill="#4a5564" text-anchor="middle">'+(z.kind=='cab'?'문':KIND[z.kind].charAt(0))+'</text>';});
+  for(var i=0;i<n;i++){var a=S.poly[i],b=S.poly[(i+1)%n],wl=S.walls[i];
+    o+='<path d="M'+X(a[0])+' '+Y(a[1])+' L'+X(b[0])+' '+Y(b[1])+'" stroke="'+(wl?'#4b5563':'#9aa5b5')+'" stroke-width="'+(wl?7:2)+'" stroke-linecap="square"/>';
+    var mx=(X(a[0])+X(b[0]))/2,my=(Y(a[1])+Y(b[1]))/2,hz=near(a[1],b[1]),len=Math.round(hz?Math.abs(b[0]-a[0]):Math.abs(b[1]-a[1]));
+    var pmx=(a[0]+b[0])/2,pmy=(a[1]+b[1])/2,up=hz&&!inside(pmx,pmy-5,S.poly),lf=!hz&&!inside(pmx-5,pmy,S.poly);
+    var off=hz?(up?-9:17):0,ofx=hz?0:(lf?-8:8);
+    o+='<text x="'+(mx+ofx)+'" y="'+(my+off+(hz?0:4))+'" font-size="10.5" fill="'+(wl?'#374151':'#6b7280')+'" text-anchor="'+(hz?'middle':(ofx<0?'end':'start'))+'">'+(wl?'벽 ':'')+len+'</text>';}
+  if(HOV){o+='<path d="M'+X(HOV[0])+' '+Y(HOV[1])+' L'+X(HOV[2])+' '+Y(HOV[3])+'" stroke="#e07a10" stroke-width="2" stroke-dasharray="6 4"/><text x="'+(X(HOV[0])+8)+'" y="'+(Y(HOV[1])-8)+'" font-size="11" font-weight="bold" fill="#b45f06">'+HOV[4]+'</text>';}
+  SVG.innerHTML=o;panel();details();seatShow();}
+function draw0(){if(S)draw();}
+function panel(){var z=S.zones[SEL];el('mv').className=MODE=='v'?'on':'';el('mh').className=MODE=='h'?'on':'';el('ud').disabled=!HIST.length;
+  el('hint').textContent=MODE?('도안에서 선을 그을 자리를 누르세요 ('+(MODE=='v'?'세로':'가로')+'선 · 50 단위로 붙습니다). 버튼을 다시 누르면 나누기를 끕니다.'):'구역을 눌러 고르세요. 테두리 바로 바깥을 누르면 벽 ↔ 열림이 바뀝니다.';
+  if(!z||z.kind=='raw'){el('prow').style.display='none';el('zname').textContent=z?'아직 안 나눈 곳입니다. 네모가 되게 선을 그어 주세요':'도안에서 구역을 눌러 고르세요';el('kinds').innerHTML=el('fronts').innerHTML=el('merges').innerHTML='<span style="color:#9aa5b5;font-size:12px">—</span>';return;}
+  el('zname').textContent=(SEL+1)+'번 · '+Math.round(z.x1-z.x0)+' × '+Math.round(z.y1-z.y0)+(z.ok.length?'':' · 바깥으로 열린 변이 없거나 280 보다 얕아 장이 될 수 없습니다');
+  el('kinds').innerHTML=['cab','seat','fill'].map(function(k){return '<button data-k="'+k+'" class="'+(z.kind==k?'on':'')+'"'+(k=='cab'&&!z.ok.length?' disabled':'')+'>'+KIND[k]+'</button>';}).join('');
+  el('fronts').innerHTML=SIDES.map(function(s){return '<button data-s="'+s+'" class="'+(z.front==s?'on':'')+'"'+(z.kind!='cab'||z.ok.indexOf(s)<0?' disabled':'')+'>'+ARROW[s]+'</button>';}).join('');
+  el('prow').style.display=z.kind=='seat'?'flex':'none';
+  if(z.kind=='seat'){el('pans').innerHTML=SIDES.map(function(s){return '<button data-p="'+s+'" class="'+(z.panels.indexOf(s)>=0?'on':'')+'"'+(z.pcan.indexOf(s)<0?' disabled':'')+'>'+ARROW[s]+'</button>';}).join('');
+    Array.prototype.forEach.call(el('pans').querySelectorAll('button'),function(b){b.onclick=function(){var s=b.getAttribute('data-p'),k=z.panels.indexOf(s);if(k>=0)z.panels.splice(k,1);else z.panels.push(s);changed();};});}
+  var ms=mergeable(SEL);el('merges').innerHTML=ms.length?ms.map(function(m){return '<button data-m="'+m[1]+'">'+ARROW[m[0]]+' 옆 구역과</button>';}).join(''):'<span style="color:#9aa5b5;font-size:12px">합칠 수 있는 옆 구역이 없습니다 (합쳐서 네모가 될 때만)</span>';
+  Array.prototype.forEach.call(el('kinds').querySelectorAll('button'),function(b){b.onclick=function(){z.kind=b.getAttribute('data-k');changed();var k=S.zones.indexOf(z);if(k>=0&&z.kind=='cab'&&z.front)pickZone(k);};});
+  Array.prototype.forEach.call(el('fronts').querySelectorAll('button'),function(b){b.onclick=function(){z.front=b.getAttribute('data-s');changed();var k=S.zones.indexOf(z);if(k>=0&&z.kind=='cab'&&z.front)pickZone(k);};});
+  Array.prototype.forEach.call(el('merges').querySelectorAll('button'),function(b){b.onclick=function(){merge(SEL,parseInt(b.getAttribute('data-m'),10));};});}
+function mergeable(i){var z=S.zones[i],o=[];S.zones.forEach(function(q,j){if(j==i||q.kind=='raw')return;
+    if(near(q.x0,z.x0)&&near(q.x1,z.x1)){if(near(q.y1,z.y0))o.push(['n',j]);if(near(q.y0,z.y1))o.push(['s',j]);}
+    if(near(q.y0,z.y0)&&near(q.y1,z.y1)){if(near(q.x1,z.x0))o.push(['w',j]);if(near(q.x0,z.x1))o.push(['e',j]);}});return o;}
+function merge(i,j){var a=S.zones[i],b=S.zones[j];a.x0=Math.min(a.x0,b.x0);a.y0=Math.min(a.y0,b.y0);a.x1=Math.max(a.x1,b.x1);a.y1=Math.max(a.y1,b.y1);a.cells=[[a.x0,a.y0,a.x1,a.y1]];S.zones.splice(j,1);SEL=S.zones.indexOf(a);changed();}
+function pt(e){var r=SVG.getBoundingClientRect(),sx=(e.clientX-r.left)*VW/r.width,sy=(e.clientY-r.top)*VH/r.height;return [(sx-OX)/K+S.bx0,(sy-OY)/K+S.by0,sx,sy];}
+// 의자 자리를 눌렀을 때의 미리보기: 앉는 쪽에서 본 그림 (상판 · 옆판 · 뒤 가림판 · 의자)
+function seatShow(){var z=S.zones[SEL],on=z&&z.kind=='seat',b=el('zs');b.style.display=on?'block':'none';
+  if(on){el('zbox').style.display='block';b.innerHTML=seatView(z);}else if(ZSEL<0)el('zbox').style.display='none';}
+function seatView(z){var lg=(z.x1-z.x0)>=(z.y1-z.y0),v=(z.pcan||[]).filter(function(s){return lg?(s=='n'||s=='s'):(s=='w'||s=='e');})[0]||(lg?'s':'e');
+  var e=ENDS[v],W=widthOf(z,v),D=depthOf(z,v),H=S.h||900,TT=12,VW2=720,VH2=250,k=Math.min((VW2-80)/W,(VH2-70)/H),ox=(VW2-W*k)/2,fy=VH2-34,ty=fy-H*k;
+  var pl=z.panels.indexOf(e[0])>=0,pr=z.panels.indexOf(e[1])>=0,n=Math.max(1,Math.floor(W/600));
+  var o='<div class="stp" style="margin-bottom:6px"><i style="background:#8a6a48">의</i>의자 자리 <small>앉는 쪽에서 본 모습 · 가로 '+Math.round(W)+' · 상판이 내민 깊이 '+Math.round(D)+' · 상판 윗면 높이 '+Math.round(H)+' · 의자 '+n+'개 자리</small></div>';
+  o+='<svg viewBox="0 0 '+VW2+' '+VH2+'" style="width:100%;background:#eceef2;border-radius:10px">';
+  o+='<rect x="'+ox+'" y="'+(ty+TT*k)+'" width="'+(W*k)+'" height="'+((H-TT)*k)+'" fill="#e3ddd2" stroke="#b8ae9c"/>';                       // 뒤 가림판 (맞닿은 장의 등)
+  o+='<text x="'+(ox+W*k/2)+'" y="'+(ty+TT*k+16)+'" font-size="11" fill="#8a7f6c" text-anchor="middle">뒤: 장의 등을 가린 판</text>';
+  for(var i=0;i<n;i++){var cx=ox+W*k*(i+0.5)/n,sw=Math.min(380*k,W*k/n-10),sh=650*k;                                                              // 의자 (높이 650 쯤의 바 의자)
+    o+='<rect x="'+(cx-sw/2)+'" y="'+(fy-sh)+'" width="'+sw+'" height="'+(40*k)+'" rx="3" fill="#c9a27a" stroke="#8a6a48"/>';
+    o+='<path d="M'+(cx-sw/2+4)+' '+(fy-sh+40*k)+' L'+(cx-sw/2+1)+' '+fy+' M'+(cx+sw/2-4)+' '+(fy-sh+40*k)+' L'+(cx+sw/2-1)+' '+fy+' M'+(cx-sw/2+3)+' '+(fy-200*k)+' L'+(cx+sw/2-3)+' '+(fy-200*k)+'" stroke="#8a6a48" stroke-width="2" fill="none"/>';}
+  o+='<rect x="'+ox+'" y="'+ty+'" width="'+(W*k)+'" height="'+Math.max(3,TT*k)+'" fill="#9aa0a8" stroke="#6b7280"/>';                             // 상판
+  if(pl)o+='<rect x="'+ox+'" y="'+(ty+TT*k)+'" width="'+Math.max(4,18*k)+'" height="'+((H-TT)*k)+'" fill="#f4f1ea" stroke="#6b7280"/>';
+  if(pr)o+='<rect x="'+(ox+W*k-Math.max(4,18*k))+'" y="'+(ty+TT*k)+'" width="'+Math.max(4,18*k)+'" height="'+((H-TT)*k)+'" fill="#f4f1ea" stroke="#6b7280"/>';
+  o+='<text x="'+(ox+4)+'" y="'+(fy+16)+'" font-size="11" fill="#5d6877">'+(pl?'옆판':(openEnd(z,e[0])?'트임 (옆판 없음)':'옆 구역'))+'</text>';
+  o+='<text x="'+(ox+W*k-4)+'" y="'+(fy+16)+'" font-size="11" fill="#5d6877" text-anchor="end">'+(pr?'옆판':(openEnd(z,e[1])?'트임 (옆판 없음)':'옆 구역'))+'</text>';
+  o+='<path d="M'+(ox-20)+' '+fy+' L'+(ox+W*k+20)+' '+fy+'" stroke="#8a93a1" stroke-width="2"/>';
+  if(H>1000)o+='<text x="'+(VW2/2)+'" y="'+(fy+16)+'" font-size="11" fill="#b5531a" text-anchor="middle">바 의자 높이입니다 (일반 의자는 상판 720~750)</text>';
+  return o+'</svg>';}
+function zoneAt(x,y){for(var i=0;i<S.zones.length;i++){if(cellAt(S.zones[i],x,y))return i;}return -1;}
+function edgeAt(sx,sy){var best=-1,bd=9;S.poly.forEach(function(a,i){var b=S.poly[(i+1)%S.poly.length],x0=X(a[0]),y0=Y(a[1]),x1=X(b[0]),y1=Y(b[1]);
+    var d=near(a[1],b[1])?(sx>Math.min(x0,x1)+6&&sx<Math.max(x0,x1)-6?Math.abs(sy-y0):99):(sy>Math.min(y0,y1)+6&&sy<Math.max(y0,y1)-6?Math.abs(sx-x0):99);if(d<bd){bd=d;best=i;}});return best;}
+function snap(v,lo){return Math.round((v-lo)/50)*50+lo;}
+function cutAt(p){var i=zoneAt(p[0],p[1]);if(i<0)return null;var z=S.zones[i],v=MODE=='v',L=lineAt(z,v,p[0],p[1]);if(!L)return null;
+  var c=L[0],lbl=v?(Math.round(c-z.x0)+' | '+Math.round(z.x1-c)):(Math.round(c-z.y0)+' / '+Math.round(z.y1-c));
+  return [i,L,v?[c,L[1],c,L[2],lbl]:[L[1],c,L[2],c,lbl]];}
+SVG.addEventListener('mousemove',function(e){if(!S)return;var h=null;if(MODE){var c=cutAt(pt(e));h=c?c[2]:null;}if(JSON.stringify(h)!=JSON.stringify(HOV)){HOV=h;draw();}});
+SVG.addEventListener('mouseleave',function(){if(HOV){HOV=null;draw();}});
+SVG.addEventListener('click',function(e){if(!S)return;var p=pt(e);
+  if(MODE){var c=cutAt(p);if(!c)return;if(cut(c[0],MODE=='v',c[1])){SEL=-1;HOV=null;changed();}return;}
+  var ed=zoneAt(p[0],p[1])<0?edgeAt(p[2],p[3]):-1;if(ed>=0){S.walls[ed]=!S.walls[ed];changed();return;}   // 벽 ↔ 열림은 테두리 '바깥쪽'을 눌렀을 때만 (구역을 누르다 잘못 바뀌지 않게)
+  SEL=zoneAt(p[0],p[1]);var zq=S.zones[SEL];if(zq&&zq.kind=='cab'&&zq.front)pickZone(SEL);else{dropZone();draw();}});
+el('mv').onclick=function(){MODE=MODE=='v'?'':'v';HOV=null;draw();};
+el('mh').onclick=function(){MODE=MODE=='h'?'':'h';HOV=null;draw();};
+el('rs').onclick=function(){S.zones=start(S.poly);SEL=-1;MODE='';changed();};
+el('ud').onclick=function(){undo();};
+function snapshot(){return JSON.stringify({walls:S.walls,zones:S.zones.map(function(z){return {x0:z.x0,y0:z.y0,x1:z.x1,y1:z.y1,cells:z.cells,kind:z.kind,front:z.front,panels:z.panels||null};})});}
+function send(){if(window.sketchup&&sketchup.plan)sketchup.plan(JSON.stringify({walls:S.walls,all:S.zones.map(function(z){return {x0:z.x0,y0:z.y0,x1:z.x1,y1:z.y1,cells:z.cells,kind:z.kind,front:z.front,panels:z.panels||null};}),zones:S.zones.map(function(z){return {x0:z.x0,y0:z.y0,x1:z.x1,y1:z.y1,kind:z.kind,front:z.front,panels:z.panels||null};})}));}
+function changed(){draw();var now=snapshot();if(LAST&&now!=LAST){HIST.push(LAST);if(HIST.length>60)HIST.shift();}LAST=now;el('ud').disabled=!HIST.length;send();}
+// 되돌리기: 선 긋기 · 쓰임 · 문 방향 · 벽 바꾸기를 한 단계씩 되돌린다
+function undo(){if(!S||!HIST.length)return;var st=JSON.parse(HIST.pop());S.walls=st.walls;S.zones=st.zones;SEL=-1;HOV=null;draw();LAST=snapshot();el('ud').disabled=!HIST.length;send();}
+document.addEventListener('keydown',function(e){if((e.ctrlKey||e.metaKey)&&(e.key=='z'||e.key=='Z')&&!/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)){e.preventDefault();undo();}});
+// 문 쪽 디테일: 구역 번호를 누르면 그 구역의 하부장 설정(전과 같은 그림·구성)이 아래에 뜬다
+function details(){var o='',cur=S.zones[ZSEL];
+  if(ZSEL>=0&&(!cur||cur.kind!='cab'||!cur.front||zkey(cur)!=ZKEY)){ZSEL=-1;ZKEY='';el('zw').style.display='none';el('zrnd').style.display='none';el('zbox').style.display='none';}
+  S.zones.forEach(function(z,i){if(z.kind!='cab'||!z.front)return;o+='<button data-z="'+i+'" class="'+(i==ZSEL?'on':'')+'">'+(i+1)+'번 · 문 '+ARROW[z.front]+' '+Math.round(widthOf(z,z.front))+'</button>';});
+  el('znums').innerHTML=o||'<span style="color:#9aa5b5;font-size:12px">문이 달리는 구역이 없습니다. 선을 그어 네모 구역으로 나누고, 쓰임을 "장"으로 정해 주세요.</span>';
+  Array.prototype.forEach.call(el('znums').querySelectorAll('button'),function(b){b.onclick=function(){pickZone(parseInt(b.getAttribute('data-z'),10));};});}
+// 장이 아닌 구역(의자 자리 · 막음)이나 빈 곳을 눌렀다: 앞서 보던 장의 화면은 내린다 (누른 곳의 화면만 보이게)
+function dropZone(){if(ZSEL<0)return;ZSEL=-1;ZKEY='';el('zw').style.display='none';el('zrnd').style.display='none';el('zbox').style.display='none';if(window.sketchup&&sketchup.zone)sketchup.zone(-1);}
+function pickZone(i){var z=S.zones[i];if(!z||z.kind!='cab'||!z.front)return;ZSEL=i;ZKEY=zkey(z);SEL=i;draw();if(window.sketchup&&sketchup.zone)sketchup.zone(i);}
+function jslog(m){try{if(window.sketchup&&sketchup.jslog)sketchup.jslog(String(m));}catch(e){}}
+// 루비에서 부른다: 고른 구역의 설정 화면(하부장 설정창과 같은 것). 처음 한 번만 화면을 심고, 그다음부터는 값만 바꿔 넣는다
+function setZone(o,st,r){try{el('zbox').style.display='block';zRound(r);var w=el('zw');w.style.display='block';
+    if(!ZREADY){var cs=document.createElement('style');cs.textContent=o.css+'\n#zw .head,#zw .hubtabs,#zw .hubpick,#zw .foot,#zw #islbox{display:none!important}#zw .box{margin-left:0;margin-right:0}';document.head.appendChild(cs);
+      w.innerHTML=o.body;(o.js||[]).forEach(function(t){var sc=document.createElement('script');sc.text=t;document.body.appendChild(sc);});ZREADY=true;}
+    window.setState(st);}catch(e){jslog('setZone: '+e.message);}}
+// 끝 라운드가 켜진 끝(EP 가 서는 트인 끝)은 도안에서도 앞 모서리를 둥글게 그린다
+var ENDS={s:['w','e'],n:['e','w'],e:['s','n'],w:['n','s']};
+function openEnd(z,s){var q=sideOf(z,s);return q.open>1&&q.wall<EPS&&q.zone<EPS;}
+function roundOf(z){if(!z.front)return null;var k=zkey(z);if(ZR[k])return ZR[k];if(!GR)return null;var e=ENDS[z.front];return {l:GR.l&&openEnd(z,e[0]),r:GR.r&&openEnd(z,e[1]),rad:GR.rad};}
+function roundPath(z,rc){var e=ENDS[z.front],rr={};rr[e[0]]=rc.l;rr[e[1]]=rc.r;var R=Math.min(rc.rad,Math.min(z.x1-z.x0,z.y1-z.y0))*K;
+  // 모서리 4개: nw, ne, se, sw — 그 끝이 둥글고 문 쪽에 있는 모서리만 굴린다
+  function on(a,b){return (z.front==a&&rr[b])||(z.front==b&&rr[a]);}
+  var c={nw:on('n','w'),ne:on('n','e'),se:on('s','e'),sw:on('s','w')},X0=X(z.x0),Y0=Y(z.y0),X1=X(z.x1),Y1=Y(z.y1);
+  var d='M'+(X0+(c.nw?R:0))+' '+Y0+' L'+(X1-(c.ne?R:0))+' '+Y0+(c.ne?' A'+R+' '+R+' 0 0 1 '+X1+' '+(Y0+R):'')+' L'+X1+' '+(Y1-(c.se?R:0))+(c.se?' A'+R+' '+R+' 0 0 1 '+(X1-R)+' '+Y1:'')+' L'+(X0+(c.sw?R:0))+' '+Y1+(c.sw?' A'+R+' '+R+' 0 0 1 '+X0+' '+(Y1-R):'')+' L'+X0+' '+(Y0+(c.nw?R:0))+(c.nw?' A'+R+' '+R+' 0 0 1 '+(X0+R)+' '+Y0:'')+' Z';
+  return d;}
+function zRound(r){var b=el('zrnd');if(!r){return;}if(r.g){GR=r.g;}if(r.key){ZR[r.key]={l:r.zl,r:r.zr,rad:r.rad};}draw0();b.style.display='flex';
+  function chip(t,on,cmd){return '<i data-c="'+cmd+'" style="font-style:normal;border:1px solid '+(on?'#1f64d6':'#b9c2d0')+';background:'+(on?'#1f64d6':'#fff')+';color:'+(on?'#fff':'#4a5564')+';font-weight:'+(on?'bold':'normal')+';border-radius:12px;padding:3px 10px;cursor:pointer">'+t+'</i>';}
+  b.innerHTML='끝 라운드 '+chip('왼쪽',r.l,'rnd:l')+chip('오른쪽',r.r,'rnd:r')+chip('R'+r.rad,false,'rad:'+r.nx)+'<span style="color:#9aa5b5">EP 가 있는 끝의 앞 모서리를 둥글게</span>';
+  Array.prototype.forEach.call(b.querySelectorAll('i'),function(c){c.onclick=function(){if(window.sketchup&&sketchup.tab)sketchup.tab(c.getAttribute('data-c'));};});}
+function zState(st,r){try{window.setState(st);zRound(r);}catch(e){jslog('zState: '+e.message);}}
+function planSelect(){if(MODE){MODE='';HOV=null;draw();}}
+// 루비에서 부른다: { poly:[[x,y]..] (mm · 위에서 본 모양, y 는 화면 아래쪽), walls:[true/false..] (변마다), zones:(있으면) }
+function setPlan(st){S={h:st.h,poly:st.poly,walls:(st.walls||st.poly.map(function(){return false;})).slice(),zones:st.all&&st.all.length?st.all:start(st.poly)};SEL=-1;ZSEL=-1;ZKEY='';MODE='';HOV=null;HIST=[];LAST='';ZR={};GR=st.round||null;el('zw').style.display='none';el('zrnd').style.display='none';el('zbox').style.display='none';fit();draw();}
+window.setPlan=setPlan;window.setZone=setZone;window.zState=zState;window.planChanged=changed;window.planUndo=undo;window.planSelect=planSelect;
+var DEMO={step:{poly:[[0,0],[3000,0],[3000,1000],[1000,1000],[1000,650],[0,650]]},L:{poly:[[0,0],[3600,0],[3600,600],[600,600],[600,2400],[0,2400]],walls:[true,false,false,false,false,true]},rect:{poly:[[0,0],[2400,0],[2400,900],[0,900]]},
+  U:{poly:[[0,0],[3600,0],[3600,2200],[3000,2200],[3000,600],[600,600],[600,2200],[0,2200]],walls:[true,true,false,false,false,false,false,true]}};
+if(!window.sketchup){el('demo').style.display='block';Array.prototype.forEach.call(el('demo').querySelectorAll('button'),function(b){b.onclick=function(){setPlan(JSON.parse(JSON.stringify(DEMO[b.getAttribute('data-d')])));changed();};});setPlan(JSON.parse(JSON.stringify(DEMO.step)));changed();}
+})();
+/*STATE*/
+</script></body></html>
