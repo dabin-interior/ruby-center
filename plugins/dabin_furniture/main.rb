@@ -310,6 +310,11 @@ module DabinFurniture
         later ? UI.start_timer(0, false) { go.call } : go.call
         return
       end
+      if mode == 'plan' && defined?(Plan::Tool)        # 도안 탭: 위에서 본 모양으로 구역을 나눈다
+        go = lambda { Sketchup.active_model.select_tool(Plan::Tool.new(box)) }
+        later ? UI.start_timer(0, false) { go.call } : go.call
+        return
+      end
       if mode == 'lower' || mode == 'island' || mode == 'tall' || mode == 'closet' || mode == 'vanity' || mode == 'shoe' || (mode == 'upper' && defined?(Upper::Tool))
         go = lambda { Sketchup.active_model.select_tool(mode == 'lower' || mode == 'island' ? Lower::Tool.new(box) : (mode == 'vanity' ? Closet::VTool.new(box) : mode == 'shoe' ? Closet::STool.new(box) : mode == 'closet' ? Closet::Tool.new(box) : (mode == 'upper' ? Upper::Tool.new(box) : Tall::Tool.new(box)))) }
         later ? UI.start_timer(0, false) { go.call } : go.call
@@ -414,6 +419,9 @@ module DabinFurniture
       top = path.find { |e| e.is_a?(Sketchup::Group) || e.is_a?(Sketchup::ComponentInstance) }
       if top && top.get_attribute(DICT, 'kind')
         # 이미 만든 가구: 클릭해서 고칠 수 있다 (붙박이장·화장대·키큰장·상부장 = 만들 때 적어 둔 설정을 불러온다, 하부장 = 아래)
+        if top.get_attribute(DICT, 'kind') == 'ptop'          # 도안으로 만든 가구의 상판: 만들 때의 도안을 그대로 다시 연다
+          return path.first.equal?(top) && defined?(Plan) && Plan.respond_to?(:read_made) && top.get_attribute(DICT, 'pbox') ? Plan.read_made(model, top) : nil
+        end
         if path.first.equal?(top) && top.get_attribute(DICT, 'tab') && DabinFurniture.respond_to?(:read_snap)
           sb = DabinFurniture.read_snap(top)
           return sb if sb
@@ -435,6 +443,12 @@ module DabinFurniture
       if face.is_a?(Sketchup::Face)
         nrm = face.normal.transform(tr)
         nrm = nil if nrm.length.to_f < 1.0e-9 || nrm.z.to_f.abs / nrm.length.to_f > 0.5
+      end
+      topface = nrm.nil? && face.is_a?(Sketchup::Face)      # 윗면(누운 면)을 가리켰다
+      if nrm.nil? && %w[plan lower island].include?(Hub.mode)          # 윗면을 가리켰다: 화면의 아래쪽이 도안의 아래쪽(앞)이 되게 한다 (위에서 똑바로 내려다볼 때도 읽힌다)
+        cu = view.camera.up
+        dn = Geom::Vector3d.new(-cu.x, -cu.y, 0)
+        nrm = dn if dn.length.to_f > 1.0e-6
       end
       nrm ||= eye_dir
       nrm = Geom::Vector3d.new(nrm.x, nrm.y, 0)
@@ -461,6 +475,17 @@ module DabinFurniture
       return nil unless out
       # ㄱ자·ㄷ자로 한 덩어리로 그린 박스: 클릭한 면이 있는 다리 하나를 박스로 읽는다 (클릭하면 다리별 박스로 나눈다)
       fs = top ? top.definition.entities.grep(Sketchup::Face) : all.grep(Sketchup::Face)
+      if Hub.mode == 'plan'            # 도안 탭: 네모·ㄱ자·ㄷ자·단이 진 모양을 나누지 않고 바닥 모양 그대로 읽는다
+        return plan_box(fs, top ? top.transformation : Geom::Transformation.new, face, tr, ents, nrm)
+      end
+      if topface && %w[lower island].include?(Hub.mode)      # 하부장·아일랜드 탭에서 박스의 윗면을 가리켰다: 윗면 모양으로 읽어 도안으로 연다 (네모도)
+        pb = plan_box(fs, top ? top.transformation : Geom::Transformation.new, face, tr, ents, nrm)
+        return pb if pb
+      end
+      if Hub.mode == 'island'          # 아일랜드: 한쪽은 곧고 반대쪽이 한 번 꺾인(깊이가 두 가지인) 덩어리는 나누지 않고 통째로 아일랜드 하나로 읽는다
+        sb = step_box(fs, top ? top.transformation : Geom::Transformation.new, face, tr, ents)
+        return sb if sb
+      end
       bent = bent_box(fs, top ? top.transformation : Geom::Transformation.new, face, tr, out, ents)
       return trim_made(model, bent) if bent.is_a?(Hash)            # ㄱ·ㄷ자 덩어리의 다리도, 먼저 만든 가구가 앞을 가린 쪽은 그 앞까지만
       return nil if bent == :no
@@ -527,6 +552,109 @@ module DabinFurniture
     rescue StandardError => e
       DabinFurniture.log("먼저 만든 가구까지 줄이기 오류: #{e.class}: #{e.message}")
       box
+    end
+
+    # 도안 탭용: 바닥 모양(직각으로만 꺾인 한 덩어리)을 그대로 읽는다. 마우스를 올린 면이 보는 쪽이 도안의 아래쪽(앞)이 된다.
+    #   돌려주는 것: 박스(가로·깊이 = 전체 크기) + poly2 = 위에서 본 모양 [[x, y]…] (mm · x 오른쪽 · y 는 뒤에서 앞으로) · 아니면 nil
+    def plan_box(faces, t, face, tr, ents, eye_dir)
+      mm = 1.0 / 25.4
+      hz = faces.select { |f| f.valid? && f.normal.transform(t).normalize.z.abs > 0.99 }
+      return nil if hz.size < 2
+      zof = lambda { |f| f.vertices.first.position.transform(t).z.to_f }
+      bot = hz.min_by { |f| zof.call(f) }
+      z0 = zof.call(bot); z1 = zof.call(hz.max_by { |f| zof.call(f) })
+      poly = bot.outer_loop.vertices.map { |v| q = v.position.transform(t); Geom::Point3d.new(q.x, q.y, 0) }
+      n = poly.size
+      return nil unless n >= 4 && n <= 16 && n.even? && bot.loops.size == 1 && z1 - z0 >= 150.0 * mm
+      u = (poly[1] - poly[0]); return nil if u.length.to_f < 1.0e-6
+      u.normalize!; v = Z_AXIS * u
+      return nil unless (0...n).all? { |i| d = poly[(i + 1) % n] - poly[i]; d.length.to_f > 1.0e-6 && ((d.normalize % u).abs < 0.02 || (d.normalize % v).abs < 0.02) }
+      fn = nil
+      if face.is_a?(Sketchup::Face)
+        q = face.normal.transform(tr)
+        fn = Geom::Vector3d.new(q.x, q.y, 0) if q.length.to_f > 1.0e-9 && q.z.to_f.abs / q.length.to_f < 0.5
+      end
+      fn ||= Geom::Vector3d.new(eye_dir.x, eye_dir.y, 0) if eye_dir
+      return nil unless fn && fn.length.to_f > 1.0e-9
+      fn.normalize!
+      # 도안은 언제나 긴 쪽이 가로로 눕게 그린다 (보는 방향에 따라 세로로 서지 않게). 위아래는 보는 쪽에 가까운 쪽이 아래
+      eu = poly.map { |q| (q - poly[0]) % u }; ev = poly.map { |q| (q - poly[0]) % v }
+      lu = eu.max - eu.min; lv = ev.max - ev.min
+      cand = (lu - lv).abs < 1.0 * mm ? [u, u.reverse, v, v.reverse] : (lu > lv ? [v, v.reverse] : [u, u.reverse])
+      out = cand.max_by { |q| q % fn }
+      right = Z_AXIS * out
+      base = poly[0]
+      rs = poly.map { |q| (q - base) % right }; ss = poly.map { |q| (q - base) % out }
+      r0 = rs.min; s0 = ss.min
+      w = (rs.max - r0) / mm; d = (ss.max - s0) / mm
+      return nil if w < 150.0 || d < 100.0
+      origin = Geom::Point3d.new(base.x, base.y, z0).offset(right, r0).offset(out, s0)
+      { ents: ents, plan: { origin: origin, right: right, out: out, w: w }, h: (z1 - z0) / mm, d: d, label: '도안 (이 면이 아래쪽)',
+        poly2: (0...n).map { |i| [((rs[i] - r0) / mm).round(1), ((ss[i] - s0) / mm).round(1)] } }
+    rescue StandardError => e2
+      DabinFurniture.log("도안 박스 읽기 오류: #{e2.class}: #{e2.message}")
+      nil
+    end
+
+    # 아일랜드용: 바닥 모양이 꼭짓점 6개(한 번 꺾인 모양)인 덩어리를 나누지 않고 통째로 읽는다. 앞(문) = 마우스를 올린 면이 보는 쪽.
+    #   그쪽이 곧게 뻗은 쪽이면: 앞 장이 끝에서 끝까지, 더 나온 부분이 뒤쪽            → step = { x0, x1 = 더 나온 부분의 가로 범위, d1 = 얕은 쪽 깊이, front: false }
+    #   그쪽이 꺾인 쪽이면   : 앞 장은 더 나온 부분의 폭만, 곧은 쪽 전체가 뒤쪽         → step = { x0, x1 = 앞 장(더 나온 부분)의 가로 범위, d1 = 곧은 쪽 띠의 깊이, front: true }
+    #   돌려주는 것: 박스(가로 = 전체 가로, 깊이 = 전체 깊이) + step · 아니면 nil. (면이 아니라 윗면 등을 가리키면 곧게 뻗은 긴 쪽을 앞으로 본다)
+    def step_box(faces, t, face, tr, ents)
+      mm = 1.0 / 25.4
+      hz = faces.select { |f| f.valid? && f.normal.transform(t).normalize.z.abs > 0.99 }
+      return nil if hz.size < 2
+      zof = lambda { |f| f.vertices.first.position.transform(t).z.to_f }
+      bot = hz.min_by { |f| zof.call(f) }
+      z0 = zof.call(bot); z1 = zof.call(hz.max_by { |f| zof.call(f) })
+      poly = bot.outer_loop.vertices.map { |v| q = v.position.transform(t); Geom::Point3d.new(q.x, q.y, 0) }
+      n = poly.size
+      return nil unless n == 6 && bot.loops.size == 1 && z1 - z0 >= 150.0 * mm
+      segs = (0...n).map { |i| [poly[i], poly[(i + 1) % n]] }
+      u = (poly[1] - poly[0]); return nil if u.length.to_f < 1.0e-6
+      u.normalize!; v = Z_AXIS * u
+      return nil unless segs.all? { |a, b| d = b - a; d.length.to_f > 1.0e-6 && ((d.normalize % u).abs < 0.02 || (d.normalize % v).abs < 0.02) }
+      out = nil
+      if face.is_a?(Sketchup::Face)
+        fn = face.normal.transform(tr)
+        if fn.length.to_f > 1.0e-9 && fn.z.to_f.abs / fn.length.to_f < 0.5
+          fn = Geom::Vector3d.new(fn.x, fn.y, 0).normalize
+          out = [u, u.reverse, v, v.reverse].max_by { |q| q % fn }
+        end
+      end
+      unless out          # 가리킨 면으로 못 정하면: 끝에서 끝까지 곧게 뻗은 변 가운데 긴 쪽의 바깥
+        cen = Geom::Point3d.new(poly.sum { |q| q.x.to_f } / n, poly.sum { |q| q.y.to_f } / n, 0)
+        full = segs.select { |a, b| dir = (b - a).normalize; pr = poly.map { |q| (q - poly[0]) % dir }; ((b - a).length.to_f - (pr.max - pr.min)).abs < 1.0 * mm }
+        return nil if full.empty?
+        a, b = full.max_by { |p0, p1| (p1 - p0).length.to_f }
+        out = Z_AXIS * (b - a).normalize
+        out = out.reverse if (cen - a) % out > 0
+      end
+      right = Z_AXIS * out
+      base = poly[0]
+      rs = poly.map { |q| (q - base) % right }; ss = poly.map { |q| (q - base) % out }
+      r0 = rs.min; r1 = rs.max; s0 = ss.min; s1 = ss.max
+      lv = ss.sort.each_with_object([]) { |sv, acc| acc << sv if acc.empty? || (sv - acc.last).abs > 1.0 * mm }
+      return nil unless lv.size == 3
+      sm = lv[1]
+      at = lambda { |sv| idx = (0...n).select { |i| (ss[i] - sv).abs < 1.0 * mm }; idx.map { |i| rs[i] }.minmax }
+      fa, fb = at.call(s1)                          # 맨 앞 변의 가로 범위
+      ba, bb = at.call(s0)                          # 맨 뒤 변의 가로 범위
+      w = (r1 - r0) / mm; d2 = (s1 - s0) / mm
+      if (fb - fa - (r1 - r0)).abs < 1.0 * mm        # 앞이 곧다 → 뒤가 꺾였다
+        st = { x0: ((ba - r0) / mm).round(2), x1: ((bb - r0) / mm).round(2), d1: ((s1 - sm) / mm).round(2), front: false }
+      elsif (bb - ba - (r1 - r0)).abs < 1.0 * mm     # 뒤가 곧다 → 앞이 꺾였다
+        st = { x0: ((fa - r0) / mm).round(2), x1: ((fb - r0) / mm).round(2), d1: ((sm - s0) / mm).round(2), front: true }
+      else
+        return nil
+      end
+      return nil if w < 300.0 || d2 < 200.0 || st[:x1] - st[:x0] < 150.0 || w - (st[:x1] - st[:x0]) < 50.0 || st[:d1] < 50.0 || d2 - st[:d1] < 50.0
+      return nil unless st[:x0] < 1.0 || st[:x1] > w - 1.0
+      origin = Geom::Point3d.new(base.x, base.y, z0).offset(right, r0).offset(out, s0)
+      { ents: ents, plan: { origin: origin, right: right, out: out, w: w }, h: (z1 - z0) / mm, d: d2, step: st, show: (st[:front] ? [st[:x0], st[:x1]] : nil) }
+    rescue StandardError => e2
+      DabinFurniture.log("단이 진 아일랜드 박스 읽기 오류: #{e2.class}: #{e2.message}")
+      nil
     end
 
     # 바닥 모양이 ㄱ자(꼭짓점 6)·ㄷ자(8)인 덩어리에서, 클릭한 면이 앞면인 다리를 읽는다.
@@ -673,6 +801,8 @@ module DabinFurniture
           return
         end
       end
+      Sketchup.write_default(DICT, 'plan_from', Hub.mode) if box[:poly2] && %w[lower island].include?(Hub.mode)      # 도안을 끝내면 이 탭으로 돌아간다
+      Sketchup.write_default(DICT, 'hub_tab', 'plan') if box[:poly2]         # 윗면 모양으로 읽은 박스는 도안 탭으로 연다
       Sketchup.write_default(DICT, 'hub_tab', 'lower') if box[:pendleg]      # 하부장 세트 안의 아직 안 만든 다리: 하부장 탭으로 만든다
       if box[:edit] && box[:tab]      # 만들어 둔 붙박이장·화장대·키큰장·상부장을 클릭했다: 만들 때의 설정을 불러와 그 탭으로 연다
         DabinFurniture.load_snap(box)
@@ -802,6 +932,21 @@ module DabinFurniture
       elsif @hover
         # 올려놓은 박스: 테두리와, 앞으로 볼 면을 파랗게 표시
         pl = @hover[:plan]; w = pl[:w]; d = @hover[:d]; h = @hover[:h]
+        if @hover[:poly2]          # 도안 탭: 윗면 모양 그대로 테두리를 표시한다
+          top = @hover[:poly2].map { |x, y| Preview.world(pl, x, y, h + 2.0) }
+          view.line_stipple = ''
+          view.line_width = 4
+          view.drawing_color = Sketchup::Color.new(30, 90, 200)
+          view.draw(GL_LINE_LOOP, top)
+          cx = @hover[:poly2].sum { |q| q[0] } / @hover[:poly2].size; cy = @hover[:poly2].sum { |q| q[1] } / @hover[:poly2].size
+          sc = view.screen_coords(Preview.world(pl, cx, cy, h + 2.0))
+          begin
+            view.draw_text(Geom::Point3d.new(sc.x - 60, sc.y - 8, 0), '이 모양으로 도안 열기 (클릭)', color: Sketchup::Color.new(30, 90, 200), size: 13, bold: true)
+          rescue StandardError
+            view.draw_text(Geom::Point3d.new(sc.x - 60, sc.y - 8, 0), '이 모양으로 도안 열기 (클릭)')
+          end
+          return
+        end
         fx0, fx1 = @hover[:show] || [0.0, w]                        # 먼저 만든 가구가 앞을 가린 쪽은 그 가구 앞에서부터만 표시한다
         front = [[fx0, 0], [fx1, 0], [fx1, h], [fx0, h]].map { |x, z| Preview.world(pl, x, d, z) }
         view.drawing_color = Sketchup::Color.new(40, 110, 230, 70)
@@ -809,9 +954,9 @@ module DabinFurniture
         view.line_width = 3
         view.drawing_color = Sketchup::Color.new(30, 90, 200)
         view.draw(GL_LINE_LOOP, front)
-        sc = view.screen_coords(Preview.world(pl, w / 2.0, d, h / 2.0))
+        sc = view.screen_coords(Preview.world(pl, (fx0 + fx1) / 2.0, d, h / 2.0))
         begin
-          view.draw_text(Geom::Point3d.new(sc.x - 20, sc.y - 8, 0), '앞 (문)', color: Sketchup::Color.new(30, 90, 200), size: 13, bold: true)
+          view.draw_text(Geom::Point3d.new(sc.x - 20, sc.y - 8, 0), (@hover[:label] || '앞 (문)'), color: Sketchup::Color.new(30, 90, 200), size: 13, bold: true)
         rescue StandardError
           view.draw_text(Geom::Point3d.new(sc.x - 20, sc.y - 8, 0), '앞 (문)')
         end
@@ -1228,6 +1373,7 @@ load();
   load File.join(File.dirname(__FILE__), 'tall.rb')    # 주방 키큰장(기능장) + 탭 (앞 마감 맞춤 · 레일 앞 마감판 · 코너 콘센트 다시 · ㅁ자 테두리(찬넬 위부터) · 속몰딩 · 밝은 기본색 · 서랍 찬넬 · 레일 선반 · 콘센트 · 푸시문 틈 3 · EP 냉장고장 선 · 홈바장(우드 칸 + 안쪽 플랩장) · 옆 키큰장 인식 · 유리장(통 유리문 · F자 일체형 손잡이 · 프레임 색 원래대로 · 홈바 쿠스코 ZC-C90 3구 브라운 · 문·EP 앞 모서리 R1.5 · 틈 4 · 통 윗면 냉장고장처럼 · 페인트통 한 번 · 문 두 짝마다 칸막이) · 문 짝수 자동/← →)
   load File.join(File.dirname(__FILE__), 'closet.rb')  # 붙박이장 탭 (통마다 안쪽 구성 · 이케아 빌스브로 / 일체형 손잡이 · 위 몰딩 3종 · 좌대 20 보임 · 문 숨기기 · 빌스브로 120 화이트(모서리 둥글게) · 일체형 손잡이 한 번 더(오른쪽 문에만) · 검정 옷봉 + 브래킷) · 목찬넬을 냉장고 손잡이 홈 선에 맞춤 · 손잡이 3가지: 빌스브로 120 · 젤라 7717 · 손잡이 2가지(빌스브로 120 · 젤라 7717 · 오른쪽 문에만) · 반통 · 노출 서랍(한 단 295 · 손잡이 가로 · 미리보기)
   load File.join(File.dirname(__FILE__), 'upper.rb')   # 상부장 탭 (붙박이장과 같은 통 방식 · 선반 · 후드(하츠 IB60S-HZ(D)) · 몰딩 · EP · 후드 통 밑판 막기 · 후드 좌우 위치 · ㄱ자·ㄷ자 코너 자동(통끼리 바로 붙고 문 면에 휠라 · 옆 장을 못 바꾸면 알림 · 인식 범위 넓힘 + 기록 · 휠라 맨 위까지) · 통 순서 바꾸기)
+  load File.join(File.dirname(__FILE__), 'plan.rb')    # 도안 탭 (하부장·아일랜드를 위에서 본 모양으로 구역을 나눠 짠다 — 만드는 중)
   load File.join(File.dirname(__FILE__), 'door.rb')    # 창고장 도어(드레스룸 도어 겸용) · 페이크 도어 탭 (통 없이 문틀 + 문짝 / 안 열리는 고정 문짝)
 
   unless file_loaded?(__FILE__)
