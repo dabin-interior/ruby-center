@@ -471,7 +471,7 @@ module DabinPartition
     def deactivate(view)
       @done = true
       @hover = nil
-      Panel.close
+      # 설정창은 닫지 않는다 (스페이스로 선택 도구로 나가도 창은 그대로 — 면을 고르고 만들기 버튼은 계속 쓸 수 있다)
       view.invalidate
     end
 
@@ -588,6 +588,8 @@ module DabinPartition
     end
 
     def self.show(tool = nil)
+      @tool = tool
+      return if open?          # 이미 떠 있으면 그대로 쓴다 (닫았다 다시 띄우면 깜빡인다)
       close
       @dlg = UI::HtmlDialog.new(dialog_title: '유리파티션', preferences_key: 'DabinPartition3', width: 660, height: 560, resizable: true, style: UI::HtmlDialog::STYLE_UTILITY)
       dlg = @dlg
@@ -619,7 +621,8 @@ module DabinPartition
         if @dlg == dlg
           @dlg = nil
           unwatch
-          tool.closed if tool
+          t = @tool
+          t.closed if t
         end
       end
       dlg.set_html(html)
