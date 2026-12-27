@@ -22,6 +22,7 @@ module Dabin
         m.select_tool(Tool.new)
       end
       class Tool < Jendai::Tool
+        def cursor_file; 'partition_cursor.png'; end
         def activate
           @model=Sketchup.active_model
           a=@model.selection.to_a.select { |g| TileFinish.finish_master?(g) }
