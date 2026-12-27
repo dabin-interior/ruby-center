@@ -2162,6 +2162,17 @@ module DabinLight
   # 시계 벽등 넣기: 벽 면에 마우스를 올리면 미리보기가 뜨고, 클릭하면 그 자리에 붙는다
   # ---------------------------------------------------------------
   class WallTool
+    # 실행 중 마우스: 기본 화살표 + 오른쪽 아래 이 루비 아이콘
+    def cursor_file; 'cursor.png'; end
+    def onSetCursor
+      h = self.class.instance_variable_get(:@dabin_cur) || self.class.instance_variable_set(:@dabin_cur, {})
+      f = cursor_file
+      unless h.key?(f)
+        ic = File.join(File.dirname(__FILE__), f)
+        h[f] = File.exist?(ic) ? UI.create_cursor(ic, 2, 2) : false
+      end
+      UI.set_cursor(h[f]) if h[f]
+    end
     def activate
       @ip = Sketchup::InputPoint.new
       @hit = nil
@@ -2281,6 +2292,17 @@ module DabinLight
   # 수전 넣기: 상판(위를 보는 면)에 마우스를 올리면 미리보기가 뜨고, 클릭하면 그 자리에 놓인다. Tab = 90도씩 돌리기
   # ---------------------------------------------------------------
   class FaucetTool
+    # 실행 중 마우스: 기본 화살표 + 오른쪽 아래 이 루비 아이콘
+    def cursor_file; 'cursor.png'; end
+    def onSetCursor
+      h = self.class.instance_variable_get(:@dabin_cur) || self.class.instance_variable_set(:@dabin_cur, {})
+      f = cursor_file
+      unless h.key?(f)
+        ic = File.join(File.dirname(__FILE__), f)
+        h[f] = File.exist?(ic) ? UI.create_cursor(ic, 2, 2) : false
+      end
+      UI.set_cursor(h[f]) if h[f]
+    end
     def activate
       @ip = Sketchup::InputPoint.new
       @hit = nil
@@ -2419,6 +2441,17 @@ module DabinLight
   end
 
   class LightTool
+    # 실행 중 마우스: 기본 화살표 + 오른쪽 아래 이 루비 아이콘
+    def cursor_file; 'cursor.png'; end
+    def onSetCursor
+      h = self.class.instance_variable_get(:@dabin_cur) || self.class.instance_variable_set(:@dabin_cur, {})
+      f = cursor_file
+      unless h.key?(f)
+        ic = File.join(File.dirname(__FILE__), f)
+        h[f] = File.exist?(ic) ? UI.create_cursor(ic, 2, 2) : false
+      end
+      UI.set_cursor(h[f]) if h[f]
+    end
     @@hold = nil
 
     def activate
@@ -3608,6 +3641,17 @@ Sketchup.status_text = if DabinLight.batch_mode == 2
   end
 
   class SpinTool
+    # 실행 중 마우스: 기본 화살표 + 오른쪽 아래 이 루비 아이콘
+    def cursor_file; 'cursor.png'; end
+    def onSetCursor
+      h = self.class.instance_variable_get(:@dabin_cur) || self.class.instance_variable_set(:@dabin_cur, {})
+      f = cursor_file
+      unless h.key?(f)
+        ic = File.join(File.dirname(__FILE__), f)
+        h[f] = File.exist?(ic) ? UI.create_cursor(ic, 2, 2) : false
+      end
+      UI.set_cursor(h[f]) if h[f]
+    end
     def activate
       Sketchup.status_text = '실링팬을 클릭하면 돌아가고, 다시 클릭하면 멈춥니다.'
     end
