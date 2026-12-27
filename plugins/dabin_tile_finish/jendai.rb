@@ -67,6 +67,7 @@ module Dabin
         group.set_attribute(PREF,'dims',dims); group.set_attribute(TileFinish::PREF,'generated',true)
       end
       class Tool < FinishTool
+        def cursor_file; 'jendai_cursor.png'; end
         def initialize(mode=:stone); @mode=mode; end
         def activate
           @model=Sketchup.active_model; @target=@model.selection.to_a.select { |g| TileFinish.finish_master?(g) }.then { |a| a.size==1 ? a.first : nil }; @js=Jendai.settings; @s=TileFinish.settings; @datum=nil; @datum_pick=false; @preview=nil; @last=nil; @side=@js[:side]; @jolly=@mode==:jolly; @exclude=@js[:exclude]>0; @reserve_side=@js[:reserve_side]; status
@@ -213,6 +214,17 @@ module Dabin
         end
       end
       class JollyTool
+        # 실행 중 마우스: 기본 화살표 + 오른쪽 아래 이 루비 아이콘
+        def cursor_file; 'jolly_cursor.png'; end
+        def onSetCursor
+          h = self.class.instance_variable_get(:@dabin_cur) || self.class.instance_variable_set(:@dabin_cur, {})
+          f = cursor_file
+          unless h.key?(f)
+            ic = File.join(File.dirname(__FILE__), f)
+            h[f] = File.exist?(ic) ? UI.create_cursor(ic, 2, 2) : false
+          end
+          UI.set_cursor(h[f]) if h[f]
+        end
         def activate; @model=Sketchup.active_model; @hover=nil; Sketchup.set_status_text('졸리컷 | 생성한 젠다이·파티션을 클릭: 마감 전환',SB_PROMPT); end
         def pick(x,y,view)
           ph=view.pick_helper; ph.do_pick(x,y,0)
