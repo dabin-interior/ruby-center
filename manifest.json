@@ -1,5 +1,5 @@
 {
-  "published": "2026-12-26 06:34",
+  "published": "2026-12-27 13:09",
   "plugins": [
     {
       "id": "dabin_appliance",
@@ -479,8 +479,8 @@
         ],
         [
           "dabin_doorfit/handles/도무스 782NI.skp",
-          "81f2d08892873561e09a32695ba621895b452675",
-          109767
+          "639693a68e98888e2608acb35a6a95d5fc95e22b",
+          109706
         ],
         [
           "dabin_doorfit/handles/도무스 909SS.skp",
@@ -611,8 +611,8 @@
         ],
         [
           "dabin_finish/main.rb",
-          "202f0f02f6788c31df5545e53f6dbd2fee4f0ed1",
-          111875
+          "c2b2d0323176719b48526c1e7c9329d2a1203fd0",
+          112814
         ],
         [
           "dabin_finish/textures_1.pak",
@@ -695,6 +695,11 @@
           247107
         ],
         [
+          "dabin_finish/textures_24.pak",
+          "16c0d5509deaa905fc6149c5ba929b80f2dac5d3",
+          1170534
+        ],
+        [
           "dabin_finish/textures_3.pak",
           "f6a8d02a384478ad460285426560239965693e55",
           20643209
@@ -726,6 +731,10 @@
         ]
       ],
       "log": [
+        [
+          "2026-12-27 13:09",
+          "도장 분류 추가 (탄성코트 · 수성페인트 질감)"
+        ],
         [
           "2026-12-25 21:47",
           "설치센터에 추가 (마감재 — 텍스처 포함) · 페인트통으로 칠할 때 가리킨 것만 칠해지게"
@@ -769,18 +778,33 @@
         ],
         [
           "dabin_furniture/lower.rb",
-          "8b16847c130f881684e1bf1042c765d27e8fce65",
-          172977
+          "ec777bb11f6daf7ab6dce65623bc8fcccdf406cd",
+          184673
         ],
         [
           "dabin_furniture/main.rb",
-          "eaa027374836c096044096abe3b28e7b9d11e8ae",
-          66624
+          "6f190c0a5ddfa3dba04106bceb7df7d8e1bf04b2",
+          77123
         ],
         [
           "dabin_furniture/parts.rb",
           "8012ca31900c5fd5d6611eca0f22ee9a00289280",
           11919
+        ],
+        [
+          "dabin_furniture/plan.html",
+          "af35a583f98e960ae794b598153cd33024e6e674",
+          31304
+        ],
+        [
+          "dabin_furniture/plan.rb",
+          "d54cbf4b0a71864b2472dcc0081a3e18f31c99ce",
+          50731
+        ],
+        [
+          "dabin_furniture/sink/_lib.json",
+          "0581535680c64b6e6d84858060660d37088cf38e",
+          609
         ],
         [
           "dabin_furniture/sink/cp860.dae",
@@ -829,8 +853,8 @@
         ],
         [
           "dabin_furniture/tall.rb",
-          "7640f115dcd7ef6c391608168bc7e62aca8a3d53",
-          103822
+          "d65eb2eb196199a75bb3e96361516d55de7fd7a2",
+          104575
         ],
         [
           "dabin_furniture/tex/alu_hairline.png",
@@ -859,6 +883,10 @@
         ]
       ],
       "log": [
+        [
+          "2026-12-27 13:09",
+          "아일랜드 — 한쪽이 더 깊은(단이 진) 박스도 상판 한 장으로 만들기 · 앞뒤 바꾸기 버튼"
+        ],
         [
           "2026-12-25 21:47",
           "끝 라운드 마감 추가 (EP 끝을 둥글게, 하부장은 상판도) · 싱크볼은 소스 보관함 '싱크볼' 탭에서 고르기 · 하부장·아일랜드 설정창을 1 모양 → 2 칸 → 3 기기·마감 순서로 정리"
@@ -1000,8 +1028,8 @@
         ],
         [
           "dabin_library/main.rb",
-          "bd46069b6191cdcbb0d410eda71d72c362d11731",
-          84936
+          "8180a398fd29159e30711478c30b1042cb309a19",
+          85529
         ],
         [
           "dabin_library/sources/_renamed.json",
@@ -1730,7 +1758,7 @@
         ],
         [
           "dabin_library/sources/식탁/일룸 블릭 세라믹 식탁 1800폭 의자 6 세트 1795x795x740.json",
-          "76a1c23b0817d3b7aa4fc86215172febbf3d797a",
+          "299298dccd4a6782390084f3449b0f31eb40573e",
           20
         ],
         [
@@ -1950,8 +1978,8 @@
         ],
         [
           "dabin_library/sources/싱크볼/백조 깜뽀르테 760 싱크볼.skp",
-          "93a85bb7f0529b70ffa5aaf94d538792bd93a325",
-          594961
+          "cc3fa6113e640bdd4b155d0b501f698f2ed673e2",
+          705547
         ],
         [
           "dabin_library/sources/싱크볼/백조 깜뽀르테 800 싱크볼.json",
@@ -1965,8 +1993,8 @@
         ],
         [
           "dabin_library/sources/싱크볼/백조 깜뽀르테 800 싱크볼.skp",
-          "215e1f1f137bdf821c244ac55992b58bd2f3cd36",
-          603251
+          "26419d40871698e987a1057aed48fccec0cce701",
+          714966
         ],
         [
           "dabin_library/sources/싱크볼/백조 깜뽀르테 860 싱크볼.json",
@@ -1980,8 +2008,8 @@
         ],
         [
           "dabin_library/sources/싱크볼/백조 깜뽀르테 860 싱크볼.skp",
-          "b82cb3d0e21ee587be1df9275960e9c3c517677d",
-          598908
+          "efba0fb31d8adfe35c8c95d13f627c900caaaed7",
+          709232
         ],
         [
           "dabin_library/sources/싱크볼/백조 깜뽀르테 960 싱크볼.json",
@@ -1995,8 +2023,8 @@
         ],
         [
           "dabin_library/sources/싱크볼/백조 깜뽀르테 960 싱크볼.skp",
-          "fdfbb046ed2f9c37bd52c3b6b8b7c2a52dc3c450",
-          597662
+          "5af809d453c950fde70b61e7459282db8950dcd6",
+          707490
         ],
         [
           "dabin_library/sources/양변기/아메리칸스탠다드 리니어 투피스 양변기 C410500T C310500A.json",
@@ -2240,13 +2268,13 @@
         ],
         [
           "dabin_library/sources/욕조수전/에떼르노 각도 조절 샤워 욕조 수전 샤워기수전 세트 E6-1005 ESSB-100 NB 슬라이드바.json",
-          "76a1c23b0817d3b7aa4fc86215172febbf3d797a",
+          "ea36d6475bbb8a0ecffc649819b44b1d36b52479",
           20
         ],
         [
           "dabin_library/sources/욕조수전/에떼르노 각도 조절 샤워 욕조 수전 샤워기수전 세트 E6-1005 ESSB-100 NB 슬라이드바.png",
-          "cf19a30cac21ae664b4cd611744f1ef2f2d079e0",
-          13626
+          "c851c8cbc992a50ae815ffa9a4cbe65c2aa547d8",
+          12637
         ],
         [
           "dabin_library/sources/욕조수전/에떼르노 각도 조절 샤워 욕조 수전 샤워기수전 세트 E6-1005 ESSB-100 NB 슬라이드바.skp",
@@ -2480,13 +2508,13 @@
         ],
         [
           "dabin_library/sources/침대/시몬스 D2178 침대 SS 슈퍼싱글.json",
-          "299298dccd4a6782390084f3449b0f31eb40573e",
+          "76a1c23b0817d3b7aa4fc86215172febbf3d797a",
           20
         ],
         [
           "dabin_library/sources/침대/시몬스 D2178 침대 SS 슈퍼싱글.png",
-          "bf25954e61f17adb2bd33bfbfa88517610fa6caa",
-          67195
+          "eb08e22002f438b81fe2e0ed235996ac82ee2c07",
+          51642
         ],
         [
           "dabin_library/sources/침대/시몬스 D2178 침대 SS 슈퍼싱글.skp",
@@ -3191,8 +3219,8 @@
         ],
         [
           "dabin_proposal/main.rb",
-          "52b2b7dc204b582e2e9c4d29eff091e0a2ecba32",
-          290306
+          "202a7261deb123a6ec4f75963aee86aed2b49b29",
+          310808
         ],
         [
           "dabin_proposal/scene.png",
@@ -3292,6 +3320,11 @@
           1000
         ],
         [
+          "dabin_slab/cursor_bath.png",
+          "be27bc7bd44cf130ea49a0606927c0b90fa0f0a6",
+          6945
+        ],
+        [
           "dabin_slab/cursor_sink.png",
           "f61ea571149a0ef37ebc62f49554a2386de4318b",
           6998
@@ -3300,6 +3333,11 @@
           "dabin_slab/cursor_sink2.png",
           "f61ea571149a0ef37ebc62f49554a2386de4318b",
           6998
+        ],
+        [
+          "dabin_slab/icon_bath.png",
+          "f2e3df258937e1da04858c06b1a0aa59292e4d54",
+          12209
         ],
         [
           "dabin_slab/icon_ceil.png",
@@ -3338,8 +3376,8 @@
         ],
         [
           "dabin_slab/main.rb",
-          "314df6c7ba34ea78e2c58d84eefb57a05ba1ec1b",
-          53816
+          "15ad8cee010f529ce863cd5bb1ca315a9523fb69",
+          80979
         ],
         [
           "dabin_slab/tracer.rb",
@@ -3348,6 +3386,10 @@
         ]
       ],
       "log": [
+        [
+          "2026-12-27 13:09",
+          "도면을 깐 바닥에서도 바닥이 만들어지게"
+        ],
         [
           "2026-12-23 10:33",
           "바닥 내리기 — 바닥에 선을 그어 막아 둔 방은 그 선과 벽 테두리를 그대로 따라 전부 잡습니다. 선이 없어도, 벽에 기둥 턱이 있는 넓은 방이 중간에서 잘리지 않고 전체로 잡힙니다. / 욕실 문턱 도구가 문 자리 바닥을 문턱 두께만큼 파낼 수 있게 했습니다. / 화면 아래 막대(두께·내리는 깊이)가 화면을 돌리고 옮기는 동안에도 사라지지 않습니다."
@@ -3363,10 +3405,6 @@
         [
           "2026-12-22 18:08",
           "바닥 내리기 — 현관문·샤시 자리는 방 안쪽 면까지만 내려갑니다. 문 자리가 있는 방에서 \"떼어 내지 못했습니다\"로 안 내려가던 문제를 고쳤고, 방 찾는 속도를 줄였습니다."
-        ],
-        [
-          "2026-12-22 17:47",
-          "바닥 내리기가 바닥 높이에서 벽을 봅니다 - 창 밑 낮은 벽(샤시 턱) 안쪽까지만 내려갑니다"
         ]
       ]
     },
@@ -3542,8 +3580,8 @@
         ],
         [
           "dabin_tile_finish/main.rb",
-          "e4ab8e85245f5505f9639e1fd33eaf61e083eeb4",
-          46881
+          "52cda3818b76e76f4c4b7e51b0fa6d9e8c648d5d",
+          50422
         ],
         [
           "dabin_tile_finish/partition.rb",
@@ -3740,8 +3778,8 @@
         ],
         [
           "dabin_wall_tracer/main.rb",
-          "fa9b5929ef9a0bfdd5c883b519eda4bdbe5fb7c9",
-          44629
+          "c27158fed54084406fbe3bd63e9ed6e235810270",
+          46070
         ],
         [
           "dabin_wall_tracer/tex/apt_wall.png",
@@ -3750,6 +3788,10 @@
         ]
       ],
       "log": [
+        [
+          "2026-12-27 13:09",
+          "벽 꾸미기 — 꺾여 들어간 자리의 외벽도 칠해지게 · 하부턱은 바깥 둘레 창에만 · 도면 넣기는 도면 태그의 묶음으로"
+        ],
         [
           "2026-12-25 21:47",
           "벽 꾸미기 버튼 추가 (벽 맨 윗면 짙은 회색 · 외벽은 아파트 외벽 무늬)"
@@ -3941,11 +3983,15 @@
         ],
         [
           "dabin_woodwork/main.rb",
-          "afd0c3c5698735afe2f7fd69d9ca9cfac6c6296d",
-          69797
+          "2e6ed01ddb25f824a87bc4452aa9df11b0d1b7ac",
+          69865
         ]
       ],
       "log": [
+        [
+          "2026-12-27 13:09",
+          "TV 반매립 선반 모서리를 벽 끝 라운드와 같은 R70 으로"
+        ],
         [
           "2026-12-25 21:47",
           "새 루비 — TV 반매립 벽 · 가벽 · 단열 표시, 우물천장·아치게이트·몰딩·걸레받이를 목공으로 넣기"
