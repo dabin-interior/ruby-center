@@ -66,7 +66,7 @@ module DabinFinish
   end
 
   # 왼쪽 목록 순서 (제품이 없는 분류는 '준비 중')
-  CATEGORIES = ['도배', '상판', '필름', '가구', '타일', '마루', '특수 표시'].freeze
+  CATEGORIES = ['도배', '도장', '상판', '필름', '가구', '타일', '마루', '특수 표시'].freeze
 
   # 제품 목록. tab = 분류 / line = 분류 안의 시리즈 / size = 텍스처 한 장이 덮는 실제 크기 [가로, 세로] mm
   # 특수 표시: 제안서 루비가 알아보는 면 표시. 재질 이름이 그대로 "미시공" 이어야 제안서에 '미시공 구역'으로 들어간다
@@ -79,8 +79,18 @@ module DabinFinish
        spec: '시공하는 부위에 입히면 제안서에 시공 부위로 나옵니다', color: [140, 176, 232], mat: '시공 부위', matte: true }]
   end
 
+  # 도장: 제품 사진이 아니라 질감을 그린 것 (이음 없는 한 장). 탄성코트 = 뿜칠한 오돌토돌한 면 / 수성페인트 = 롤러 자국만 옅은 민자
+  def self.paints
+    [{ key: 'db_paint_elastic', tab: '도장', brand: '도장', line: '페인트', name: '탄성코트', code: '화이트',
+       tex: 'DB_paint_elastic.jpg', thumb: 'thumb_DB_paint_elastic.jpg', size: [500.0, 500.0],
+       spec: '탄성코트 (뿜칠 질감) · 화이트', color: [242, 240, 238], mat: '도장 · 탄성코트 (화이트)', matte: true },
+     { key: 'db_paint_water', tab: '도장', brand: '도장', line: '페인트', name: '수성페인트', code: '화이트',
+       tex: 'DB_paint_water.jpg', thumb: 'thumb_DB_paint_water.jpg', size: [600.0, 600.0],
+       spec: '수성페인트 (무광) · 화이트', color: [244, 243, 241], mat: '도장 · 수성페인트 (화이트)', matte: true }]
+  end
+
   def self.products
-    @products ||= products_list + marks
+    @products ||= products_list + paints + marks
   end
 
   def self.products_list
