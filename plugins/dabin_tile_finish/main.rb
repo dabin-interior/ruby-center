@@ -702,7 +702,73 @@ module Dabin
         out
       end
       # 묶음 q 의 타일이 새로 누른 면들 앞에서 (벽에 막히지 않고) 보이는가
+      # 묶음 안 '바닥 타일'의 윗면 테두리들 (모델 좌표, 인치) — 그 묶음이 차지한 공간의 바닥 모양
+      def floor_loops(q)
+        out=[]
+        walk=lambda do |ents,tr,depth|
+          ents.each do |x|
+            if x.is_a?(Sketchup::Face)
+              n=x.normal.transform(tr)
+              next unless n.z>0.99*n.length
+              out << x.outer_loop.vertices.map { |v| w=v.position.transform(tr); [w.x.to_f,w.y.to_f,w.z.to_f] }
+            elsif x.is_a?(Sketchup::Group) && depth<3
+              walk.call(x.entities,tr*x.transformation,depth+1)
+            end
+          end
+        end
+        q.entities.grep(Sketchup::Group).each { |b| walk.call(b.entities,q.transformation*b.transformation,0) if b.valid? && b.name=='바닥 타일' }
+        out
+      end
+      # 점 pt 에서 테두리 lp 까지의 거리 (평면에서, 안쪽이면 0)
+      def loop_dist(pt,lp)
+        inside=false; best=nil
+        lp.each_index do |i|
+          a=lp[i]; c=lp[(i+1)%lp.size]
+          inside=!inside if ((a[1]>pt[1])!=(c[1]>pt[1])) && pt[0]<(c[0]-a[0])*(pt[1]-a[1])/(c[1]-a[1])+a[0]
+          dx=c[0]-a[0]; dy=c[1]-a[1]; l2=dx*dx+dy*dy
+          k=l2<1.0e-12 ? 0.0 : [[((pt[0]-a[0])*dx+(pt[1]-a[1])*dy)/l2,0.0].max,1.0].min
+          d=Math.hypot(pt[0]-a[0]-dx*k,pt[1]-a[1]-dy*k)
+          best=d if best.nil? || d<best
+        end
+        inside ? 0.0 : best
+      end
+      # 테두리 lp 의 둘레 가운데 테두리 c 에 닿아 있는(또는 안에 든) 길이
+      def loop_contact(lp,c)
+        len=0.0
+        lp.each_index do |i|
+          a=lp[i]; b=lp[(i+1)%lp.size]
+          l=Math.hypot(b[0]-a[0],b[1]-a[1])
+          next if l<1.0.mm
+          n=[(l/50.0.mm).ceil,1].max
+          hit=(0...n).count { |k| t=(k+0.5)/n; loop_dist([a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t],c)<2.0.mm }
+          len+=l*hit/n
+        end
+        len
+      end
+      # 같은 공간인가.
+      #   묶음에 바닥 타일이 있으면 그 바닥 모양으로 가린다 — 새 바닥이 그 바닥과 겹치거나 길게(1100 넘게) 붙어 있을 때, 새 벽이 그 바닥을 보고 서 있을 때만 같은 공간이다.
+      #   (전에는 '서로 보이는가'로 가렸는데, 문을 달기 전에는 문 자리로 옆 공간 타일이 보여서 옆 공간까지 한 묶음이 됐다. 문 자리에서 바닥끼리 닿는 길이는 문 폭이라 1100 을 넘지 않는다)
+      #   바닥 타일이 없는 묶음(벽만 붙인 곳)은 전처럼 서로 보이는지로 가린다
       def same_room?(q,list)
+        fl=floor_loops(q)
+        return seen_room?(q,list) if fl.empty?
+        nf=list.select { |p| p[:kind]==:floor && p[:loops].is_a?(Array) && p[:loops][0] && p[:loops][0].size>=3 }
+        unless nf.empty?
+          return nf.any? do |p|
+            lp=p[:loops][0]
+            fl.any? { |c| (lp[0][2]-c[0][2]).abs<150.0.mm && (loop_contact(lp,c)>1100.0.mm || loop_contact(c,lp)>1100.0.mm || loop_dist([p[:hit][0],p[:hit][1]],c)<1.0.mm) }
+          end
+        end
+        list.any? do |p|
+          bb=p[:bounds]; n=p[:normal] || [0.0,0.0,0.0]
+          c0=[(bb[0][0]+bb[1][0])/2.0,(bb[0][1]+bb[1][1])/2.0]
+          fl.any? { |c| loop_dist([c0[0]+n[0]*40.0.mm,c0[1]+n[1]*40.0.mm],c)<60.0.mm }          # 벽 앞(공간 쪽) 40 지점이 그 바닥 위에 있는가 (벽 뒤편 옆 공간의 바닥은 벽 두께만큼 떨어져 있어 걸리지 않는다)
+        end
+      rescue StandardError => e
+        puts "같은 공간 확인 오류: #{e.message}"
+        false
+      end
+      def seen_room?(q,list)
         tr0=q.transformation
         targets=[]
         (q.entities.grep(Sketchup::Group)+[q]).each do |b|
