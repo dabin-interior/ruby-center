@@ -1877,6 +1877,7 @@ module DabinProposal
     def self.visible(model, view, named = nil, nx = 48, ny = 30)
       w = view.vpwidth; h = view.vpheight
       fin = Hash.new(0); fin_rgb = {}; fin_tile = {}; prod = {}; reuse = {}; total = 0
+      glassp = {}
       pos = Hash.new { |hh, k| hh[k] = [] }          # 재사용 항목마다, 그것이 닿은 화면 자리들 (그림 위에 번호를 찍을 자리를 정하려고)
       ny.times do |j|
         nx.times do |i|
@@ -1906,6 +1907,19 @@ module DabinProposal
           end
           mat = face.material
           path[0...-1].reverse_each { |e| mat ||= e.material if e.respond_to?(:material) }
+          # 유리파티션(유리파티션 루비): 그 장면의 마감표에 '유리파티션 | 유리 | 투명 유리 · 블랙 프레임' 한 줄로 적는다
+          if (gp = path[0...-1].find { |e| e.is_a?(Sketchup::Group) && e.name.to_s.start_with?('유리파티션') })
+            info = (glassp[gp.entityID] ||= begin
+              gl = gp.name.to_s.sub('유리파티션', '').strip
+              fm = gp.entities.grep(Sketchup::Group).map { |x| x.material }.compact.find { |m| m.display_name.to_s.include?('파티션 프레임') }
+              fc = fm ? fm.display_name.to_s[/프레임\s*(\S+)/, 1] : nil
+              ["#{gl.empty? ? '' : "#{gl} "}유리#{fc ? " · #{fc} 프레임" : ' · 프레임 없음'}", fm ? [fm.color.red, fm.color.green, fm.color.blue] : [225, 238, 242]]
+            end)
+            key = ['유리파티션', info[0]]
+            fin[key] += 1
+            fin_rgb[key] ||= info[1]
+            next
+          end
           if owner
             prod[owner[0].entityID] = owner[1]
             if mat && %w[문 몰딩].include?(owner[1][0]) && mat.alpha.to_f > 0.98 && mat.display_name.to_s !~ /glass|유리|mirror|거울/i
@@ -3488,6 +3502,10 @@ module DabinProposal
       end
       fins = []; reuse = vis[:reuse].map { |n| ['', clean_reuse(n)] + spot.call([:n, n]) }
       vis[:fin].sort_by { |_, n| -n }.each do |(surf, mname), n|
+        if surf == '유리파티션'          # 유리파티션은 화면에 조금만 잡혀도 적는다
+          fins << { 'surf' => surf, 'kind' => '유리', 'name' => mname, 'rgb' => vis[:rgb][[surf, mname]] }
+          next
+        end
         next if n < (%w[걸레받이 몰딩].include?(surf) ? 1 : min)          # 걸레받이 · 몰딩은 가늘어서 화면에 조금만 잡혀도 적는다
         next if mname.start_with?('다빈') || mname =~ /\A(IB60_|R4_|TA253)/        # 루비가 만든 재질은 제품 쪽에서 다룬다
         next if DabinProposal.no_name_mat?(mname)                               # 이름 없는 재질은 어디에도 적지 않는다
@@ -3954,6 +3972,14 @@ tr.re td{background:#f1faf4}tr.re td.g{background:#e3f4ea;color:#2f7f55}
 </style></head><body>
 <div class="bar"><b>인테리어 제안서</b> · #{pages.size}쪽 <button onclick="window.print()">인쇄 · PDF로 저장</button><span style="opacity:.75">PDF로 저장할 때: 용지 A4 · 방향 가로 · 여백 없음 · "배경 그래픽" 켜기</span></div>
 #{pages.join("\n")}
+<script>
+// 잘림 방지: 왼쪽·오른쪽 칸의 내용이 칸 높이를 넘으면 그 칸을 통째로 줄여서 다 보이게 한다 (그림이 다 읽힌 뒤 한 번 더)
+function dabinFit(){var cs=document.querySelectorAll('.page .left,.page .right');for(var i=0;i<cs.length;i++){var c=cs[i];if(c.className.indexOf('ov')>=0)continue;
+  c.style.transform='';var bd=c.parentNode,top=c.getBoundingClientRect().top,h=bd.getBoundingClientRect().bottom-top,need=0;
+  for(var j=0;j<c.children.length;j++){var r=c.children[j].getBoundingClientRect();if(r.height>0&&r.bottom-top>need)need=r.bottom-top;}
+  if(need>h+2){c.style.overflow='visible';c.style.maxHeight='none';c.style.transformOrigin='0 0';c.style.transform='scale('+(h/need).toFixed(4)+')';}}}
+dabinFit();window.addEventListener('load',dabinFit);
+</script>
 </body></html>
       HTML
     end
@@ -4406,6 +4432,15 @@ html,body{height:100%}.wrap{display:flex;height:100%}.colL{width:520px;flex:none
 <script>
 var S=#{init.to_json};
 function el(i){return document.getElementById(i);}
+// 미리보기 잘림 방지: 왼쪽·오른쪽 칸의 내용이 칸 높이를 넘으면 그 칸을 통째로 줄여서 다 보이게 한다 (다 만든 제안서의 dabinFit 과 같은 방식)
+var pvFitT=null;
+function pvFit(){var cs=document.querySelectorAll('#pv .pg .pl,#pv .pg .pr');for(var i=0;i<cs.length;i++){var c=cs[i];
+  if(c.getAttribute('data-fit')===null)c.setAttribute('data-fit',c.style.overflow=='visible'?'x':'');
+  if(c.getAttribute('data-fit')=='x')continue;
+  c.style.transform='';c.style.overflow='';var top=c.getBoundingClientRect().top,h=c.parentNode.getBoundingClientRect().bottom-top,need=0;
+  for(var j=0;j<c.children.length;j++){var r=c.children[j].getBoundingClientRect();if(r.height>0&&r.bottom-top>need)need=r.bottom-top;}
+  if(need>h+2){c.style.overflow='visible';c.style.transformOrigin='0 0';c.style.transform='scale('+(h/need).toFixed(4)+')';}}}
+document.addEventListener('load',function(ev){if(ev.target&&ev.target.tagName=='IMG'){clearTimeout(pvFitT);pvFitT=setTimeout(pvFit,120);}},true);
 function esc(s){return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/"/g,'&quot;');}
 el('company').value=S.company;el('client').value=S.client;el('addr').value=S.addr;el('period').value=S.period;
 var h='';
@@ -4584,7 +4619,7 @@ function pv(){
   var gone=hd.filter(function(t){return PT.indexOf(t)>=0;});
   var hb=gone.length?'<div class="hb">뺀 쪽: '+gone.map(function(t){return '<a onclick="showPg('+PT.indexOf(t)+')">'+esc(t)+' ↩</a>';}).join(' ')+'</div>':'';
   (S.furn||[]).forEach(function(f,fi){var c=el('fon'+fi);if(c)c.checked=hd.indexOf('가구 · '+f.name)<0;});
-  var y=el('pv').scrollTop;el('pv').innerHTML=hb+body;el('pv').scrollTop=y;
+  var y=el('pv').scrollTop;el('pv').innerHTML=hb+body;el('pv').scrollTop=y;pvFit();
   el('pn').textContent='모두 '+total+'쪽 · A4 가로'+' · 평면도·아이소는 지금 모델 그대로 · 구역 사진은 지난번에 만든 것';
 }
 var infoT=null;function keepInfo(){clearTimeout(infoT);infoT=setTimeout(function(){sketchup.info(JSON.stringify({company:el('company').value,client:el('client').value,addr:el('addr').value,period:el('period').value}));},500);}
