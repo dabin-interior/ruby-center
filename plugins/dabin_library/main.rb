@@ -1067,6 +1067,10 @@ module DabinLibrary
         @stick = @rec ? nil : Place.stick(tab, name)          # 닿은 면에 붙는 소스인가 (:top 천장용 / :back 벽용 / nil 세워 두는 것)
         saved = Place.memo(tab, name)['back']
         @back = saved.is_a?(Integer) ? saved % 8 : (@rec ? @rec[:back] : guess)
+        # 봉처럼 눕혀 저장된 소스(슬라이드바 수전 등)는 벽에 세운 자세(4~7)만 쓴다.
+        # (Tab 이 '눕힌 채 벽에 붙이는 자세'(0~3)까지 돌고 그 값이 저장돼서, 한 번 잘못 눌린 소스는 그 뒤로 계속 벽에서 가로로 튀어나온 채 나왔다)
+        @lying = !@rec && (b0 = @defn.bounds) && DabinLibrary.bar_lying?(b0.width.to_f, b0.height.to_f, b0.depth.to_f) ? true : false          # 봉 모양만 (식탁처럼 넓고 낮은 가구는 해당 없음)
+        @back = 4 if @lying && @back < 4
       end
 
       # 매립형이 아닌 소스의 첫 방향: 저장된 그대로 세워서, 저장할 때의 뒤쪽(y가 큰 쪽)을 벽에 붙인다.
@@ -1179,7 +1183,7 @@ module DabinLibrary
           view.invalidate
           return true
         end
-        @back = (@back + 1) % 8
+        @back = @lying ? 4 + (@back + 1) % 4 : (@back + 1) % 8
         Place.remember(@tab, @name, @back)
         help
         locate(view, @lx, @ly) if @lx
