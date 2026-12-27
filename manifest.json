@@ -1,5 +1,5 @@
 {
-  "published": "2026-12-27 13:09",
+  "published": "2026-12-27 13:31",
   "plugins": [
     {
       "id": "dabin_appliance",
@@ -18,13 +18,18 @@
         ],
         [
           "dabin_appliance/cooktop.rb",
-          "8463b2fe5dd41f712e0bc687660626ac8e04d7ed",
-          39496
+          "1f7201d708f22594db035da943d69f8463c49f16",
+          39986
+        ],
+        [
+          "dabin_appliance/cursor.png",
+          "01ef080056f095b5c29e9aeee411ea3033197bd8",
+          6987
         ],
         [
           "dabin_appliance/dish.rb",
-          "592638e5a3bac4fcc1575ddcf2343122fabf9437",
-          33885
+          "26ba9cef89229dc60611733b7a29ed0f372f1ef6",
+          34375
         ],
         [
           "dabin_appliance/icon.png",
@@ -38,8 +43,8 @@
         ],
         [
           "dabin_appliance/main.rb",
-          "d31bdc92268894448017358937145a141dee26dd",
-          53824
+          "199bf0fb95438a07c8835f856e3ad3aad2312858",
+          54292
         ],
         [
           "dabin_appliance/parts.rb",
@@ -48,13 +53,13 @@
         ],
         [
           "dabin_appliance/robot.rb",
-          "c86a8c8668201afb473f5650ec9a73150cf969b5",
-          63920
+          "1521ae488c5c968927b891ca41e75f4385ab897b",
+          64410
         ],
         [
           "dabin_appliance/tv.rb",
-          "c7e31d40b45d734a2ef29ab82521566e94abc294",
-          25974
+          "39135ffd3b8c9e7b488c21908d4145c86badaa14",
+          26464
         ],
         [
           "dabin_appliance/tv_screen.jpg",
@@ -96,8 +101,8 @@
         ],
         [
           "dabin_arch/main.rb",
-          "80aab443dfae450e4f951c3056a9b954e741d1ec",
-          33436
+          "56c0797d70316acd4de0412b05ce3e303cf25f15",
+          34191
         ]
       ],
       "log": [
@@ -122,14 +127,19 @@
           1014
         ],
         [
+          "dabin_baseboard/cursor.png",
+          "bd9dde876b8cda962927ad0432a3411df43da294",
+          7220
+        ],
+        [
           "dabin_baseboard/icon.png",
           "d6025bcb96e2fe969ac8b615a35e97efc1b28af4",
           17947
         ],
         [
           "dabin_baseboard/main.rb",
-          "cd9098e1ee1f42d40d6ee3741732cb03ba86b68e",
-          75573
+          "bcc5a0a489c965f6fdcbc77362e4fd6731b5007d",
+          76041
         ]
       ],
       "log": [
@@ -405,6 +415,11 @@
           1026
         ],
         [
+          "dabin_curtain/cursor.png",
+          "10c81a40301c963bc221218c7c2ed07ae0d187f5",
+          6990
+        ],
+        [
           "dabin_curtain/icon_blind.png",
           "8fb0508505b1739b400531d810a61bb6660c143d",
           8066
@@ -421,8 +436,8 @@
         ],
         [
           "dabin_curtain/main.rb",
-          "1ba11593aa414593c8d67d65f8a9b27d5a68b6ba",
-          23363
+          "186c421be795856a69c35ef2d3bdbea37461afc0",
+          23831
         ],
         [
           "dabin_curtain/shape.rb",
@@ -2944,6 +2959,11 @@
           45035
         ],
         [
+          "dabin_light/cursor.png",
+          "230dfca7225e47bf78c751d9bdc8129b50a29bf2",
+          7003
+        ],
+        [
           "dabin_light/edge_bal10.json",
           "74df2c018ffec41e10dc27eca1357595f46912c5",
           169910
@@ -3035,8 +3055,8 @@
         ],
         [
           "dabin_light/main.rb",
-          "9a84e055101e74d797bcf15baa3ccfa0384b9296",
-          228460
+          "37b6cfb2f2e41e2fd63431172806f64a60f8a21a",
+          230332
         ],
         [
           "dabin_light/multi_m10.json",
@@ -3145,8 +3165,8 @@
         ],
         [
           "dabin_partition/main.rb",
-          "8f675a5003ccff1db125f1591b2d4afa3c7b06fb",
-          37136
+          "281c9d907e7a25921034ff7b1c79d6b6cd6701c7",
+          37427
         ],
         [
           "dabin_partition/tex_hanji_white.jpg",
@@ -3169,6 +3189,11 @@
           "dabin_people/body.rb",
           "6fbcfae45dea090efd3df73982407feceb7214a0",
           7576
+        ],
+        [
+          "dabin_people/cursor.png",
+          "b65ad21ad35b59c47c2e3852535a766f7a31e510",
+          7135
         ],
         [
           "dabin_people/icon_add.png",
@@ -3197,8 +3222,8 @@
         ],
         [
           "dabin_people/main.rb",
-          "3658e2824353b3086539ca82e917f9d6a1882dbc",
-          22058
+          "c06fdad8e8fb59fcb33392e0d186f1a11deca32e",
+          22526
         ]
       ]
     },
@@ -3219,8 +3244,8 @@
         ],
         [
           "dabin_proposal/main.rb",
-          "202a7261deb123a6ec4f75963aee86aed2b49b29",
-          310808
+          "45fc929ab4404a7e6df89683c23c1ff5fd0a4a16",
+          312841
         ],
         [
           "dabin_proposal/scene.png",
@@ -3325,6 +3350,16 @@
           6945
         ],
         [
+          "dabin_slab/cursor_ceil.png",
+          "6e37f86917bc92eca1b7f9003d7aee9095182a3f",
+          6920
+        ],
+        [
+          "dabin_slab/cursor_floor.png",
+          "30454f8d73a377cc712e301e4cab26ed636b6e50",
+          6913
+        ],
+        [
           "dabin_slab/cursor_sink.png",
           "f61ea571149a0ef37ebc62f49554a2386de4318b",
           6998
@@ -3376,8 +3411,8 @@
         ],
         [
           "dabin_slab/main.rb",
-          "15ad8cee010f529ce863cd5bb1ca315a9523fb69",
-          80979
+          "b8c82f8f273ce635b88564ce05c7184e991c0b6b",
+          81491
         ],
         [
           "dabin_slab/tracer.rb",
@@ -3525,8 +3560,8 @@
         ],
         [
           "dabin_tile_finish/jendai.rb",
-          "50ba06c21031fde109bcf93881e0f28243a223a8",
-          16314
+          "d35e54f9d504621d9ce54dc94106c661c5d7cea7",
+          16882
         ],
         [
           "dabin_tile_finish/jendai24.png",
@@ -3537,6 +3572,11 @@
           "dabin_tile_finish/jendai48.png",
           "31fbc7c21448f40651a1a4cf27eaba9c625d2cd2",
           1905
+        ],
+        [
+          "dabin_tile_finish/jendai_cursor.png",
+          "e54e1e8aca5572eea5967474161f9af06c8a0702",
+          6962
         ],
         [
           "dabin_tile_finish/jendai_geometry.rb",
@@ -3569,6 +3609,11 @@
           2977
         ],
         [
+          "dabin_tile_finish/jolly_cursor.png",
+          "e7bfb623d08bf9846f1a0675c8aa4e9bb94a3006",
+          7183
+        ],
+        [
           "dabin_tile_finish/jsettings24.png",
           "f6716299212fdae908bb12f14efe9425f52d3e83",
           1143
@@ -3580,13 +3625,13 @@
         ],
         [
           "dabin_tile_finish/main.rb",
-          "52cda3818b76e76f4c4b7e51b0fa6d9e8c648d5d",
-          50422
+          "d159f2b656054ad375d92eae78edf7cd09b60b16",
+          50917
         ],
         [
           "dabin_tile_finish/partition.rb",
-          "be143ff088c10f81617f90739966ba89c138b22f",
-          6703
+          "4f66cf9ecab9579fbe3a03714e18b5cc714ed9c7",
+          6756
         ],
         [
           "dabin_tile_finish/partition24.png",
@@ -3597,6 +3642,11 @@
           "dabin_tile_finish/partition48.png",
           "ff2857b8e794a67f7ecaf7ae3d5c44b7c7968afe",
           3101
+        ],
+        [
+          "dabin_tile_finish/partition_cursor.png",
+          "90b44601dc7ebd903de617f011275675988a905b",
+          7152
         ],
         [
           "dabin_tile_finish/partition_geometry.rb",
@@ -3672,6 +3722,11 @@
           "dabin_tile_finish/tile48.png",
           "6b3ed4cd0789ddf506046dff8a4b11670281b61e",
           3049
+        ],
+        [
+          "dabin_tile_finish/tile_cursor.png",
+          "f736382b563acff80d33cafc9c5639c14b569b63",
+          6891
         ]
       ],
       "log": [
@@ -3809,14 +3864,19 @@
           984
         ],
         [
+          "dabin_well/cursor.png",
+          "7f34d842126267ab208746d55a5018e1f78ddccb",
+          6912
+        ],
+        [
           "dabin_well/icon.png",
           "ad8a8ee65e589a31986f4e8bb7188043e0fb42b6",
           13496
         ],
         [
           "dabin_well/main.rb",
-          "de4a9a0f4d059c3860d57744798fddfb3d15e96c",
-          47936
+          "f4d7775c0dc605df8798cd8ce384d1a17c1cd21b",
+          48404
         ]
       ],
       "log": [
