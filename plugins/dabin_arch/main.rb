@@ -64,7 +64,7 @@ module DabinArch
     def deactivate(view)
       @info = nil
       @done = true
-      Panel.close
+      # 설정창은 닫지 않는다 (스페이스로 선택 도구로 나가도 창은 그대로 — 창에서 값을 고르면 바로 다시 넣는 상태가 된다)
       view.invalidate
     end
 
@@ -85,6 +85,8 @@ module DabinArch
     def closed
       Sketchup.active_model.select_tool(nil) unless @done
     end
+
+    def done?; @done ? true : false; end
 
     def onSetCursor
       @@cursor ||= begin
@@ -669,7 +671,21 @@ module DabinArch
       nil
     end
 
+    # 창에서 값을 바꿨을 때: 넣는 중이면 미리보기만 새로, 스페이스로 나가 있었으면 바로 다시 넣는 상태로
+    def self.touch
+      t = @tool
+      if t && !t.done?
+        t.changed
+      else
+        Sketchup.active_model.select_tool(Tool.new)
+      end
+    rescue StandardError
+      nil
+    end
+
     def self.show(tool)
+      @tool = tool
+      return if @dlg && @dlg.visible?          # 이미 떠 있으면 그대로 쓴다 (닫았다 다시 띄우면 깜빡인다)
       close
       @dlg = UI::HtmlDialog.new(dialog_title: '아치게이트', preferences_key: 'DabinArch1', width: 380, height: 520, resizable: true, style: UI::HtmlDialog::STYLE_UTILITY)
       dlg = @dlg
@@ -683,10 +699,16 @@ module DabinArch
         Sketchup.write_default(DICT, 'h', v['h'].to_f) if v['h'].to_f >= 1000.0 && v['h'].to_f <= 4000.0
         Sketchup.write_default(DICT, 'r', v['r'].to_f) if v['r'].to_f >= 0.0 && v['r'].to_f <= 3000.0
         Sketchup.write_default(DICT, 'trim', v['trim'].to_f) if v['trim'].to_f >= 3.0 && v['trim'].to_f <= 60.0
-        tool.changed
+        touch
       end
       dlg.set_html(html)
-      dlg.set_on_closed { tool.closed if @dlg == dlg }
+      dlg.set_on_closed do
+        if @dlg == dlg
+          @dlg = nil
+          t = @tool
+          t.closed if t
+        end
+      end
       dlg.show
     end
 
