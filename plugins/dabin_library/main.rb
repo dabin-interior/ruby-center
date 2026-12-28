@@ -891,9 +891,17 @@ module DabinLibrary
         model.add_observer(@mobs)
       end
 
-      def self.save(model, inst, recs)
-        return if recs.nil? || recs.empty? || !inst || !inst.valid?
-        model.set_attribute(NAME, inst.persistent_id.to_s, JSON.generate(recs))
+      # meta = 옮겼을 때 구멍을 다시 낼 수 있게 적어 두는 것 (넣은 자리 't', 몸통 자리 네모 'rect', 면 속 방향 'into', 깊이 'e')
+      def self.save(model, inst, recs, meta = nil)
+        return if !inst || !inst.valid?
+        return if (recs.nil? || recs.empty?) && meta.nil?
+        model.set_attribute(NAME, inst.persistent_id.to_s, JSON.generate(meta ? meta.merge('r' => recs || []) : recs))
+      end
+
+      def self.moved?(e, val)
+        return false unless val.is_a?(Hash) && val['t'].is_a?(Array) && val['t'].size == 16 && e.parent.is_a?(Sketchup::Model)
+        a = e.transformation.to_a
+        (0...16).any? { |i| (a[i] - val['t'][i].to_f).abs > 1.0e-6 }
       end
 
       # 작업 하나가 끝날 때마다 불린다. 적어 둔 구멍이 없으면 아무 일도 하지 않는다.
@@ -912,21 +920,39 @@ module DabinLibrary
         return 0 if @busy || !model || !model.valid?
         d = model.attribute_dictionary(NAME)
         return 0 if d.nil? || d.length.zero?
-        gone = d.keys.select do |k|
+        gone = []; moved = []
+        d.keys.each do |k|
           e = model.find_entity_by_persistent_id(k.to_i)
-          e.nil? || !e.valid? || e.deleted?
+          if e.nil? || !e.valid? || e.deleted?
+            gone << k
+          elsif d[k].to_s.start_with?('{') && moved?(e, (JSON.parse(d[k]) rescue nil))
+            moved << [k, e]
+          end
         end
-        return 0 if gone.empty?
+        return 0 if gone.empty? && moved.empty?
         @busy = true
         n = 0
-        model.start_operation('매립 구멍 메우기', true, false, true)      # 방금 한 지우기와 한 묶음: 되돌리기 한 번에 소스와 구멍이 같이 돌아온다
+        model.start_operation(moved.empty? ? '매립 구멍 메우기' : '매립 구멍 옮기기', true, false, true)      # 방금 한 지우기·옮기기와 한 묶음: 되돌리기 한 번에 소스와 구멍이 같이 돌아온다
         gone.each do |k|
-          recs = (JSON.parse(d[k]) rescue [])
+          val = (JSON.parse(d[k]) rescue [])
+          recs = val.is_a?(Hash) ? (val['r'] || []) : val
           recs.reverse_each { |r| n += 1 if fill(model, r) }
           d.delete_key(k)
         end
+        cutn = 0
+        moved.each do |k, e|          # 옮긴 소스: 옛 구멍을 메우고 새 자리에 다시 뚫는다
+          val = JSON.parse(d[k])
+          (val['r'] || []).reverse_each { |r| n += 1 if fill(model, r) }
+          delta = e.transformation * Geom::Transformation.new(val['t'].map(&:to_f)).inverse
+          rect = val['rect'].map { |q| Geom::Point3d.new(q.map(&:to_f)).transform(delta) }
+          into = Geom::Vector3d.new(val['into'].map(&:to_f)).transform(delta); into.normalize!
+          recs = []
+          cutn += Place.cut(model, rect, into, val['e'].to_f, e, recs)
+          d[k] = JSON.generate(val.merge('r' => recs, 't' => e.transformation.to_a, 'rect' => rect.map(&:to_a), 'into' => into.to_a))
+        end
         model.commit_operation
-        DabinLibrary.log("매립 소스 #{gone.size}개가 지워져 구멍 #{n}곳을 메움")
+        DabinLibrary.log("매립 소스 #{gone.size}개가 지워져 구멍 #{n}곳을 메움") unless gone.empty?
+        DabinLibrary.log("매립 소스 #{moved.size}개를 옮겨 구멍을 다시 냄 (메움 #{n} · 뚫음 #{cutn})") unless moved.empty?
         n
       rescue StandardError => e
         (model.abort_operation rescue nil)
@@ -1056,7 +1082,8 @@ module DabinLibrary
         rect = [mk.call(us.min, zs.min), mk.call(us.max, zs.min), mk.call(us.max, zs.max), mk.call(us.min, zs.max)]
         recs = []
         holes = cut(model, rect, fr[:into], embed, inst, recs)
-        Holes.save(model, inst, recs)
+        meta = inst.parent.is_a?(Sketchup::Model) ? { 't' => inst.transformation.to_a, 'rect' => rect.map(&:to_a), 'into' => fr[:into].to_a, 'e' => embed } : nil
+        Holes.save(model, inst, recs, meta)
       end
       [inst, holes]
     end
@@ -1128,7 +1155,7 @@ module DabinLibrary
               long = false
             end
           end
-          best = { dist: dist.abs, a: s.offset(u, a + 1.0e-9), b: s.offset(u, b), long: long, len: (b - a) / MM, total: len / MM }
+          best = { dist: dist.abs, a: s.offset(u, a + 1.0e-9), b: s.offset(u, b), long: long, len: (b - a) / MM, total: len / MM, top: s.z.to_f + hgt }
         end
         best
       rescue StandardError => e
@@ -1171,7 +1198,7 @@ module DabinLibrary
       end
 
       # 젠다이 앞에 놓인 욕조 → 젠다이 길이 방향으로 본 욕조의 가운데 (없으면 nil)
-      def self.tub_center(model, jd)
+      def self.tub_center(model, jd, at = nil)
         hit = nil
         walk = lambda do |ents, tr, depth|
           ents.each do |e|
@@ -1185,16 +1212,17 @@ module DabinLibrary
               al = cs.map { |v| v % jd[:u] }; ds = cs.map { |v| v % jd[:out] }
               lo = [al.min, 0.0].max; hi = [al.max, jd[:len]].min
               next if hi - lo < 300.0 * MM                                             # 젠다이와 나란히 겹쳐 있어야 한다
+              next if at && (at < al.min - 200.0 * MM || at > al.max + 200.0 * MM)     # (젠다이 없는 벽) 마우스가 욕조 앞 벽 위에 있을 때만
               next if ds.min > jd[:dep] + 300.0 * MM || ds.max < jd[:dep]            # 젠다이 바로 앞
               next if cs.map(&:z).min + jd[:s].z.to_f > jd[:top]
-              hit = [ds.min, (al.min + al.max) / 2.0] if hit.nil? || ds.min < hit[0]
+              hit = [ds.min, (al.min + al.max) / 2.0, cs.map(&:z).max + jd[:s].z.to_f] if hit.nil? || ds.min < hit[0]
               next
             end
             walk.call(df.entities, t, depth + 1) if depth < 1 && df.group?
           end
         end
         walk.call(model.entities, Geom::Transformation.new, 0)
-        hit && hit[1]
+        hit && [hit[1], hit[2]]          # [길이 방향 가운데, 욕조 윗선 높이]
       rescue StandardError => e
         DabinLibrary.log("욕조 찾기 오류: #{e.class}: #{e.message}")
         nil
@@ -1354,7 +1382,7 @@ module DabinLibrary
           end
         end
         # 젠다이용 욕조수전: 젠다이나 그 위 벽에 대면 벽에 붙고, 욕조 가운데(없으면 샤워공간 · 젠다이 가운데)에 온다
-        if !@rec && @tab.to_s.include?('욕조수전') && @name.to_s.include?('젠다이') && (fj = faucet_on_jendai(view))
+        if !@rec && @tab.to_s =~ /욕조\s*수전|해바라기/ && (fj = @name.to_s.include?('젠다이') ? faucet_on_jendai(view) : faucet_on_wall(view, n))
           @fit = nil; @gaps = nil
           @wall = fj[:jd][:out]
           return @fr = fj
@@ -1362,8 +1390,9 @@ module DabinLibrary
         @wall = n
         @fr = Place.frame(@defn, @ip.position, n, @back, (n && @rec) ? @rec[:embed] : 0.0, @rec, @ceil, @stick)
         @fit = nil
-        fit_to_jendai(view, n) if n && !@rec && n.z.abs < 0.3 && @back % 8 < 4 && Fit.cabinet?(@tab)
-        @gaps = gaps(view, @ip.position, n)
+        basin_height(view, n) if n && n.z.abs < 0.3 && HEIGHTS.any? { |k, _| @tab.to_s.include?(k) }
+        fit_to_jendai(view, n) if n && !@rec && n.z.abs < 0.3 && Fit.cabinet?(@tab)
+        @gaps = gaps(view, (@fr && @fr[:at]) || @ip.position, n)
       rescue StandardError => e
         DabinLibrary.log("자리 찾기 오류: #{e.class}: #{e.message}")
         @fr = nil
@@ -1376,7 +1405,7 @@ module DabinLibrary
         jd = Fit.near(view.model, @ip.position)
         return nil unless jd
         tub = Fit.tub_center(view.model, jd)
-        c, label = if tub then [tub, '욕조 가운데']
+        c, label = if tub then [tub[0], '욕조 가운데']
                    elsif jd[:shower] then [(jd[:shower][0] + jd[:shower][1]) / 2.0, '샤워공간 가운데']
                    else [jd[:len] / 2.0, '젠다이 가운데'] end
         w = jd[:s].offset(jd[:u], c + 1.0e-9)
@@ -1417,12 +1446,106 @@ module DabinLibrary
         nil
       end
 
+      # 벽 어디에 대든 정해진 높이로 잡는 소스 (그 자리 바닥에서, mm · 좌우는 마우스 자리 그대로): 탭 이름 → [높이, 기준(:top 윗선 / :mid 가운데), 표시 글]
+      remove_const(:HEIGHTS) if const_defined?(:HEIGHTS, false)
+      HEIGHTS = {
+        '세면대'   => [850.0, :top, '윗선 높이 850'],
+        '수건걸이' => [1400.0, :mid, '가운데 높이 1400'],
+        '휴지걸이' => [850.0, :mid, '가운데 높이 850']          # 건설공사 표준시방서(위생기구 설비공사)의 휴지걸이 중심 높이 650~900 안에서, 앉아서 손이 닿는 높이
+      }.freeze
+
+      # 그 자리의 바닥 높이 (욕실은 바닥이 다른 방과 높이가 다를 수 있다). 사이에 걸리는 소스·가구(수건걸이, 욕실장, 욕조 등)는 지나친다
+      def floor_under(view, from)
+        8.times do
+          hit = view.model.raytest([from, Geom::Vector3d.new(0, 0, -1)], true)
+          return 0.0 unless hit
+          thing = hit[1].any? do |e|
+            e.is_a?(Sketchup::ComponentInstance) ||
+              (e.is_a?(Sketchup::Group) && (e.name.to_s.include?('욕조') || %w[DabinLibrary DabinFurniture DabinLight DabinAppliance DabinCove].any? { |k| e.attribute_dictionary(k) }))
+          end
+          return hit[0].z.to_f unless thing
+          from = hit[0].offset(Geom::Vector3d.new(0, 0, -1), 1.0 * MM)
+        end
+        0.0
+      end
+
+      def basin_height(view, n)
+        hgt, ref, label = HEIGHTS.find { |k, _| @tab.to_s.include?(k) }[1]
+        pos = @ip.position
+        out = Geom::Vector3d.new(n.x, n.y, 0); out.normalize!
+        from = pos.offset(out, 200.0 * MM)
+        floor = floor_under(view, from)
+        zs = @fr[:corners].map { |q| q.z.to_f }
+        at = ref == :top ? zs.max : (zs.min + zs.max) / 2.0
+        if @rec          # 매립형(매립 휴지걸이 등): 넣을 자리 자체를 옮긴다 — 벽을 뚫는 자리도 같이 옮겨진다
+          p2 = Geom::Point3d.new(pos.x, pos.y, pos.z.to_f + floor + hgt * MM - at)
+          @fr = Place.frame(@defn, p2, n, @back, @rec[:embed], @rec, @ceil, @stick).merge(at: p2, label: label)
+          return
+        end
+        mv = Geom::Transformation.translation(Geom::Vector3d.new(0, 0, floor + hgt * MM - at))
+        @fr = @fr.merge(tr: mv * @fr[:tr], corners: @fr[:corners].map { |q| q.transform(mv) }, jd: { out: n }, label: label)
+      rescue StandardError => e
+        DabinLibrary.log("높이 맞추기 오류: #{e.class}: #{e.message}")
+      end
+
+      # 일반 욕조수전 · 해바라기 수전: 벽에 붙이고 가운데를 잡는다 (높이는 마우스 높이 그대로).
+      #   젠다이가 있는 벽: 욕조 가운데 → 샤워공간 가운데 → 젠다이 가운데 (젠다이 윗면보다 아래로는 내려가지 않는다)
+      #   젠다이가 없는 벽: 그 벽에 붙은 욕조 위에 마우스가 있으면 욕조 가운데. 욕조도 없으면 마우스 자리 그대로 (nil)
+      TUB_RISE = 200.0 unless defined?(TUB_RISE)          # 욕조 위에 다는 수전: 욕조 윗선에서 몸통까지 (mm)
+      remove_const(:FAUCET_H) if const_defined?(:FAUCET_H, false)
+      FAUCET_H = 900.0          # 일반 욕조수전 · 해바라기 수전의 몸통 높이 (그 자리 바닥에서, mm)
+
+      def faucet_on_wall(view, n)
+        pos = @ip.position
+        jd = Fit.near(view.model, pos)
+        if jd
+          tub = Fit.tub_center(view.model, jd)
+          c, label = if tub then [tub[0], '욕조 가운데']
+                     elsif jd[:shower] then [(jd[:shower][0] + jd[:shower][1]) / 2.0, '샤워공간 가운데']
+                     else [jd[:len] / 2.0, '젠다이 가운데'] end
+          low = jd[:top] + 100.0 * MM          # 젠다이가 있는 벽: 수전 몸통이 젠다이 윗면보다 위에 오게
+        else
+          return nil unless n && n.z.abs < 0.3
+          out = Geom::Vector3d.new(n.x, n.y, 0); out.normalize!
+          u = Geom::Vector3d.new(-out.y, out.x, 0)
+          half = 3000.0 * MM
+          jd = { s: pos.offset(u, -half), u: u, out: out, len: 2 * half, dep: 0.0, top: 1.0e9, shower: nil }
+          tub = Fit.tub_center(view.model, jd, half)
+          label = tub ? '욕조 가운데' : nil          # 욕조도 젠다이도 없는 벽: 좌우는 마우스 자리 그대로
+          c = tub ? tub[0] : half
+          low = nil
+        end
+        w = jd[:s].offset(jd[:u], c + 1.0e-9)
+        floor = floor_under(view, Geom::Point3d.new(w.x, w.y, pos.z.to_f).offset(jd[:out], jd[:dep] + 200.0 * MM))
+        z = floor + FAUCET_H * MM          # 수전 몸통(소스의 기준점) 높이
+        z = tub[1] + TUB_RISE * MM if tub          # 욕조 위: 욕조 윗선에서 200 위
+        z = low if low && z < low
+        p0 = Geom::Point3d.new(w.x, w.y, z)
+        fr = Place.frame(@defn, p0, jd[:out], @back, 0.0, nil, false, @stick)          # 소스의 뒷면이 벽 면에 붙는다
+        right = fr[:right]
+        dot = lambda { |q, v| Geom::Vector3d.new(q.x, q.y, q.z) % v }
+        us = fr[:corners].map { |q| dot.call(q, right) }
+        dx = label ? dot.call(p0, right) - (us.min + us.max) / 2.0 : dot.call(p0, right) - dot.call(fr[:tr].origin, right)
+        mv = Geom::Transformation.translation(Geom::Vector3d.new(right.x * dx, right.y * dx, z - fr[:tr].origin.z.to_f))
+        { tr: mv * fr[:tr], into: fr[:into], right: right, up: fr[:up], corners: fr[:corners].map { |q| q.transform(mv) }, jd: jd, label: "#{label ? label + ' · ' : ''}몸통 높이 #{((z - floor) / MM).round}" }
+      rescue StandardError => e
+        DabinLibrary.log("수전 자리 오류: #{e.class}: #{e.message}")
+        nil
+      end
+
+      CAB_LIFT = 300.0 unless defined?(CAB_LIFT)          # 젠다이 윗면에서 욕실장 아랫선까지 (mm)
+
       # 욕실장: 마우스 아래(같은 벽)에 젠다이가 있으면 그 길이에 맞춘 자리와 길이를 잡는다 (@fit). 높이는 마우스 높이 그대로
       def fit_to_jendai(view, n)
-        cuts = Fit::CUTS[@name]
-        return unless cuts && [0, 2].include?(@back % 4)          # 길이가 늘어나는 욕실장만 젠다이에 맞춘다 (가로가 소스의 x 방향일 때). 나머지 장은 마우스 자리에 그대로 놓는다
         jd = Fit.find(view.model, @ip.position, n)
         return unless jd
+        lift = jd[:top] + CAB_LIFT * MM          # 욕실장 아랫선 = 젠다이 윗면에서 300 위
+        cuts = Fit::CUTS[@name]
+        unless cuts && @back % 8 < 4 && [0, 2].include?(@back % 4)          # 길이가 늘어나는 욕실장만 젠다이 길이에 맞춘다 (가로가 소스의 x 방향일 때). 나머지 장은 좌우는 마우스 자리 그대로, 높이만 맞춘다
+          mv = Geom::Transformation.translation(Geom::Vector3d.new(0, 0, lift - @fr[:corners].map { |q| q.z.to_f }.min))
+          @fr = @fr.merge(tr: mv * @fr[:tr], corners: @fr[:corners].map { |q| q.transform(mv) }, jd: { out: n }, label: "젠다이 위 #{CAB_LIFT.round}")
+          return
+        end
         right = @fr[:right]; into = @fr[:into]
         dot = lambda { |q, v| Geom::Vector3d.new(q.x, q.y, q.z) % v }
         ua = dot.call(jd[:a], right); ub = dot.call(jd[:b], right)
@@ -1433,7 +1556,7 @@ module DabinLibrary
         left = lo + Fit::SIDE * MM
         pos = @ip.position
         pi = dot.call(pos, into)
-        p = Geom::Point3d.new(right.x * left + into.x * pi, right.y * left + into.y * pi, pos.z)
+        p = Geom::Point3d.new(right.x * left + into.x * pi, right.y * left + into.y * pi, lift)
         @fr = Place.frame(@defn, p, n, @back, 0.0, nil, false, @stick)
         if cuts          # 미리보기 상자를 늘어난 길이로
           grow = target * MM - l0
@@ -1550,7 +1673,7 @@ module DabinLibrary
             end
           end
         end
-        view.draw_text(Geom::Point3d.new(@lx + 44, @ly + 40, 0), @fr[:label]) if @fr && @fr[:jd] && @lx
+        view.draw_text(Geom::Point3d.new(@lx + 44, @ly + 40, 0), @fr[:label]) if @fr && @fr[:label] && @lx
         if @fit && @lx          # 젠다이에 맞춰진 길이 (커서와 떨어뜨려 쓴다)
           jd = @fit[:jd]
           txt = "#{jd[:long] ? "롱젠다이 #{jd[:total].round} − 샤워 #{(jd[:total] - jd[:len]).round}" : "젠다이 #{jd[:total].round}"} → 욕실장 #{@fit[:target].round}#{@fit[:cuts] ? ' (양쪽 30)' : ' (길이 그대로 · 가운데)'}"
@@ -1581,7 +1704,7 @@ module DabinLibrary
             DabinLibrary.log('세면대 수전 구멍에 맞춰 넣음')
           elsif @fr[:jd]
             inst = model.active_entities.add_instance(@defn, model.edit_transform.inverse * @fr[:tr]); holes = 0
-            DabinLibrary.log("젠다이 수전: #{@name} → #{@fr[:label]}")
+            DabinLibrary.log("자리 맞춤: #{@name} → #{@fr[:label]}")
           elsif @fit
             # 욕실장을 젠다이에 맞춰 넣는다: 넣고 → 길이를 바꾸고 → 바뀐 길이로 자리를 다시 잡는다 (왼쪽 끝이 틈 30 자리에 오게)
             inst, holes = Place.put(model, @defn, @fit[:p], @wall, @back, nil, false, @stick)
@@ -1594,7 +1717,7 @@ module DabinLibrary
             end
             DabinLibrary.log("젠다이에 맞춤: #{@name} #{@fit[:jd][:long] ? '롱젠다이' : '젠다이'} #{@fit[:jd][:total].round} → 쓸 수 있는 길이 #{@fit[:jd][:len].round} → 욕실장 #{@fit[:target].round}#{@fit[:cuts] ? " (#{grew.to_f.round} 늘림)" : ' (길이 그대로, 가운데)'}")
           else
-            inst, holes = Place.put(model, @defn, @ip.position, @wall, @back, @rec, @ceil, @stick)
+            inst, holes = Place.put(model, @defn, @fr[:at] || @ip.position, @wall, @back, @rec, @ceil, @stick)
           end
           model.commit_operation
           model.selection.clear
