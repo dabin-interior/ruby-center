@@ -395,7 +395,8 @@ module Dabin
           o = G.add(anchor, G.mul(u, lo))
           tr = Geom::Transformation.axes(Geom::Point3d.new(o), Geom::Vector3d.new(u), Geom::Vector3d.new(p[:normal]), Z_AXIS)
           { dims: dims, faces: faces, tr: tr, cap: cap, margins: margins, body_world: Jendai.points(faces, tr), cap_world: Jendai.points(cap, tr),
-            world: Jendai.points(faces + cap, tr), span: span, reserve: 0.0, master: TileFinish.finish_master?(p[:root]) ? p[:root] : nil }
+            world: Jendai.points(faces + cap, tr), span: span, reserve: 0.0, master: TileFinish.finish_master?(p[:root]) ? p[:root] : nil,
+            long: rest > 10.mm, shower: shower }          # 롱젠다이라는 표시와 샤워공간 폭 (소스 보관함이 욕실장 길이를 맞출 때 읽는다)
         rescue StandardError => e
           puts "롱젠다이 preview: #{e.message}"
           nil
