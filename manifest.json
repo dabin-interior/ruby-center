@@ -1,5 +1,5 @@
 {
-  "published": "2026-12-28 12:23",
+  "published": "2026-12-28 15:00",
   "plugins": [
     {
       "id": "dabin_appliance",
@@ -1048,8 +1048,8 @@
         ],
         [
           "dabin_library/main.rb",
-          "3eaec5e7f27032af2834f04f16e66467ca98a51c",
-          105117
+          "07d35399f38026754ee31dee70362b05a304a379",
+          113715
         ],
         [
           "dabin_library/sources/_renamed.json",
@@ -1808,13 +1808,13 @@
         ],
         [
           "dabin_library/sources/식탁/일룸 블릭 세라믹 식탁 900폭 의자 2 세트 896x746x740.json",
-          "c151253796267cf55a88c488d994358b946808c2",
-          10
+          "cf64e5f081375ff9007ae31d805af4839e4ce05a",
+          20
         ],
         [
           "dabin_library/sources/식탁/일룸 블릭 세라믹 식탁 900폭 의자 2 세트 896x746x740.png",
-          "3b23256bc1d4586f277c57d4c9bc794e589e22b2",
-          43240
+          "b4729917b747309bac83676230f9d10b7f9972bb",
+          43069
         ],
         [
           "dabin_library/sources/식탁/일룸 블릭 세라믹 식탁 900폭 의자 2 세트 896x746x740.skp",
@@ -3291,8 +3291,8 @@
         ],
         [
           "dabin_proposal/main.rb",
-          "05bb63f8eccf8f5924847b9fc6b64246ee2d7a19",
-          314407
+          "2b22be2be2d6ec23beb770efcdf1330e574abbbe",
+          315535
         ],
         [
           "dabin_proposal/scene.png",
