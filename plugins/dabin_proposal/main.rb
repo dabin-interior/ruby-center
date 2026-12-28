@@ -1792,6 +1792,27 @@ module DabinProposal
       false
     end
 
+    # 소스 사진은 한 번 찍어 둔 것을 다시 쓴다 (같은 소스를 장면마다 다시 찍지 않는다) → 사진 파일 (못 찍으면 nil)
+    #   사진이 달라지는 것만 열쇠에 넣는다: 이름 · 재질 · 크기 · 천장에 달렸는지 · 벽에 세웠는지 (어느 장면에서 보는지는 사진과 상관없다)
+    #   again 을 주면 그 안에 아직 없는 것은 한 번 새로 찍는다 (새로고침 · 제안서 만들기: 같은 소스는 한 번만)
+    def self.fx_cached(model, view, on, fe, wt, again = nil)
+      return nil unless fe.respond_to?(:valid?) && fe.valid?
+      dir = File.join(File.dirname(__FILE__), '_info', 'zonepv')
+      FileUtils.mkdir_p(dir)
+      @fx_low = [Time.now, model, Make.visible_bounds(model).min.z] unless @fx_low && @fx_low[1].equal?(model) && Time.now - @fx_low[0] < 20
+      b0 = fe.definition.bounds
+      high = (wt * b0.center).z - @fx_low[2] > 1900.0 * MM && b0.depth.to_f < 600.0 * MM
+      stand = Geom::Vector3d.new(0, 0, 1).transform(wt).z.abs < 0.5
+      sig = "#{File.basename(model.path.to_s)}|#{on}|#{fe.definition.name}|#{fe.material ? fe.material.display_name : ''}|#{b0.diagonal.to_f.round(1)}|a11|#{high ? 'h' : 'l'}#{stand ? 'w' : 'f'}"
+      key = sig.unpack('U*').inject(7) { |h, ch| (h * 131 + ch) % 2_147_483_647 }.to_s(36)
+      ff = File.join(dir, "fx_#{key}.png")
+      if !File.exist?(ff) || (again && !again[key])
+        alone_shot(model, view, fe, wt, ff)
+        again[key] = true if again
+      end
+      File.exist?(ff) ? ff : nil
+    end
+
     # 장면과 같은 자리에 서서 그 물건만 가까이 당겨 보는 카메라
     def self.zoom_cam(eye, e, wt)
       bb = e.definition.bounds
@@ -2275,8 +2296,20 @@ module DabinProposal
         @@last = name
         n = 1
         n += 1 while view.model.pages.any? { |pg| pg.name.to_s == "#{name} #{n}" }
+        # 저장하고 나서도 보던 화면 그대로 있게: 지금 카메라를 적어 두었다가 저장 뒤에 되돌린다 (저장한 장면 속으로 들어가지 않는다)
+        c0 = view.camera
+        keep = [c0.eye, c0.target, c0.up, c0.perspective?, (c0.perspective? ? c0.fov : nil), (c0.perspective? ? nil : c0.height)]
         ok = save(view, pts[0], pts[1], "#{name} #{n}", name)
         ok2 = ok && pts.size >= 3 ? save(view, pts[1], pts[2], "#{name} #{n}-2", name) : false
+        begin
+          e0, t0, u0, per, fov0, hgt0 = keep
+          back = Sketchup::Camera.new(e0, t0, u0)
+          back.perspective = per
+          per ? (back.fov = fov0 if fov0) : (back.height = hgt0 if hgt0)
+          view.camera = back
+        rescue StandardError => er
+          DabinProposal.log("장면 저장 뒤 화면 되돌리기 오류: #{er.class}: #{er.message}")
+        end
         @pts = []
         say
         Sketchup.status_text = ok2 ? "장면 저장: '#{name} #{n}' · '#{name} #{n}-2' 두 장을 저장했습니다." : "장면 저장: '#{name} #{n}' 한 장을 저장했습니다." if ok
@@ -2339,10 +2372,13 @@ module DabinProposal
         nil
       end
       # 장면에는 천장이 닫혀 있어야 한다: 꺼 둔 천장 태그와 숨겨 둔 천장을 켜고 저장한다
-      model.layers.each { |l| l.visible = true if !l.visible? && l.name.to_s.include?('천장') }
-      model.entities.grep(Sketchup::Group).each do |g|
-        g.hidden = false if g.hidden? && (g.name.to_s.include?('천장') || %w[ceil].include?(g.get_attribute('DabinSlab', 'slab').to_s) || g.get_attribute('DabinSlab', 'bundle').to_s == 'ceil')
+      #   (저장이 끝나면 천장은 저장 전 상태로 되돌린다 — 천장을 끄고 작업하던 화면 그대로)
+      offl = model.layers.select { |l| !l.visible? && l.name.to_s.include?('천장') }
+      offg = model.entities.grep(Sketchup::Group).select do |g|
+        g.hidden? && (g.name.to_s.include?('천장') || %w[ceil].include?(g.get_attribute('DabinSlab', 'slab').to_s) || g.get_attribute('DabinSlab', 'bundle').to_s == 'ceil')
       end
+      offl.each { |l| l.visible = true }
+      offg.each { |g| g.hidden = false }
       begin
         eye, tgt, fov = frame(model, from, to)
         cam = Sketchup::Camera.new(eye, tgt, Geom::Vector3d.new(0, 0, 1))
@@ -2351,6 +2387,8 @@ module DabinProposal
         view.camera = cam
         model.pages.add(nm)
       end
+      offl.each { |l| l.visible = false if l.valid? }
+      offg.each { |g| g.hidden = true if g.valid? }
       model.commit_operation
       true
     rescue StandardError => e
@@ -2721,69 +2759,155 @@ module DabinProposal
     # 미리보기용 평면도·아이소: 설정창을 열 때 지금 모델 그대로 바로 찍는다 (천장만 잠깐 끄고, 끝나면 되돌린다) → [평면도 파일, 아이소 파일]
     # 장면(구역) 미리보기 사진: 저장해 둔 장면의 카메라 자리에서, 천장을 켠 채로 한 장씩 찍어 둔다 → { 장면 이름 => 파일 }
     #   한 번 찍은 것은 카메라가 그대로면 다시 쓰고(가볍게), force 면(새로고침) 전부 다시 찍는다
-    def self.zone_quick(model, force = false)
+    # 장면 사진은 세 토막으로 나눠 둔다: 준비(zone_begin) → 장면 하나씩(zone_one) → 마무리(zone_end)
+    #   창을 띄울 때는 장면 하나 찍고 스케치업에 숨 돌릴 틈을 준다 (zone_run) — 한 번에 몰아서 찍으면 그동안 '응답 없음'이 뜬다
+    def self.zone_begin(model, force, fresh)
       view = model.active_view
       dir = File.join(File.dirname(__FILE__), '_info', 'zonepv')
       FileUtils.mkdir_p(dir)
-      out = {}
       pages = model.pages.select { |pg| pg.use_camera? }.first(30)
+      zkey = lambda do |pg|
+        c = pg.camera
+        "#{File.basename(model.path.to_s)}|#{pg.name}|#{(c.eye.to_a + c.target.to_a).map { |v| v.round(1) }.join(',')}|#{c.perspective? ? c.fov.round(1) : c.height.round(1)}".unpack('U*').inject(7) { |h, ch| (h * 131 + ch) % 2_147_483_647 }.to_s(36)
+      end
+      # 지난번에 찍은 뒤로 모델이 그대로면(장면 · 태그 켜짐도 그대로) 다시 찍지 않고 그때 것을 그대로 쓴다
+      state = [pages.map { |pg| zkey.call(pg) }, state_sig(model)]
+      ready = @zq_ready
+      @zq_ready = false
+      if (fresh || ready) && !force && @zq_keep && @zq_keep[0] == state && @zq_keep[1].values.all? { |f| File.exist?(f) }
+        @zone_fx, @zone_fins, @zone_reuse, @zone_img = @zq_keep[2]
+        return { cached: @zq_keep[1].dup, pages: [] }
+      end
+      @zq_keep = nil
       @zone_fx = {}; @zone_fins = {}; @zone_reuse = {}; @zone_img = {}
       Read.obj_reset
-      return out if pages.empty?
-      lay = model.layers.map { |l| [l, l.visible?] }
       c0 = view.camera
-      keep = [c0.eye, c0.target, c0.up, c0.perspective?, (c0.perspective? ? c0.fov : nil), (c0.perspective? ? nil : c0.height)]
-      begin
-        shown = true
-        model.layers.each { |l| l.visible = true if !l.visible? && l.name.to_s.include?('천장') }          # 장면에는 천장이 보여야 한다
-        pages.each do |pg|
-          c = pg.camera
-          sig = "#{File.basename(model.path.to_s)}|#{pg.name}|#{(c.eye.to_a + c.target.to_a).map { |v| v.round(1) }.join(',')}|#{c.perspective? ? c.fov.round(1) : c.height.round(1)}"
-          key = sig.unpack('U*').inject(7) { |h, ch| (h * 131 + ch) % 2_147_483_647 }.to_s(36)
-          f = File.join(dir, "#{key}_w.png")
-          nc = Sketchup::Camera.new(c.eye, c.target, c.up)
-          nc.perspective = c.perspective?
-          c.perspective? ? (nc.fov = c.fov) : (nc.height = c.height)
-          view.camera = nc
-          shot(view, f, 1280, 720, true)          # 열 때마다 지금 모델 그대로 다시 찍는다 (새로 넣은 것이 바로 보이게). 만든 제안서의 장면 사진과 같은 비율(16:9) · 배경 없이
-          begin          # 이 장면의 마감재도 지금 모델 그대로 읽는다 (만들지 않아도 미리보기에 나오게)
-            view.camera = nc
-            fr = fins_of(Read.visible(model, view, nil, 36, 22))
-            @zone_fins[pg.name.to_s] = fr[0]
-            @zone_reuse[pg.name.to_s] = fr[1].uniq { |r| r[0, 2] }          # 재사용 목록도 지금 모델 그대로 (새로고침만 해도 바뀌게)
-          rescue StandardError => e3
-            DabinProposal.log("장면 마감재 읽기 오류: #{e3.class}: #{e3.message}")
-          end
-          out[pg.name.to_s] = f if File.exist?(f)
-          @zone_img[pg.name.to_s] = f if File.exist?(f)
-          # 이 장면의 소스 사진 (만든 제안서와 같게 미리보기에도 넣는다)
-          next unless c.perspective?
-          fxl = []
-          Read.zone_sources(model, pg.name.to_s, c, 16.0 / 9.0).each do |on, fe, ftr|
-            cc = ftr * fe.definition.bounds.center
-            k2 = "#{File.basename(model.path.to_s)}|#{on}|#{fe.definition.name}|#{fe.material ? fe.material.display_name : ''}|#{(fe.definition.bounds.diagonal.to_f).round(1)}|a10|#{c.eye.to_a.map { |q| q.round(0) }.join(',')}".unpack('U*').inject(7) { |h, ch| (h * 131 + ch) % 2_147_483_647 }.to_s(36)
-            ff = File.join(dir, "fx_#{k2}.png")
-            Read.alone_shot(model, view, fe, ftr, ff, Geom::Point3d.new(c.eye.x, c.eye.y, c.eye.z)) unless File.exist?(ff) && !force
-            fxl << [on, ff] if File.exist?(ff)
-          end
-          @zone_fx[pg.name.to_s] = fxl
-        end
-      ensure
-        lay.each { |l, v| l.visible = v if l.valid? && l.visible? != v }
-        e, t, u, per, fov, hgt = keep
-        back = Sketchup::Camera.new(e, t, u)
-        back.perspective = per
-        per ? (back.fov = fov if fov) : (back.height = hgt if hgt)
-        view.camera = back
+      ctx = { model: model, view: view, dir: dir, pages: pages, zkey: zkey, state: state, out: {}, again: (force ? {} : nil),
+              lay: model.layers.map { |l| [l, l.visible?] },
+              keep: [c0.eye, c0.target, c0.up, c0.perspective?, (c0.perspective? ? c0.fov : nil), (c0.perspective? ? nil : c0.height)] }
+      model.layers.each { |l| l.visible = true if !l.visible? && l.name.to_s.include?('천장') } unless pages.empty?          # 장면에는 천장이 보여야 한다
+      ctx
+    end
+
+    def self.zone_one(ctx, pg)
+      model = ctx[:model]; view = ctx[:view]
+      c = pg.camera
+      f = File.join(ctx[:dir], "#{ctx[:zkey].call(pg)}_w.png")
+      nc = Sketchup::Camera.new(c.eye, c.target, c.up)
+      nc.perspective = c.perspective?
+      c.perspective? ? (nc.fov = c.fov) : (nc.height = c.height)
+      view.camera = nc
+      shot(view, f, 1280, 720, true)          # 지금 모델 그대로 찍는다 (새로 넣은 것이 바로 보이게). 만든 제안서의 장면 사진과 같은 비율(16:9) · 배경 없이
+      begin          # 이 장면의 마감재도 지금 모델 그대로 읽는다 (만들지 않아도 미리보기에 나오게)
+        view.camera = nc
+        fr = fins_of(Read.visible(model, view, nil, 36, 22))
+        @zone_fins[pg.name.to_s] = fr[0]
+        @zone_reuse[pg.name.to_s] = fr[1].uniq { |r| r[0, 2] }          # 재사용 목록도 지금 모델 그대로 (새로고침만 해도 바뀌게)
+      rescue StandardError => e3
+        DabinProposal.log("장면 마감재 읽기 오류: #{e3.class}: #{e3.message}")
       end
-      out
+      ctx[:out][pg.name.to_s] = f if File.exist?(f)
+      @zone_img[pg.name.to_s] = f if File.exist?(f)
+      # 이 장면의 소스 사진 (만든 제안서와 같게 미리보기에도 넣는다)
+      return unless c.perspective?
+      fxl = []
+      Read.zone_sources(model, pg.name.to_s, c, 16.0 / 9.0).each do |on, fe, ftr|
+        ff = Read.fx_cached(model, view, on, fe, ftr, ctx[:again])          # 같은 소스는 한 번만 찍는다
+        fxl << [on, ff] if ff
+      end
+      @zone_fx[pg.name.to_s] = fxl
+    end
+
+    def self.zone_end(ctx, ok)
+      return if ctx.nil? || ctx[:cached]
+      ctx[:lay].each { |l, v| l.visible = v if l.valid? && l.visible? != v }
+      e, t, u, per, fov, hgt = ctx[:keep]
+      back = Sketchup::Camera.new(e, t, u)
+      back.perspective = per
+      per ? (back.fov = fov if fov) : (back.height = hgt if hgt)
+      ctx[:view].camera = back
+      @zq_keep = [ctx[:state], ctx[:out].dup, [@zone_fx, @zone_fins, @zone_reuse, @zone_img]] if ok
+    end
+
+    # 한 번에 다 찍는다 (제안서 창을 그릴 때: 방금 zone_run 으로 찍어 둔 것이 있으면 그것을 그대로 쓴다)
+    def self.zone_quick(model, force = false, fresh = false)
+      ctx = zone_begin(model, force, fresh)
+      return ctx[:cached] if ctx[:cached]
+      ok = false
+      begin
+        ctx[:pages].each { |pg| zone_one(ctx, pg) }
+        ok = true
+      ensure
+        zone_end(ctx, ok)
+      end
+      ctx[:out]
     rescue StandardError => e
       DabinProposal.log("장면 미리보기 사진 오류: #{e.class}: #{e.message}")
       {}
     end
 
-    def self.quick_views(model)
+    # 평면도 · 아이소 → 장면 하나씩, 사이사이 스케치업에 틈을 주며 찍어 둔다. 다 되면 done 을 부른다
+    #   tick(지금 몇 번째, 모두 몇 개) 이 false 를 주면(창을 닫았다) 그만둔다
+    def self.zone_run(model, force, fresh, tick = nil, &done)
+      zone_cancel
+      ctx = nil; idx = -1; busy = false
+      stop = lambda do |ok|
+        UI.stop_timer(@ztimer) if @ztimer
+        @ztimer = nil
+        zone_end(ctx, ok)
+        @zctx = nil
+        @zq_ready = ok; @qv_ready = ok
+        done.call
+      end
+      @ztimer = UI.start_timer(0.02, true) do
+        next if busy
+        busy = true
+        begin
+          if tick && tick.call([idx, 0].max, ctx ? ctx[:pages].size : 0) == false
+            stop.call(false)
+          elsif idx < 0
+            quick_views(model, fresh)
+            ctx = zone_begin(model, force, fresh)
+            @zctx = ctx
+            idx = 0
+          elsif idx >= ctx[:pages].size
+            stop.call(true)
+          else
+            zone_one(ctx, ctx[:pages][idx])
+            idx += 1
+          end
+        rescue StandardError => e
+          DabinProposal.log("장면 미리보기 사진 오류: #{e.class}: #{e.message} | #{(e.backtrace || []).first(3).join(' | ')}")
+          stop.call(false)
+        ensure
+          busy = false
+        end
+      end
+    end
+
+    # 찍는 도중에 그만둘 때: 화면(카메라 · 태그)을 원래대로 돌려놓는다
+    def self.zone_cancel
+      return unless @ztimer
+      UI.stop_timer(@ztimer)
+      @ztimer = nil
+      zone_end(@zctx, false)
+      @zctx = nil
+    rescue StandardError => e
+      DabinProposal.log("장면 사진 그만두기 오류: #{e.class}: #{e.message}")
+    end
+
+    # 사진을 다시 찍어야 하는지 가리는 표시: 파일 · 태그 켜짐 · 면/재질/소스 개수
+    def self.state_sig(model)
+      "#{File.basename(model.path.to_s)}|#{model.layers.map { |l| l.visible? ? '1' : '0' }.join}|#{model.number_faces}|#{model.materials.size}|#{model.definitions.size}|#{model.entities.size}"
+    end
+
+    def self.quick_views(model, fresh = false)
       tmp_sweep(model)
+      qsig = state_sig(model)
+      qready = @qv_ready
+      @qv_ready = false
+      return @qv_keep[1] if (fresh || qready) && @qv_keep && @qv_keep[0] == qsig && @qv_keep[1][0, 2].all? { |f| f && File.exist?(f) }          # 모델이 그대로면 평면도 · 아이소도 그때 것을 쓴다
+      @qv_keep = nil
       view = model.active_view
       dir = File.join(File.dirname(__FILE__), '_info', 'pv')
       FileUtils.mkdir_p(dir)
@@ -2791,6 +2915,12 @@ module DabinProposal
       c0 = view.camera
       keep = [c0.eye, c0.target, c0.up, c0.perspective?, (c0.perspective? ? c0.fov : nil), (c0.perspective? ? nil : c0.height)]
       pf = File.join(dir, 'plan.png'); jf = File.join(dir, 'iso.png'); geo = nil
+      # 천장 묶음 안에 들어가 고치는 중이면 스케치업이 그 천장 태그를 끄지 못하게 한다 → 그동안은 지난번에 찍은 평면도 · 아이소를 그대로 쓴다
+      if (model.active_path || []).any? { |x| x.layer && x.layer.name.to_s.include?('천장') }
+        DabinProposal.log('평면도 · 아이소: 천장 묶음을 고치는 중이라 지난번 그림을 그대로 씀')
+        return @qv_last if @qv_last && @qv_last[0, 2].all? { |f| File.exist?(f) }
+        return [File.exist?(pf) ? pf : nil, File.exist?(jf) ? jf : nil, nil]
+      end
       begin
         model.layers.each { |l| l.visible = false if l.visible? && l.name.to_s.include?('천장') }
         bb = visible_bounds(model)
@@ -2810,6 +2940,8 @@ module DabinProposal
         per ? (back.fov = fov if fov) : (back.height = hgt if hgt)
         view.camera = back
       end
+      @qv_keep = [qsig, [pf, jf, geo]] if geo && File.exist?(pf) && File.exist?(jf)
+      @qv_last = [pf, jf, geo] if geo && File.exist?(pf) && File.exist?(jf)
       [pf, jf, geo]
     rescue StandardError => e
       DabinProposal.log("미리보기 그림 오류: #{e.class}: #{e.message} | #{(e.backtrace || []).first(3).join(' | ')}")
@@ -3247,6 +3379,7 @@ module DabinProposal
         end
         steps.insert(idx + 1, *add) unless add.empty?
       end]
+      fx_again = {}          # 같은 소스는 제안서 한 번에 한 번만 새로 찍고, 다른 장면 · 가구 쪽에는 그 사진을 그대로 쓴다
       picked.each_with_index do |pk, i|
         page = model.pages.find { |q| q.name.to_s == pk['name'].to_s }
         next unless page
@@ -3271,7 +3404,11 @@ module DabinProposal
             ff = format('fx_%02d_%02d.png', i + 1, fi + 1)
             fxadd << ["소스 '#{fname.to_s[0, 12]}' 캡처", lambda do
               next unless fe.valid?
-              zd['fx'] << { 'name' => fname.to_s, 'img' => ff } if Read.alone_shot(model, view, fe, ftr, File.join(dir, ff), zeye)
+              src = Read.fx_cached(model, view, fname.to_s, fe, ftr, fx_again)
+              if src
+                FileUtils.cp(src, File.join(dir, ff))
+                zd['fx'] << { 'name' => fname.to_s, 'img' => ff }
+              end
             end]
           end
           steps.insert(idx + 1, *fxadd) unless fxadd.empty?
@@ -3423,7 +3560,11 @@ module DabinProposal
             next if seen[nm] || fd['fxs'].size >= 8
             seen[nm] = true
             ff = format('ffx_%s_%02d.png', fu[:pid].to_s.gsub(/[^0-9A-Za-z]/, ''), k + 1)
-            fd['fxs'] << { 'name' => nm, 'img' => ff } if Read.alone_shot(model, view, it[5], it[6], File.join(dir, ff))
+            src = Read.fx_cached(model, view, nm, it[5], it[6], fx_again)
+            if src
+              FileUtils.cp(src, File.join(dir, ff))
+              fd['fxs'] << { 'name' => nm, 'img' => ff }
+            end
           end
         end]
       end
@@ -4108,6 +4249,7 @@ dabinFit();window.addEventListener('load',dabinFit);
         # 버튼을 누른 그 자리에서 바로 하지 않고, 한 박자 뒤에 단계별로 시작한다 (스케치업이 꺼지는 것을 막는다)
         UI.start_timer(0.2, false) do
           begin
+            Make.zone_cancel; @building = false          # 미리보기 사진을 찍던 중이면 그만두고 만든다
             @making = true
             Make.start(model, v, v['zones'] || []) do |dir, err|
               @making = false; @dirty = false; Panel.quiet
@@ -4154,8 +4296,9 @@ dabinFit();window.addEventListener('load',dabinFit);
         UI.start_timer(0.05, false) do
           begin
             Tags.ensure_shots(model)
-            @zone_force = true
-            dlg.set_html(html(model)) if dlg.visible?
+            @zone_force = false          # 소스 사진은 찍어 둔 것을 쓴다 (새 소스만 찍는다 · 제안서를 만들 때는 종류마다 새로 찍는다)
+            @dirty = true                # 새로고침을 누르면 장면 사진은 언제나 지금 모델로 다시 찍는다
+            render(dlg, model) if dlg.visible? && !@building
           rescue StandardError => e
             DabinProposal.log("새로고침 오류: #{e.class}: #{e.message}")
           end
@@ -4226,7 +4369,12 @@ dabinFit();window.addEventListener('load',dabinFit);
         model.add_observer(@obs[model])
       end
       # 제안서 창으로 돌아왔을 때: 그 사이 모델이 바뀌었으면 저절로 새로 고친다 (장면 사진 · 마감재 · 소스)
-      dlg.add_action_callback('chk') { |_ctx| dlg.execute_script('refresh()') if @dirty && !@building && !@making && dlg.visible? }
+      # 모델이 바뀌어도 저절로 다시 읽지 않는다 (바꿀 때마다 멈추지 않게). 바뀌었다고만 알려 주고, 새로고침을 눌렀을 때 다시 읽는다
+      dlg.add_action_callback('chk') do |_ctx|
+        if @dirty && !@building && !@making && dlg.visible?
+          dlg.execute_script("var m=document.getElementById('msg');if(m)m.textContent='모델이 바뀌었습니다. 새로고침을 누르면 반영됩니다.'")
+        end
+      end
       dlg.add_action_callback('pvreal') do |_ctx, json|
         r = Panel.real_preview(model, (JSON.parse(json.to_s) rescue nil))
         dlg.execute_script("setReal(#{r[0].to_json}, #{r[1].to_json})") if r && dlg.visible?
@@ -4235,10 +4383,40 @@ dabinFit();window.addEventListener('load',dabinFit);
       dlg.add_action_callback('hide') { |_ctx, json| Panel.quiet; model.set_attribute(DICT, 'hide', (JSON.parse(json.to_s) rescue []).to_json) }
       dlg.add_action_callback('folder') { |_ctx, dir| UI.openURL('file:///' + dir.to_s.tr('\\', '/').gsub(' ', '%20')) }
       Tags.ensure_shots(model)
-      dlg.set_html(html(model))
+      dlg.set_html(WAIT_HTML)                 # 창부터 띄우고, 사진은 장면 하나씩 찍은 뒤 내용을 채운다 (찍는 동안 스케치업이 멈춘 것처럼 보이지 않게)
       dlg.set_size(1180, 780)                 # 창 크기 고정 (미리보기 A4 와 글씨 크기가 늘 같게)
       dlg.center
       dlg.show
+      render(dlg, model)
+    end
+
+    WAIT_HTML = '<!DOCTYPE html><html><head><meta charset="utf-8"><style>html,body{height:100%;margin:0}body{display:flex;align-items:center;justify-content:center;font:15px "Malgun Gothic",sans-serif;color:#555;background:#f4f4f2}</style></head><body><div id="msg">제안서를 준비하는 중입니다…</div></body></html>'.freeze
+
+    # 장면 사진을 하나씩 찍어 둔 다음 창 내용을 그린다
+    def self.render(dlg, model)
+      force = @zone_force ? true : false
+      fresh = (@dirty == false)
+      @building = true
+      tick = lambda do |i, n|
+        next false unless dlg.visible?
+        t = n > 0 ? "장면 사진을 찍는 중입니다… (#{[i + 1, n].min}/#{n})" : '모델을 읽는 중입니다…'
+        Sketchup.status_text = "제안서: #{t}"
+        (dlg.execute_script("var m=document.getElementById('msg');if(m)m.textContent=#{t.to_json}")) rescue nil
+        true
+      end
+      t0 = Time.now
+      Make.zone_run(model, force, fresh, tick) do
+        begin
+          DabinProposal.log("장면 사진 준비 #{(Time.now - t0).round(1)}초 (장면 #{model.pages.size} · #{force ? '새로고침' : (fresh ? '그대로' : '바뀜')})")
+          @zone_force = false
+          dlg.set_html(html(model)) if dlg.visible?
+          Sketchup.status_text = ''
+        rescue StandardError => e
+          DabinProposal.log("창 그리기 오류: #{e.class}: #{e.message} | #{(e.backtrace || []).first(3).join(' | ')}")
+        ensure
+          @building = false
+        end
+      end
     end
 
     # 설명을 달거나 지우면 열려 있는 창의 목록도 바꾼다
@@ -4299,11 +4477,20 @@ dabinFit();window.addEventListener('load',dabinFit);
 
     def self.html(model)
       @building = true
-      html_build(model)
+      @pt = [[nil, Time.now]]          # 점검용: 창을 그릴 때 어느 부분이 얼마나 걸렸는지 기록에 남긴다 (기록만 한다)
+      r = html_build(model)
+      lap('나머지')
+      tot = @pt.last[1] - @pt.first[1]
+      DabinProposal.log("창 그리기 #{tot.round(1)}초 — " + @pt.each_cons(2).map { |a, b| "#{b[0]} #{(b[1] - a[1]).round(1)}" }.join(' · ')) if tot >= 1.0
+      r
     ensure
       @building = false
       @dirty = false
       quiet
+    end
+
+    def self.lap(name)
+      @pt << [name, Time.now] if @pt
     end
 
     def self.html_build(model)
@@ -4330,7 +4517,9 @@ dabinFit();window.addEventListener('load',dabinFit);
         made['dir'].to_s.empty? || !File.exist?(pth) ? nil : 'file:///' + pth.tr('\\', '/').gsub('%', '%25').gsub(' ', '%20').gsub('#', '%23')
       end
       shots = { plan: url.call('plan.png'), iso: url.call('iso.png'), zones: {} }
-      qv = Make.quick_views(model)          # 평면도·아이소는 지금 모델 그대로 새로 찍어 보여 준다
+      fresh = (@dirty == false)          # 지난번에 창을 그린 뒤로 모델이 안 바뀌었다
+      qv = Make.quick_views(model, fresh)          # 평면도·아이소는 지금 모델 그대로 새로 찍어 보여 준다
+      lap('평면도')
       fq = lambda { |f| f && File.exist?(f) ? 'file:///' + f.tr('\\', '/').gsub('%', '%25').gsub(' ', '%20').gsub('#', '%23') + "?#{Time.now.to_i}" : nil }
       shots[:plan] = fq.call(qv[0]) || shots[:plan]
       shots[:iso] = fq.call(qv[1]) || shots[:iso]
@@ -4340,9 +4529,10 @@ dabinFit();window.addEventListener('load',dabinFit);
         next unless z.is_a?(Hash)
         zd_pv[n] = z.merge('fx' => (z['fx'] || []).reject { |x| x['name'].to_s =~ Read::CEIL_EQUIP }.map { |x| { 'name' => x['name'].to_s, 'img' => url.call(x['img']) } })
       end
-      zq = Make.zone_quick(model, @zone_force ? true : false)          # 장면마다 지금 모델 그대로의 미리보기 사진 (새 장면도 바로 보이게)
+      zq = Make.zone_quick(model, @zone_force ? true : false, fresh)          # 장면마다 지금 모델 그대로의 미리보기 사진 (새 장면도 바로 보이게)
       @zone_force = false
       zq.each { |n, f| shots[:zones][n] = fq.call(f) || shots[:zones][n] }
+      lap('장면')
       Make.zone_fins.each { |n, fl| zd_pv[n] = (zd_pv[n] || { 'fx' => [] }).merge('fins' => fl) }
       Make.zone_reuse.each { |n, rl| zd_pv[n] = (zd_pv[n] || { 'fx' => [] }).merge('reuse' => rl) }
       zfx = {}
@@ -4358,6 +4548,7 @@ dabinFit();window.addEventListener('load',dabinFit);
         DabinProposal.log("조명 미리보기 오류: #{e.class}: #{e.message}")
         []
       end
+      lap('조명')
       codes = begin
         c = JSON.parse(model.get_attribute(DICT, 'codes', '{}').to_s)
         c.is_a?(Hash) ? c : {}
@@ -4365,10 +4556,14 @@ dabinFit();window.addEventListener('load',dabinFit);
         {}
       end
       furn_all = Read.furniture(model)
+      lap('가구 읽기')
       reuse_pv = qv[2] ? Read.reuse_marks(furn_all.select { |f| f[:reuse] }, qv[2], model) : []
+      lap('재사용 자리')
       furn_list = furn_all.reject { |f| f[:reuse] }          # 재사용 가구는 한 쪽으로 모은다 (가구마다 한 쪽씩 만들지 않는다)
       fq2 = Make.furn_quick(model, furn_list)
+      lap('가구 사진')
       ffq = Make.furn_fx_quick(model, furn_list)
+      lap('가구 소스')
       furl = lambda { |f| f && File.exist?(f) ? 'file:///' + f.tr('\\', '/').gsub('%', '%25').gsub(' ', '%20').gsub('#', '%23') : nil }
       fnotes = (JSON.parse(model.get_attribute(DICT, 'fnotes', '{}').to_s) rescue {})
       furn_pv = furn_list.map do |f|
