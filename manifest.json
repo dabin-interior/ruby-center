@@ -1,5 +1,5 @@
 {
-  "published": "2026-12-28 15:00",
+  "published": "2026-12-29 02:12",
   "plugins": [
     {
       "id": "dabin_appliance",
@@ -787,6 +787,16 @@
           31412
         ],
         [
+          "dabin_furniture/hood/하츠 침니 화이트 600용 후드 KCH-60WH.skp",
+          "37aad5f30cc5ff86ccacd37844ee85ed8ae7680e",
+          100270
+        ],
+        [
+          "dabin_furniture/hood/하츠 침니 화이트 900용 후드.skp",
+          "b2acfbf3acfe71ae96c4a5ff742712a404cf32dc",
+          100709
+        ],
+        [
           "dabin_furniture/icon.png",
           "0f01bf2284c6b805a5b8af691bbe12a344b0d923",
           6662
@@ -873,8 +883,8 @@
         ],
         [
           "dabin_furniture/tall.rb",
-          "d65eb2eb196199a75bb3e96361516d55de7fd7a2",
-          104575
+          "c4f8707317d4a7621e2bbf1713a7f619f04afd53",
+          104588
         ],
         [
           "dabin_furniture/tex/alu_hairline.png",
@@ -898,8 +908,8 @@
         ],
         [
           "dabin_furniture/upper.rb",
-          "1fbde997b8953142c9b80adbcd4d3a52a6262a66",
-          58216
+          "9a0681e3467638557cfc607293b894c0d558cff7",
+          70809
         ]
       ],
       "log": [
@@ -1048,8 +1058,8 @@
         ],
         [
           "dabin_library/main.rb",
-          "07d35399f38026754ee31dee70362b05a304a379",
-          113715
+          "4499f417d82f134e7d126ec994b68cad6c195c91",
+          119450
         ],
         [
           "dabin_library/sources/_renamed.json",
@@ -1252,14 +1262,44 @@
           230581
         ],
         [
+          "dabin_library/sources/세면대/아메리칸스탠다드 세면대 컨셉큐브 노출형 세면기 CCASF551.json",
+          "76a1c23b0817d3b7aa4fc86215172febbf3d797a",
+          20
+        ],
+        [
+          "dabin_library/sources/세면대/아메리칸스탠다드 세면대 컨셉큐브 노출형 세면기 CCASF551.png",
+          "bfa97ab296da4f1dda5f4de3a861072fd0828e58",
+          134603
+        ],
+        [
+          "dabin_library/sources/세면대/아메리칸스탠다드 세면대 컨셉큐브 노출형 세면기 CCASF551.skp",
+          "8296a9548d93543f62ff00a70fc20809cae3b4bd",
+          917604
+        ],
+        [
+          "dabin_library/sources/세면대/아메리칸스탠다드 플랫 스퀘어 반다리 일체형 세면대 CCASF516.json",
+          "76a1c23b0817d3b7aa4fc86215172febbf3d797a",
+          20
+        ],
+        [
+          "dabin_library/sources/세면대/아메리칸스탠다드 플랫 스퀘어 반다리 일체형 세면대 CCASF516.png",
+          "73f16bc20ad7e47ffeedce318c5ab9b1cdb313bf",
+          134022
+        ],
+        [
+          "dabin_library/sources/세면대/아메리칸스탠다드 플랫 스퀘어 반다리 일체형 세면대 CCASF516.skp",
+          "89eb98405691e2e9c71f3c2efa3cb28b51c59640",
+          609288
+        ],
+        [
           "dabin_library/sources/세면대/아메리칸스탠다드 플랫라운드 일체형 반다리세면기 CCASF515.json",
-          "27fc704fe024046b538c166267557b76bf0b18dd",
-          11
+          "76a1c23b0817d3b7aa4fc86215172febbf3d797a",
+          20
         ],
         [
           "dabin_library/sources/세면대/아메리칸스탠다드 플랫라운드 일체형 반다리세면기 CCASF515.png",
-          "b4d1ca15d07cd5ee5946bc89eafa67598250a6cf",
-          34126
+          "205e3791dfedb144e23e5b5fb66da3e8f7df4e08",
+          131485
         ],
         [
           "dabin_library/sources/세면대/아메리칸스탠다드 플랫라운드 일체형 반다리세면기 CCASF515.skp",
@@ -1715,6 +1755,21 @@
           "dabin_library/sources/스위치/르그랑 아펠라 스위치 6구 화이트.skp",
           "95368799f56435dbabc59e471828875b204b619c",
           38249
+        ],
+        [
+          "dabin_library/sources/스프레이건/라우체 SP02 욕실스프레이건.json",
+          "054e524ecd0715f0d11ba500b9d8b81bb219c50e",
+          34
+        ],
+        [
+          "dabin_library/sources/스프레이건/라우체 SP02 욕실스프레이건.png",
+          "f6ffe7142cbb263a5194b7a530c6b39ed8fbe3ff",
+          144129
+        ],
+        [
+          "dabin_library/sources/스프레이건/라우체 SP02 욕실스프레이건.skp",
+          "5037541e0b0dc981d04edf66f96165ae51e06978",
+          904862
         ],
         [
           "dabin_library/sources/시스템에어컨/LG 휘센 1Way 거실용.json",
@@ -2298,8 +2353,8 @@
         ],
         [
           "dabin_library/sources/욕조수전/VIVANT 샤워욕조수전 VAR600 MS 비반트 슬라이드바 무광니켈 CA307MS.skp",
-          "d49d2ce9b59d3aeda8ab819ecfba6b8998af844e",
-          1842210
+          "0f2cef6e222518cce7064d8a1e54fc612735e800",
+          3244829
         ],
         [
           "dabin_library/sources/욕조수전/에떼르노 각도 조절 샤워 욕조 수전 샤워기수전 세트 E6-1005 ESSB-100 NB 슬라이드바.json",
@@ -2343,8 +2398,8 @@
         ],
         [
           "dabin_library/sources/욕조수전/젠다이 VIVANT 샤워욕조수전 VAR600 MS 비반트 슬라이드바 무광니켈 CA307MS.skp",
-          "9952f8bff07fc4514502b32d533e6351ee02f14f",
-          1880372
+          "95db8ccf5f2a07152ab336a84347dae96a5cedae",
+          3355876
         ],
         [
           "dabin_library/sources/욕조수전/젠다이 에떼르노 각도 조절 샤워 욕조 수전 샤워기수전 세트 E6-1005 ESSB-100 NB 슬라이드바.json",
@@ -2450,6 +2505,21 @@
           "dabin_library/sources/주방수전/VIVANT R4(BS).skp",
           "7b27eade1bad0ad71417d363ae7526eaff38437f",
           596420
+        ],
+        [
+          "dabin_library/sources/주방수전/에떼르노 무광 니켈 폭포수전 EK-6001NBM 6way.json",
+          "76a1c23b0817d3b7aa4fc86215172febbf3d797a",
+          20
+        ],
+        [
+          "dabin_library/sources/주방수전/에떼르노 무광 니켈 폭포수전 EK-6001NBM 6way.png",
+          "4293f99093aeda3cdffe10c43ae980f43ab607ea",
+          21404
+        ],
+        [
+          "dabin_library/sources/주방수전/에떼르노 무광 니켈 폭포수전 EK-6001NBM 6way.skp",
+          "84322c49f1c4cb785061af3fa3f6d3eb68ec5547",
+          629193
         ],
         [
           "dabin_library/sources/천장설비/삼미 원형 천장 스피커 230.json",
@@ -2827,6 +2897,36 @@
           119960
         ],
         [
+          "dabin_library/sources/콘센트/르그랑 아펠라 방우 콘센트 2구 가로형 화이트.json",
+          "76a1c23b0817d3b7aa4fc86215172febbf3d797a",
+          20
+        ],
+        [
+          "dabin_library/sources/콘센트/르그랑 아펠라 방우 콘센트 2구 가로형 화이트.png",
+          "18c6804bca26487e7db7eb9359bda15a98ab24d0",
+          166065
+        ],
+        [
+          "dabin_library/sources/콘센트/르그랑 아펠라 방우 콘센트 2구 가로형 화이트.skp",
+          "9d74e7c8fa705fb61b0c8c4e4c7c5d923233bd66",
+          56090
+        ],
+        [
+          "dabin_library/sources/콘센트/르그랑 아펠라 방우 콘센트 2구 세로형 화이트.json",
+          "76a1c23b0817d3b7aa4fc86215172febbf3d797a",
+          20
+        ],
+        [
+          "dabin_library/sources/콘센트/르그랑 아펠라 방우 콘센트 2구 세로형 화이트.png",
+          "519c205bdc1ba43081291b6770939a19416bb6d3",
+          164571
+        ],
+        [
+          "dabin_library/sources/콘센트/르그랑 아펠라 방우 콘센트 2구 세로형 화이트.skp",
+          "0f18ba409c36104fd3cabf3bee50baa716933699",
+          56404
+        ],
+        [
           "dabin_library/sources/해바라기 수전/비반트 무광니켈 해바라기샤워기 DOT N4001.json",
           "27fc704fe024046b538c166267557b76bf0b18dd",
           11
@@ -2838,8 +2938,8 @@
         ],
         [
           "dabin_library/sources/해바라기 수전/비반트 무광니켈 해바라기샤워기 DOT N4001.skp",
-          "5ad57674b6ee6e5057c0b7ebdef402742a458c7d",
-          2443925
+          "cafe53833fbcbc3ca90d812833ff0d94561129d4",
+          3416334
         ],
         [
           "dabin_library/sources/해바라기 수전/에떼르노 해바라기 수전.json",
@@ -2900,6 +3000,51 @@
           "dabin_library/sources/환풍기/힘펠 휴젠트 2.skp",
           "a34cf43261df6f92567a60ae4fa1fbb71ca53eb3",
           175249
+        ],
+        [
+          "dabin_library/sources/후드/하츠 침니 화이트 600용 후드 KCH-60WH.json",
+          "054e524ecd0715f0d11ba500b9d8b81bb219c50e",
+          34
+        ],
+        [
+          "dabin_library/sources/후드/하츠 침니 화이트 600용 후드 KCH-60WH.png",
+          "204cd1d878f582862d96727cfd900677eff4a6f0",
+          165639
+        ],
+        [
+          "dabin_library/sources/후드/하츠 침니 화이트 600용 후드 KCH-60WH.skp",
+          "37aad5f30cc5ff86ccacd37844ee85ed8ae7680e",
+          100270
+        ],
+        [
+          "dabin_library/sources/후드/하츠 침니 화이트 900용 후드.json",
+          "054e524ecd0715f0d11ba500b9d8b81bb219c50e",
+          34
+        ],
+        [
+          "dabin_library/sources/후드/하츠 침니 화이트 900용 후드.png",
+          "77f9485cd33671efeea62c7c5d94f70ca802bea8",
+          167333
+        ],
+        [
+          "dabin_library/sources/후드/하츠 침니 화이트 900용 후드.skp",
+          "b2acfbf3acfe71ae96c4a5ff742712a404cf32dc",
+          100709
+        ],
+        [
+          "dabin_library/sources/휴지걸이/비반트 휴지걸이 무광니켈 TC04BMS.json",
+          "76a1c23b0817d3b7aa4fc86215172febbf3d797a",
+          20
+        ],
+        [
+          "dabin_library/sources/휴지걸이/비반트 휴지걸이 무광니켈 TC04BMS.png",
+          "47404cfd3939773f363dacab4396d931fa6aaf43",
+          24036
+        ],
+        [
+          "dabin_library/sources/휴지걸이/비반트 휴지걸이 무광니켈 TC04BMS.skp",
+          "bc9e3a75df090656a903a5d44f6cabe1f968175c",
+          145099
         ],
         [
           "dabin_library/sources/휴지걸이/선반형 매립휴지걸이.json",
@@ -3075,8 +3220,8 @@
         ],
         [
           "dabin_light/main.rb",
-          "37b6cfb2f2e41e2fd63431172806f64a60f8a21a",
-          230332
+          "5b27b84eb91af97036c8287248d0c53f9310b2e6",
+          230792
         ],
         [
           "dabin_light/multi_m10.json",
@@ -3185,8 +3330,13 @@
         ],
         [
           "dabin_mirror/main.rb",
-          "49e070a5bbd0ca926de6f716503902af8e0bf815",
-          22654
+          "7508623a10142e6536ddd81bee2268d984c62871",
+          23937
+        ],
+        [
+          "dabin_mirror/tex/mirror.png",
+          "7f017e7b5bb920002ee4e5cbe390f968188331d6",
+          4516
         ]
       ]
     },
@@ -3291,8 +3441,8 @@
         ],
         [
           "dabin_proposal/main.rb",
-          "2b22be2be2d6ec23beb770efcdf1330e574abbbe",
-          315535
+          "9a1dd8ebdb41aca032f8cddd9448a2c648b85176",
+          325945
         ],
         [
           "dabin_proposal/scene.png",
