@@ -1920,6 +1920,14 @@ module DabinProposal
             fin_rgb[key] ||= info[1]
             next
           end
+          # 거울(거울 루비): 그 장면의 마감표에 '거울 | 거울 | 아치 거울 600 × 1500 · 8T' 한 줄로 적는다
+          if (gm = path[0...-1].find { |e| e.is_a?(Sketchup::Group) && e.attribute_dictionary('DabinMirror') })
+            lb = gm.get_attribute('DabinMirror', 'label').to_s
+            key = ['거울', lb.empty? ? '거울' : lb]
+            fin[key] += 1
+            fin_rgb[key] ||= [203, 218, 226]
+            next
+          end
           if owner
             prod[owner[0].entityID] = owner[1]
             if mat && %w[문 몰딩].include?(owner[1][0]) && mat.alpha.to_f > 0.98 && mat.display_name.to_s !~ /glass|유리|mirror|거울/i
@@ -3502,8 +3510,8 @@ module DabinProposal
       end
       fins = []; reuse = vis[:reuse].map { |n| ['', clean_reuse(n)] + spot.call([:n, n]) }
       vis[:fin].sort_by { |_, n| -n }.each do |(surf, mname), n|
-        if surf == '유리파티션'          # 유리파티션은 화면에 조금만 잡혀도 적는다
-          fins << { 'surf' => surf, 'kind' => '유리', 'name' => mname, 'rgb' => vis[:rgb][[surf, mname]] }
+        if surf == '유리파티션' || surf == '거울'          # 유리파티션 · 거울은 화면에 조금만 잡혀도 적는다
+          fins << { 'surf' => surf, 'kind' => (surf == '거울' ? '거울' : '유리'), 'name' => mname, 'rgb' => vis[:rgb][[surf, mname]] }
           next
         end
         next if n < (%w[걸레받이 몰딩].include?(surf) ? 1 : min)          # 걸레받이 · 몰딩은 가늘어서 화면에 조금만 잡혀도 적는다
