@@ -1,5 +1,5 @@
 {
-  "published": "2026-12-27 13:31",
+  "published": "2026-12-28 12:23",
   "plugins": [
     {
       "id": "dabin_appliance",
@@ -232,6 +232,11 @@
           "dabin_center/icons/dabin_lintel.png",
           "5b74313d4144659947c8fbfc12f80c7ffe844a0c",
           15941
+        ],
+        [
+          "dabin_center/icons/dabin_mirror.png",
+          "035a6f1b9a61f1a5a7452c9d24b13a6f88a39126",
+          13237
         ],
         [
           "dabin_center/icons/dabin_partition.png",
@@ -626,8 +631,8 @@
         ],
         [
           "dabin_finish/main.rb",
-          "c2b2d0323176719b48526c1e7c9329d2a1203fd0",
-          112814
+          "96e9ed00192f5bcc8c5ec7215c70ec9830f803ab",
+          120567
         ],
         [
           "dabin_finish/textures_1.pak",
@@ -768,8 +773,8 @@
         ],
         [
           "dabin_furniture/closet.rb",
-          "41af4b1ec07b2b4f9a52ca85cfed153520b25813",
-          170824
+          "0192c10ecb997e3a4284476d390f3102f5911830",
+          171034
         ],
         [
           "dabin_furniture/cursor.png",
@@ -798,8 +803,8 @@
         ],
         [
           "dabin_furniture/main.rb",
-          "6f190c0a5ddfa3dba04106bceb7df7d8e1bf04b2",
-          77123
+          "f5ab13f4eb371d7e45353b46a0ea3f168fa8039f",
+          77970
         ],
         [
           "dabin_furniture/parts.rb",
@@ -813,8 +818,8 @@
         ],
         [
           "dabin_furniture/plan.rb",
-          "d54cbf4b0a71864b2472dcc0081a3e18f31c99ce",
-          50731
+          "56d6e2f4255d27de5c3c7b7b61dc3d015a60764d",
+          59326
         ],
         [
           "dabin_furniture/sink/_lib.json",
@@ -1043,13 +1048,28 @@
         ],
         [
           "dabin_library/main.rb",
-          "8180a398fd29159e30711478c30b1042cb309a19",
-          85529
+          "3eaec5e7f27032af2834f04f16e66467ca98a51c",
+          105117
         ],
         [
           "dabin_library/sources/_renamed.json",
-          "3693258075ee2fa36bab79d72f364346a950620a",
-          22
+          "79d25c76ad8b7e6c0890d9a8689cce69dc7f6a36",
+          40
+        ],
+        [
+          "dabin_library/sources/거울/간접 LED 원형 거울 600.json",
+          "054e524ecd0715f0d11ba500b9d8b81bb219c50e",
+          34
+        ],
+        [
+          "dabin_library/sources/거울/간접 LED 원형 거울 600.png",
+          "3ad80ebb21255aa4d3a4bf041669548d8c3b91f1",
+          171319
+        ],
+        [
+          "dabin_library/sources/거울/간접 LED 원형 거울 600.skp",
+          "a882d0e03dfb07c4cd854ea9574847ad18766aa1",
+          241116
         ],
         [
           "dabin_library/sources/다운라이트/호른형 다운라이트 2인치 집중형 화이트.json",
@@ -1788,13 +1808,13 @@
         ],
         [
           "dabin_library/sources/식탁/일룸 블릭 세라믹 식탁 900폭 의자 2 세트 896x746x740.json",
-          "76a1c23b0817d3b7aa4fc86215172febbf3d797a",
-          20
+          "c151253796267cf55a88c488d994358b946808c2",
+          10
         ],
         [
           "dabin_library/sources/식탁/일룸 블릭 세라믹 식탁 900폭 의자 2 세트 896x746x740.png",
-          "07a7cb1c4a9a51fb928696edb8038be11315bfba",
-          26196
+          "3b23256bc1d4586f277c57d4c9bc794e589e22b2",
+          43240
         ],
         [
           "dabin_library/sources/식탁/일룸 블릭 세라믹 식탁 900폭 의자 2 세트 896x746x740.skp",
@@ -3144,6 +3164,33 @@
       ]
     },
     {
+      "id": "dabin_mirror",
+      "name": "거울",
+      "desc": "벽에 그려 둔 네모를 클릭하면 그 크기대로 거울을 만듭니다. 직각 · 아치 · 비정형(물결 · 조약돌 · 구름), 두께 8mm.",
+      "files": [
+        [
+          "dabin_mirror.rb",
+          "474aaa44ac35636af8ab74fb927a626793b71f0c",
+          1011
+        ],
+        [
+          "dabin_mirror/cursor.png",
+          "76654e9cc42be7ac1a3369bd7f605feefb1c4d76",
+          6917
+        ],
+        [
+          "dabin_mirror/icon.png",
+          "30b47f19ebe68dec33dd753b06539f27d84645d8",
+          11125
+        ],
+        [
+          "dabin_mirror/main.rb",
+          "49e070a5bbd0ca926de6f716503902af8e0bf815",
+          22654
+        ]
+      ]
+    },
+    {
       "id": "dabin_partition",
       "name": "유리파티션",
       "desc": "그려 둔 면을 고르고 누르면, 그 면 모양대로 유리파티션(벽·천장·바닥에 닿는 변에 ㄷ자 프레임 + 유리)을 만드는 도구",
@@ -3244,8 +3291,8 @@
         ],
         [
           "dabin_proposal/main.rb",
-          "45fc929ab4404a7e6df89683c23c1ff5fd0a4a16",
-          312841
+          "05bb63f8eccf8f5924847b9fc6b64246ee2d7a19",
+          314407
         ],
         [
           "dabin_proposal/scene.png",
@@ -3294,6 +3341,43 @@
           "dabin_purge/main.rb",
           "6cfa365fc16c5bf81d3dbf60e1bc8970449ceb98",
           2438
+        ]
+      ]
+    },
+    {
+      "id": "dabin_render",
+      "name": "dabin_render",
+      "desc": "",
+      "files": [
+        [
+          "dabin_render.rb",
+          "b88907ced0bff4b7d496dd7a93a6b8079249f6e8",
+          487
+        ],
+        [
+          "dabin_render/export.rb",
+          "1bb8bf6d7fd4c8d09aea89b47de20fb8bbb61626",
+          8
+        ],
+        [
+          "dabin_render/icon.png",
+          "608e8289cbfa8ba7f65aa806915f93ac80e8565b",
+          11567
+        ],
+        [
+          "dabin_render/main.rb",
+          "1bb8bf6d7fd4c8d09aea89b47de20fb8bbb61626",
+          8
+        ],
+        [
+          "dabin_render/web/index.html",
+          "1bb8bf6d7fd4c8d09aea89b47de20fb8bbb61626",
+          8
+        ],
+        [
+          "dabin_render/web/render.js",
+          "1bb8bf6d7fd4c8d09aea89b47de20fb8bbb61626",
+          8
         ]
       ]
     },
@@ -3560,8 +3644,8 @@
         ],
         [
           "dabin_tile_finish/jendai.rb",
-          "d35e54f9d504621d9ce54dc94106c661c5d7cea7",
-          16882
+          "c761878e4428205b4670abcfe0388be13b26ab44",
+          16987
         ],
         [
           "dabin_tile_finish/jendai24.png",
@@ -3585,8 +3669,8 @@
         ],
         [
           "dabin_tile_finish/jendai_panel.rb",
-          "e15a772e4869e16b2c77b7a14e1903435948fff2",
-          28989
+          "789081e3501dc766ab7bf452d46828460f0f4691",
+          29157
         ],
         [
           "dabin_tile_finish/join.rb",
