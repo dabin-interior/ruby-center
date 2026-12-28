@@ -108,6 +108,22 @@ module DabinMirror
       m
     end
 
+    # 거울 면 재질: 소스 보관함 욕실장(플랩장 · 슬라이드장)의 거울과 같은 것 — 밝은 은회색에 비스듬한 빛 번짐 무늬 (tex/mirror.png)
+    def self.glass(model)
+      m = model.materials['DB 거울'] || model.materials.add('DB 거울')
+      f = File.join(File.dirname(__FILE__), 'tex', 'mirror.png')
+      if m.texture.nil? && File.exist?(f)
+        m.color = Sketchup::Color.new(230, 230, 230)
+        m.texture = f
+        m.texture.size = [800.0 * MM, 800.0 * MM] if m.texture
+      elsif m.texture.nil?
+        m.color = Sketchup::Color.new(203, 218, 226)
+      end
+      m
+    rescue StandardError
+      mat(model, 'DB 거울', [203, 218, 226])
+    end
+
     # fr = { o: 네모의 왼쪽 아래 구석, right: 가로 방향, out: 방 쪽으로 나오는 방향 } (모두 모델 좌표)
     def self.build(model, fr, w, h, o)
       up = Geom::Vector3d.new(0, 0, 1)
@@ -125,11 +141,20 @@ module DabinMirror
       raise '거울 면을 만들지 못했습니다' unless face
       face.reverse! if face.normal % out < 0
       face.pushpull(o[:t] * MM)
-      glass = mat(model, 'DB 거울', [203, 218, 226])
+      glass = Builder.glass(model)
       edge = mat(model, 'DB 거울 단면', [128, 156, 160])
       ents.grep(Sketchup::Face).each do |f|
         f.material = f.normal.parallel?(out) ? glass : edge
         f.back_material = f.material
+        next unless f.material == glass && glass.texture
+        # 빛 번짐 무늬 한 장이 거울 전체(가로 × 세로)에 걸치게 놓는다 → 큰 거울에서도 무늬가 되풀이되지 않는다
+        d = f.normal % out > 0 ? o[:t] : 0.0
+        begin
+          f.position_material(glass, [at.call(0.0, 0.0, d), Geom::Point3d.new(0, 0, 0), at.call(w, 0.0, d), Geom::Point3d.new(1, 0, 0),
+                                      at.call(w, h, d), Geom::Point3d.new(1, 1, 0), at.call(0.0, h, d), Geom::Point3d.new(0, 1, 0)], true)
+        rescue StandardError
+          nil
+        end
       end
       # 둥근 테두리에서 벽 쪽으로 가는 모서리 선은 부드럽게 (선이 남지 않게). 직각 구석의 선만 남긴다
       back = outline.map { |u, v| at.call(u, v, 0.0) }
