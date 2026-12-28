@@ -431,11 +431,22 @@ module DabinFurniture
           return ip && ip.valid? ? Closet.read_set_leg(top, ip.position) : nil
         end
         return nil unless path.first.equal?(top) && defined?(Lower) && Lower.respond_to?(:read_made)
-        if top.get_attribute(DICT, 'kind') == 'set'      # 코너로 이어진 세트(한 덩어리): 마우스가 올라간 쪽 다리를 고친다
+        # 이미 만든 하부장은 위(상판)를 가리켰을 때만 고친다. 옆(문 쪽 · 옆판)을 가리키면 잡지 않는다.
+        kd = top.get_attribute(DICT, 'kind').to_s
+        if kd == 'set'      # 코너로 이어진 세트(한 덩어리): 옆에서는 아직 안 만든 다리(박스)만 잡는다
           ip = view.inputpoint(x, y)
           lb = ip && ip.valid? ? Lower.read_leg(model, top, ip.position) : nil
-          return lb && lb[:pendleg] ? trim_made(model, lb) : lb      # 아직 안 만든 다리: 먼저 만든 다리가 앞을 가린 쪽은 그 앞에서부터만 표시
+          return lb && lb[:pendleg] ? trim_made(model, lb) : nil      # 아직 안 만든 다리: 먼저 만든 다리가 앞을 가린 쪽은 그 앞에서부터만 표시
         end
+        if kd == 'top'      # 세트에 딸린 상판: 그 세트에서 마우스가 올라간 쪽 다리를 고친다
+          sid = top.get_attribute(DICT, 'of')
+          set = sid ? model.active_entities.grep(Sketchup::Group).find { |q| q.valid? && q.get_attribute(DICT, 'kind') == 'set' && q.get_attribute(DICT, 'sid') == sid } : nil
+          return nil unless set
+          ip = view.inputpoint(x, y)
+          lb = ip && ip.valid? ? Lower.read_leg(model, set, ip.position) : nil
+          return lb && lb[:pendleg] ? nil : lb
+        end
+        return nil if %w[lower island].include?(kd) && path.none? { |e| e.is_a?(Sketchup::Group) && e.name.to_s == '상판' }
         return Lower.read_made(model, top)
       end
       eye_dir = view.camera.direction.reverse
