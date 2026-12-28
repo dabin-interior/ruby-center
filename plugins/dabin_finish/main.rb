@@ -670,6 +670,111 @@ module DabinFinish
     end
   end
 
+  # ---------------------------------------------------------------
+  # 타일 무늬 넓히기: 묶음 안의 타일 그림은 몇 장(600각이면 4×4장)만 담은 한 장이라, 긴 벽에 입히면 같은 배열이 그 간격으로 되풀이되어 보인다.
+  #   그래서 타일을 처음 쓸 때 그 그림의 타일들을 낱장으로 잘라, 더 넓은 한 장(600각이면 7×7장)에 무작위로 섞어 놓고(좌우 · 상하로 뒤집기도 섞는다) 그 그림을 입힌다.
+  #   넓힌 그림은 임시 폴더에 한 번만 만들어 두고 다음부터는 그대로 쓴다 (묶음 파일은 그대로라 루비 용량은 늘지 않는다). 섞는 순서는 품번으로 정해져서 어느 컴퓨터에서나 같은 그림이 나온다.
+  module Wide
+    VER = 'w1'
+    BOTTOM_UP = false
+    # 줄 이름 => [원본 가로 장수, 세로 장수, 넓힌 가로 장수, 세로 장수, 타일 앞 줄눈 px, 타일 뒤 줄눈 px]   (넓힌 그림은 가로세로 4096px 을 넘지 않게)
+    LAY = { '300각' => [6, 6, 8, 8, 2, 3], '300×600' => [3, 6, 5, 10, 2, 2], '600각' => [4, 4, 7, 7, 1, 2],
+            '800각' => [3, 3, 5, 5, 1, 2], '600×1200' => [2, 4, 3, 7, 1, 2] }.freeze
+
+    def self.lay(p)
+      p[:tab] == '타일' && p[:tex].to_s.start_with?('JI_tile') && defined?(Sketchup::ImageRep) ? LAY[p[:line]] : nil
+    end
+
+    # 넓힌 그림 한 장의 실제 크기 (mm)
+    def self.size(p)
+      l = lay(p)
+      l ? [p[:size][0] * l[2] / l[0], p[:size][1] * l[3] / l[1]] : p[:size]
+    end
+
+    # 넓힌 그림 파일 경로 (없으면 만든다). 만들 수 없으면 nil — 그때는 원래 그림을 그대로 쓴다
+    def self.path(p)
+      l = lay(p)
+      return nil unless l
+      @bad ||= {}
+      return nil if @bad[p[:tex]]
+      src = Pak.path(p[:tex])
+      return nil unless src
+      out = File.join(File.dirname(src), "#{VER}_#{File.basename(src, '.*')}.jpg")
+      return out if File.exist?(out) && File.size(out) > 10_000
+      t0 = Time.now
+      build(src, out, l, p[:code].to_s)
+      DabinFinish.log("타일 무늬 넓힘: #{p[:code]} #{l[0]}×#{l[1]}장 → #{l[2]}×#{l[3]}장 (#{(Time.now - t0).round(2)}초)")
+      out
+    rescue StandardError => e
+      (@bad ||= {})[p[:tex]] = true
+      DabinFinish.log("타일 무늬 넓히기 오류: #{p[:code]} #{e.class}: #{e.message}")
+      nil
+    end
+
+    # 어느 칸에 원본의 어느 타일을 어떻게 뒤집어 놓을지: [[원본 번호, 좌우 뒤집기, 상하 뒤집기], …] (옆 · 위 칸과 같은 타일이 붙지 않게)
+    def self.plan(n, mc, mr, seed)
+      rnd = Random.new(seed.bytes.each_with_index.sum { |x, i| x * (i + 7) })
+      bag = []
+      grid = []
+      mr.times do |r|
+        mc.times do |c|
+          k = nil
+          30.times do
+            bag = (0...n).to_a.shuffle(random: rnd) if bag.empty?
+            k = bag.pop
+            near = [(c > 0 ? grid[-1][0] : nil), (r > 0 ? grid[-mc][0] : nil)]
+            break unless near.include?(k)
+            bag.unshift(k)
+            bag = bag.shuffle(random: rnd)
+          end
+          grid << [k, rnd.rand(2) == 1, rnd.rand(2) == 1]
+        end
+      end
+      grid
+    end
+
+    def self.build(src, out, l, seed)
+      nc, nr, mc, mr, g0, g1 = l
+      ir = Sketchup::ImageRep.new(src)
+      w = ir.width; h = ir.height; b = ir.bits_per_pixel / 8
+      raise "색 깊이 #{ir.bits_per_pixel}" unless [3, 4].include?(b)
+      cw = w / nc; ch = h / nr
+      raise "그림 크기 #{w}×#{h}" unless cw * nc == w && ch * nr == h
+      stride = w * b + ir.row_padding
+      data = ir.data
+      raise '그림 자료 길이' if data.bytesize < stride * (h - 1) + w * b
+      rows = Array.new(h) { |y| data.byteslice(y * stride, w * b) }
+      rows.reverse! if BOTTOM_UP                       # 아래 계산은 그림의 위에서 아래 순서로 한다
+      grid = plan(nc * nr, mc, mr, seed)
+      tw = cw - g0 - g1; th = ch - g0 - g1             # 타일 부분 (줄눈은 제자리에 두고 타일만 뒤집는다)
+      fmt = "a#{b}" * tw
+      flip = {}
+      outrows = []
+      mr.times do |r|
+        cells = grid[r * mc, mc]
+        ch.times do |y|
+          line = cells.map do |k, fh, fv|
+            sr = k / nc; sc = k % nc
+            sy = fv && y >= g0 && y < g0 + th ? g0 + th - 1 - (y - g0) : y
+            row = rows[sr * ch + sy]
+            if fh
+              flip[[sr * ch + sy, sc]] ||= row.byteslice(sc * cw * b, g0 * b) + row.byteslice((sc * cw + g0) * b, tw * b).unpack(fmt).reverse.join + row.byteslice((sc * cw + g0 + tw) * b, g1 * b)
+            else
+              row.byteslice(sc * cw * b, cw * b)
+            end
+          end
+          outrows << line.join
+        end
+      end
+      outrows.reverse! if BOTTOM_UP
+      big = Sketchup::ImageRep.new
+      big.set_data(cw * mc, ch * mr, b * 8, 0, outrows.join)
+      big.save_file(out)
+      raise '저장 실패' unless File.exist?(out) && File.size(out) > 10_000
+      out
+    end
+  end
+
   # 무광으로: 빛이 반사되어 번들거리지 않게 (스케치업 2025 부터 있는 설정 — 없는 버전에서는 아무것도 하지 않는다)
   def self.matte(m)
     return unless m.respond_to?(:roughness_enabled=)
@@ -689,21 +794,27 @@ module DabinFinish
   def self.material_make(model, p)
     name = mat_name(p)
     m = model.materials[name]
-    stamp = Pak.stamp(p[:tex])
+    stamp = Pak.stamp(p[:tex]).to_s
+    wstamp = Wide.lay(p) ? stamp + Wide::VER : nil        # 타일은 넓힌 그림(무작위로 섞은 것)을 쓴다 — 표시가 다르므로 전에 입힌 재질도 다음에 고를 때 넓힌 그림으로 바뀐다
+    cur = m && m.texture ? m.get_attribute(DICT, 'stamp').to_s : nil
     # 텍스처 파일이 새로 바뀌었으면 기존 재질도 새 그림으로 다시 읽는다
-    if m && m.texture && m.get_attribute(DICT, 'stamp').to_s == stamp.to_s
+    if cur && (wstamp ? cur == wstamp : cur == stamp)
       # 그림은 그대로인데 한 장 크기만 바뀐 제품(타일 간격을 300·600 으로 맞춘 것 등)은 크기만 다시 맞춘다
-      want = [p[:size][0] * MM, p[:size][1] * MM]
+      sz = wstamp ? Wide.size(p) : p[:size]
+      want = [sz[0] * MM, sz[1] * MM]
       m.texture.size = want if (m.texture.width - want[0]).abs > 0.01 || (m.texture.height - want[1]).abs > 0.01
       return m
     end
+    wf = wstamp ? Wide.path(p) : nil                      # 넓힌 그림을 만들 수 없으면 원래 그림 그대로
+    return m if cur && cur == stamp && wstamp && !wf       # 넓히지 못했고 이미 원래 그림이 입혀져 있으면 그대로 둔다
     m ||= model.materials.add(name)
     m.color = Sketchup::Color.new(*p[:color])
-    tf = Pak.path(p[:tex])
+    tf = wf || Pak.path(p[:tex])
     if tf
+      sz = wf ? Wide.size(p) : p[:size]
       m.texture = tf
-      m.texture.size = [p[:size][0] * MM, p[:size][1] * MM]
-      m.set_attribute(DICT, 'stamp', stamp.to_s) # 숫자가 커서 글자로 저장
+      m.texture.size = [sz[0] * MM, sz[1] * MM]
+      m.set_attribute(DICT, 'stamp', wf ? wstamp : stamp) # 숫자가 커서 글자로 저장
     end
     m
   end
@@ -1326,10 +1437,47 @@ module DabinFinish
       end
     end
 
+    # 타일 루비로 만든 묶음(타일·젠다이 마감)이나 그 안의 덩어리(바닥 타일 · 벽 타일 · 젠다이)를 기본 색으로 눌렀을 때: 입혀 둔 타일을 벗겨 처음 상태로 돌린다.
+    #   타일 묶음은 칠한 뒤에도 묶음 자체의 색은 비어 있어서(안의 덩어리와 면에 입힌다), 스케치업 페인트통의 기본 색으로는 바뀌는 것이 없어 벗겨지지 않는다.
+    TILE_PREF = 'TileEntry_v1' unless defined?(TILE_PREF)
+    def self.wipe_tile(model, p)
+      tf = defined?(::Dabin::TileFinish) ? ::Dabin::TileFinish : nil
+      return unless tf && tf.respond_to?(:finish_master?) && p.is_a?(Sketchup::Group)
+      targets = if tf.finish_master?(p)
+                  [p] + p.entities.grep(Sketchup::Group)
+                elsif p.parent.is_a?(Sketchup::ComponentDefinition) && p.parent.group? && p.parent.instances.any? { |i| tf.finish_master?(i) }
+                  [p]
+                end
+      return unless targets
+      painted = lambda { |g| g.entities.grep(Sketchup::Face).select { |f| f.get_attribute(TILE_PREF, 'pm') } }
+      return unless targets.any? { |g| (!g.equal?(p) || !tf.finish_master?(p)) && g.material } || targets.any? { |g| !painted.call(g).empty? }
+      @busy = true
+      model.start_operation('타일 색 빼기', true, false, true)
+      n = 0
+      targets.each do |g|
+        g.material = nil if g.material
+        painted.call(g).each do |f|
+          f.material = nil
+          f.delete_attribute(TILE_PREF, 'pm')
+          f.delete_attribute(TILE_PREF, 'pr')
+          n += 1
+        end
+      end
+      model.commit_operation
+      DabinFinish.log("타일 색 빼기: #{p.name} (덩어리 #{targets.size} · 면 #{n})")
+      Sketchup.status_text = "타일 색을 뺐습니다: #{p.name}"
+    rescue StandardError => e
+      model.abort_operation
+      DabinFinish.log("타일 색 빼기 오류: #{e.class}: #{e.message} | #{(e.backtrace || []).first(3).join(' | ')}")
+    ensure
+      @busy = false
+    end
+
     def self.refine(model, pre)
       p = pre[:p]
       return unless p.valid?
       cur = model.materials.current
+      return wipe_tile(model, p) if cur.nil?          # 기본 색(색 없음)으로 눌렀다: 타일 묶음이면 입혀 둔 타일을 벗긴다
       return unless cur && p.material == cur
       chain = pre[:path][pre[:depth]..-1].select { |e| box?(e) && e.valid? }
       furn = chain.find { |e| e.get_attribute('DabinFurniture', 'kind') }
