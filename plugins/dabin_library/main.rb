@@ -554,6 +554,7 @@ module DabinLibrary
     STICK_BACK = /걸이|벽등|월패드|콘센트|스위치|욕조수전|해바라기|거울|액자|시계|선반/.freeze unless defined?(STICK_BACK)
     def self.stick(tab, name)
       return :top if memo(tab, name)['below']
+      return :center if memo(tab, name)['center']          # 벽에 붙이되 마우스 자리가 소스의 가운데 (불빛이 번지는 거울처럼 테두리 밖으로 그림이 더 나간 것)
       return :back if tab.to_s =~ STICK_BACK
       nil
     end
@@ -601,7 +602,7 @@ module DabinLibrary
       return frame_top(defn, p, n, back) if n && stick == :top
       return frame_flat(defn, p, n, back, embed, rec) if n && rec && n.z.abs >= 0.3
       # 벽에 붙이는 소스(:back)를 바닥·천장 같은 면에 대면: 뒷면이 그 면에 붙는다 (세워서 저장된 것만 — 눕혀 저장된 것은 원래 바닥에 놓인 모양 그대로)
-      return frame_flat(defn, p, n, back, 0.0, { back: back % 4 }) if n && !rec && stick == :back && n.z.abs >= 0.3 && back % 8 < 4
+      return frame_flat(defn, p, n, back, 0.0, { back: back % 4 }) if n && !rec && (stick == :back || stick == :center) && n.z.abs >= 0.3 && back % 8 < 4
       up = Geom::Vector3d.new(0, 0, 1)
       if n
         into = Geom::Vector3d.new(-n.x, -n.y, 0); into.normalize!
@@ -624,11 +625,13 @@ module DabinLibrary
       di = cs.map { |q| Geom::Vector3d.new(q.x, q.y, q.z) % into }
       dz = cs.map { |q| q.z.to_f }
       pu = Geom::Vector3d.new(p.x, p.y, p.z) % right; pi = Geom::Vector3d.new(p.x, p.y, p.z) % into
-      shift = Geom::Vector3d.linear_combination(pu - du.min, right, pi - (di.max - embed), into)
+      ctr = n && stick == :center
+      shift = Geom::Vector3d.linear_combination(pu - (ctr ? (du.min + du.max) / 2.0 : du.min), right, pi - (di.max - embed), into)
       # 높이: 보통은 소스의 맨 아래를 가리킨 점에 맞춘다.
       # 천장 면에 댔을 때는 소스를 만들 때 잡아 둔 기준면(z = 0)을 천장 면에 맞춘다: 환풍기처럼 천장 아래로 내려오는 것은 내려오고, 다운라이트처럼 속으로 들어가는 것은 들어간다.
       base = dz.min
       base = [[0.0, dz.min].max, dz.max].min if ceil && !n && back % 8 < 4
+      base = (dz.min + dz.max) / 2.0 if ctr
       shift = shift + Geom::Vector3d.new(0, 0, p.z.to_f - base)
       tr = Geom::Transformation.translation(shift) * rot
       { tr: tr, into: into, right: right, up: up, corners: (0..7).map { |i| b.corner(i).transform(tr) } }
@@ -1058,6 +1061,219 @@ module DabinLibrary
       [inst, holes]
     end
 
+    # 욕실장을 젠다이에 맞춰 넣기.
+    #   젠다이(타일 루비가 만든 것) 위쪽 벽에 마우스를 올리면: 쓸 수 있는 길이에서 양쪽 30씩(모두 60) 뺀 길이로 욕실장을 맞춘다.
+    #   쓸 수 있는 길이 = 젠다이 길이. 롱젠다이는 샤워공간(750, 바닥까지 내려오는 쪽)을 뺀다.
+    #   길이가 늘고 주는 것: 플랩장(통째로) · 복합 플랩장(거울 문 쪽만) · 슬라이드장(문 두 짝이 똑같이). 나머지 욕실장은 젠다이에 맞추지 않는다 (마우스 자리에 원래 길이 그대로)
+    module Fit
+      JD = 'DABIN_Jendai_v1' unless defined?(JD)
+      SIDE = 30.0 unless defined?(SIDE)            # 욕실장 양옆에 남기는 틈 (mm)
+      SHOWER = 750.0 unless defined?(SHOWER)       # 롱젠다이에서 빼는 샤워공간 (mm)
+      # 소스의 가로(x, mm) 어디부터 얼마만큼 따라 움직이는가: [[이 자리부터, 늘어난 길이의 몇 배만큼 옮김], …]
+      CUTS = {
+        '플랩장'      => [[600.0, 1.0]],                 # 가운데에서 갈라 오른쪽이 따라간다 = 통째로 늘어난다
+        '복합 플랩장' => [[972.0, 1.0]],                 # 왼쪽 칸(445)은 그대로, 오른쪽 거울 문만 늘어난다
+        '슬라이드장'  => [[300.0, 0.5], [900.0, 1.0]]    # 문 두 짝이 절반씩 늘어난다 (가운데 부속은 절반만큼, 오른쪽 끝 부속은 전부 옮김)
+      }.freeze unless defined?(CUTS)
+      SHORTEST = { '플랩장' => 300.0, '복합 플랩장' => 750.0, '슬라이드장' => 600.0 }.freeze unless defined?(SHORTEST)
+
+      def self.cabinet?(tab)
+        tab.to_s.include?('욕실장')
+      end
+
+      # 모델 안의 젠다이들 → [[묶음, 모델 좌표로 가는 변환], …]
+      def self.jendais(model)
+        out = []
+        walk = lambda do |ents, tr, depth|
+          ents.grep(Sketchup::Group).each do |g|
+            next unless g.valid? && !g.hidden? && g.layer.visible?
+            t = tr * g.transformation
+            out << [g, t] if g.get_attribute(JD, 'dims')
+            walk.call(g.entities, t, depth + 1) if depth < 2
+          end
+        end
+        walk.call(model.entities, Geom::Transformation.new, 0)
+        out
+      end
+
+      # 벽 위의 점 p (방 쪽을 보는 면 방향 n) 아래에 젠다이가 있으면 → 쓸 수 있는 구간의 양 끝 (모델 좌표) 과 정보
+      def self.find(model, p, n)
+        best = nil
+        jendais(model).each do |g, t|
+          d = g.get_attribute(JD, 'dims')
+          next unless d.is_a?(Array) && d.size >= 6
+          len = d[0].to_f; hgt = d[1].to_f
+          u = t.xaxis; out = t.yaxis
+          next if u.length.to_f < 1.0e-9 || out.length.to_f < 1.0e-9
+          u.normalize!; out.normalize!
+          next if (n % out).abs < 0.95
+          s = t.origin
+          v = p - s
+          along = v % u; dist = v % out
+          next if along < -1.0 * MM || along > len + 1.0 * MM
+          next if dist.abs > 30.0 * MM                       # 젠다이가 붙은 그 벽 면 위 (타일 두께만큼의 차이는 봐준다)
+          next if p.z.to_f < s.z.to_f + hgt - 1.0 * MM         # 젠다이 윗면보다 위
+          next if best && best[:dist] <= dist.abs
+          a = 0.0; b = len
+          margins = g.get_attribute(JD, 'cap_margins')
+          long = g.get_attribute(JD, 'long') ? true : false
+          # 표시가 없는 예전 젠다이: 벽 끝에서 끝까지 꽉 찬 것(양 끝이 벽에 닿은 것)을 롱젠다이로 본다
+          long ||= margins.is_a?(Array) && margins.size == 2 && margins.all? { |m| m.to_f.abs < 1.0e-6 } && len > (SHOWER + 350.0) * MM
+          if long
+            sw = g.get_attribute(JD, 'shower').to_f
+            sw = SHOWER * MM if sw <= 0
+            if len - sw > 350.0 * MM
+              d[5].to_s == '오른쪽' ? (b -= sw) : (a += sw)          # 바닥까지 내려오는 쪽 = 샤워공간
+            else
+              long = false
+            end
+          end
+          best = { dist: dist.abs, a: s.offset(u, a + 1.0e-9), b: s.offset(u, b), long: long, len: (b - a) / MM, total: len / MM }
+        end
+        best
+      rescue StandardError => e
+        DabinLibrary.log("젠다이 찾기 오류: #{e.class}: #{e.message}")
+        nil
+      end
+
+      # 젠다이용 욕조수전: 마우스가 젠다이(앞면·윗면)나 그 위 벽에 있으면 → 그 젠다이 (벽 면 위의 시작점 s, 길이 방향 u, 방 쪽 out, 윗면 높이 top, 샤워공간 구간)
+      def self.near(model, p)
+        best = nil
+        jendais(model).each do |g, t|
+          d = g.get_attribute(JD, 'dims')
+          next unless d.is_a?(Array) && d.size >= 6
+          len = d[0].to_f; hgt = d[1].to_f; dep = d[2].to_f
+          u = t.xaxis; out = t.yaxis
+          next if u.length.to_f < 1.0e-9 || out.length.to_f < 1.0e-9
+          u.normalize!; out.normalize!
+          s = t.origin
+          v = p - s
+          along = v % u; dist = v % out
+          next if along < -1.0 * MM || along > len + 1.0 * MM
+          next if dist < -30.0 * MM || dist > dep + 30.0 * MM
+          next if p.z.to_f < s.z.to_f - 1.0 * MM
+          next if best && best[:dist] <= dist.abs
+          margins = g.get_attribute(JD, 'cap_margins')
+          long = g.get_attribute(JD, 'long') ? true : false
+          long ||= margins.is_a?(Array) && margins.size == 2 && margins.all? { |m| m.to_f.abs < 1.0e-6 } && len > (SHOWER + 350.0) * MM
+          shower = nil
+          if long
+            sw = g.get_attribute(JD, 'shower').to_f
+            sw = SHOWER * MM if sw <= 0
+            shower = (d[5].to_s == '오른쪽' ? [len - sw, len] : [0.0, sw]) if len - sw > 350.0 * MM
+          end
+          best = { dist: dist.abs, s: s, u: u, out: out, len: len, dep: dep, top: s.z.to_f + hgt, shower: shower }
+        end
+        best
+      rescue StandardError => e
+        DabinLibrary.log("젠다이 찾기 오류: #{e.class}: #{e.message}")
+        nil
+      end
+
+      # 젠다이 앞에 놓인 욕조 → 젠다이 길이 방향으로 본 욕조의 가운데 (없으면 nil)
+      def self.tub_center(model, jd)
+        hit = nil
+        walk = lambda do |ents, tr, depth|
+          ents.each do |e|
+            next unless (e.is_a?(Sketchup::Group) || e.is_a?(Sketchup::ComponentInstance)) && e.valid? && !e.hidden? && e.layer.visible?
+            t = tr * e.transformation
+            df = e.definition
+            nm = "#{e.name} #{df.name} #{e.get_attribute(DICT, 'src') || df.get_attribute(DICT, 'src')}"
+            if nm.include?('욕조') && !nm.include?('수전')
+              b = df.bounds
+              cs = (0..7).map { |i| b.corner(i).transform(t) - jd[:s] }
+              al = cs.map { |v| v % jd[:u] }; ds = cs.map { |v| v % jd[:out] }
+              lo = [al.min, 0.0].max; hi = [al.max, jd[:len]].min
+              next if hi - lo < 300.0 * MM                                             # 젠다이와 나란히 겹쳐 있어야 한다
+              next if ds.min > jd[:dep] + 300.0 * MM || ds.max < jd[:dep]            # 젠다이 바로 앞
+              next if cs.map(&:z).min + jd[:s].z.to_f > jd[:top]
+              hit = [ds.min, (al.min + al.max) / 2.0] if hit.nil? || ds.min < hit[0]
+              next
+            end
+            walk.call(df.entities, t, depth + 1) if depth < 1 && df.group?
+          end
+        end
+        walk.call(model.entities, Geom::Transformation.new, 0)
+        hit && hit[1]
+      rescue StandardError => e
+        DabinLibrary.log("욕조 찾기 오류: #{e.class}: #{e.message}")
+        nil
+      end
+
+      def self.factor(x, cuts)
+        f = 0.0
+        cuts.each { |cx, cf| f = cf if x >= cx }
+        f
+      end
+
+      # 넣은 욕실장(inst)의 길이를 target(mm)로 바꾼다. 소스의 가로(x) 방향으로, 정해 둔 자리 뒤쪽만 따라 움직인다 → 테두리·부속의 굵기는 그대로다
+      def self.stretch(inst, target, cuts)
+        # 보관함에서 불러온 원본 소스는 그대로 두고, 이 욕실장만의 사본을 만들어 그것을 늘린다
+        # (이 소스를 처음 넣었을 때는 make_unique 가 사본을 만들지 않으므로, 잠깐 하나 더 놓았다가 지운다)
+        tmp = inst.parent.entities.add_instance(inst.definition, inst.transformation)
+        inst.make_unique
+        tmp.erase!
+        defn = inst.definition
+        b0 = defn.bounds
+        size0 = [b0.height.to_f, b0.depth.to_f]
+        x0 = defn.bounds.min.x.to_f
+        delta = target * MM - defn.bounds.width.to_f
+        return 0.0 if delta.abs < 0.5 * MM
+        tol = 0.5
+        # base = 이 묶음이 이미 통째로 옮겨진 만큼 (배수). 속의 점은 그보다 더 가야 하는 만큼만 옮긴다
+        walk = lambda do |ents, tr, base|
+          vs = []; vecs = []
+          # 옮길 만큼을 그 묶음 안의 좌표로 바꾼다. 점을 옮겨서 뺀다 — 크기가 바뀐 채 들어 있는 묶음(변환에 배율이 든 것)은 방향(벡터)을 바로 바꾸면 값이 틀어진다
+          # 변환을 직접 풀어서 구한다 (크기가 바뀐 채 들어 있는 묶음 — 변환에 배율이 든 것 — 은 스케치업의 벡터 변환·역변환 값이 틀어지는 일이 있다)
+          m = tr.to_a
+          ax = [m[0], m[1], m[2]]; ay = [m[4], m[5], m[6]]; az = [m[8], m[9], m[10]]; sw = m[15].to_f
+          cross = lambda { |p1, p2| [p1[1] * p2[2] - p1[2] * p2[1], p1[2] * p2[0] - p1[0] * p2[2], p1[0] * p2[1] - p1[1] * p2[0]] }
+          cyz = cross.call(ay, az); czx = cross.call(az, ax); cxy = cross.call(ax, ay)
+          det = ax[0] * cyz[0] + ax[1] * cyz[1] + ax[2] * cyz[2]
+          raise '묶음의 변환을 풀 수 없습니다' if det.abs < 1.0e-12
+          local = lambda do |_root_pt, f|
+            d = delta * f * sw
+            Geom::Vector3d.new(d * cyz[0] / det, d * czx[0] / det, d * cxy[0] / det)
+          end
+          # 호·원은 낱선으로 풀어 놓고 옮긴다 (호의 점을 옮기면 스케치업이 호 전체의 크기를 바꿔 버려서 모양이 틀어진다)
+          ents.grep(Sketchup::Edge).each { |e| e.explode_curve if e.valid? && e.curve }
+          ents.grep(Sketchup::Edge).flat_map(&:vertices).uniq.each do |v|
+            rp = v.position.transform(tr)
+            f = factor((rp.x.to_f - x0) / MM, cuts) - base
+            next if f.abs < 1.0e-9
+            vs << v
+            vecs << local.call(rp, f)
+          end
+          ents.transform_by_vectors(vs, vecs) unless vs.empty?
+          ents.to_a.each do |e|
+            next unless e.valid? && (e.is_a?(Sketchup::Group) || e.is_a?(Sketchup::ComponentInstance))
+            t = tr * e.transformation
+            b = e.definition.bounds
+            xs = (0..7).map { |i| (b.corner(i).transform(t).x.to_f - x0) / MM }
+            lo = xs.min; hi = xs.max
+            if cuts.any? { |cx, _| cx > lo + tol && cx < hi - tol }
+              # 걸쳐 있는 것: 왼쪽 끝이 가야 하는 만큼은 통째로 옮기고, 속으로 들어가 나머지 점만 더 옮긴다
+              # (같은 것을 여러 번 쓴 묶음은 따로 떼어서. 속의 점을 전부 한꺼번에 옮기면 모양이 틀어지는 일이 있어서 이렇게 나눈다)
+              e.make_unique
+              f0 = factor(lo + tol, cuts)
+              e.transform!(Geom::Transformation.translation(local.call(nil, f0 - base))) if (f0 - base).abs > 1.0e-9
+              walk.call(e.definition.entities, t, f0)
+            else
+              f = factor((lo + hi) / 2.0, cuts) - base          # 한쪽에 통째로 들어 있는 것: 통째로 옮긴다
+              e.transform!(Geom::Transformation.translation(local.call(nil, f))) if f.abs > 1.0e-9
+            end
+          end
+        end
+        walk.call(defn.entities, Geom::Transformation.new, 0.0)
+        defn.invalidate_bounds
+        b1 = defn.bounds          # 길이만 바뀌어야 한다 — 깊이·높이가 달라졌으면 잘못 늘어난 것이니 넣기를 되돌린다
+        if (b1.width.to_f - target * MM).abs > 1.0 * MM || (b1.height.to_f - size0[0]).abs > 1.0 * MM || (b1.depth.to_f - size0[1]).abs > 1.0 * MM
+          raise "욕실장 길이를 바꾸다 모양이 틀어졌습니다 (#{(b1.width / MM).round} × #{(b1.height / MM).round} × #{(b1.depth / MM).round})"
+        end
+        delta / MM
+      end
+    end
+
     class Tool
       @@cursor = nil unless defined?(@@cursor)
 
@@ -1071,6 +1287,9 @@ module DabinLibrary
         # (Tab 이 '눕힌 채 벽에 붙이는 자세'(0~3)까지 돌고 그 값이 저장돼서, 한 번 잘못 눌린 소스는 그 뒤로 계속 벽에서 가로로 튀어나온 채 나왔다)
         @lying = !@rec && (b0 = @defn.bounds) && DabinLibrary.bar_lying?(b0.width.to_f, b0.height.to_f, b0.depth.to_f) ? true : false          # 봉 모양만 (식탁처럼 넓고 낮은 가구는 해당 없음)
         @back = 4 if @lying && @back < 4
+        # 바닥에 놓는 가구(식탁·침대·소파 등)는 세워 붙이는 자세(5~8)가 없다 — Tab 은 놓인 채로 방향만 돌린다
+        @floor = !@rec && !@stick && !@lying && tab.to_s =~ /식탁|침대|소파|쇼파|의자|테이블|책상|협탁/ && tab.to_s !~ /등\z/ ? true : false
+        @back %= 4 if @floor
       end
 
       # 매립형이 아닌 소스의 첫 방향: 저장된 그대로 세워서, 저장할 때의 뒤쪽(y가 큰 쪽)을 벽에 붙인다.
@@ -1097,7 +1316,7 @@ module DabinLibrary
       end
 
       def help
-        Sketchup.status_text = "소스 보관함 — #{@name}: #{@stick ? '벽·천장·바닥 어디든 닿은 면에 붙습니다' : '벽 면에 대면 벽 앞으로 붙습니다'}#{@rec ? ' (매립형: 벽·상판 등 닿은 면 속으로 몸통이 들어가고 그 면을 뚫습니다)' : ''}. 클릭 = 넣기 · Tab = 방향 바꾸기 (지금 #{@back + 1}/8, 1~4 세운 채 돌리기 · 5~8 눕혀 저장된 것 세워 붙이기) · Esc/스페이스 = 그만"
+        Sketchup.status_text = "소스 보관함 — #{@name}: #{@stick ? '벽·천장·바닥 어디든 닿은 면에 붙습니다' : '벽 면에 대면 벽 앞으로 붙습니다'}#{@rec ? ' (매립형: 벽·상판 등 닿은 면 속으로 몸통이 들어가고 그 면을 뚫습니다)' : ''}. 클릭 = 넣기 · Tab = 방향 바꾸기 (#{@floor ? "지금 #{@back + 1}/4" : "지금 #{@back + 1}/8, 1~4 세운 채 돌리기 · 5~8 눕혀 저장된 것 세워 붙이기"}) · Esc/스페이스 = 그만"
       end
 
       def onSetCursor
@@ -1134,13 +1353,97 @@ module DabinLibrary
             return @fr = sn
           end
         end
+        # 젠다이용 욕조수전: 젠다이나 그 위 벽에 대면 벽에 붙고, 욕조 가운데(없으면 샤워공간 · 젠다이 가운데)에 온다
+        if !@rec && @tab.to_s.include?('욕조수전') && @name.to_s.include?('젠다이') && (fj = faucet_on_jendai(view))
+          @fit = nil; @gaps = nil
+          @wall = fj[:jd][:out]
+          return @fr = fj
+        end
         @wall = n
         @fr = Place.frame(@defn, @ip.position, n, @back, (n && @rec) ? @rec[:embed] : 0.0, @rec, @ceil, @stick)
+        @fit = nil
+        fit_to_jendai(view, n) if n && !@rec && n.z.abs < 0.3 && @back % 8 < 4 && Fit.cabinet?(@tab)
         @gaps = gaps(view, @ip.position, n)
       rescue StandardError => e
         DabinLibrary.log("자리 찾기 오류: #{e.class}: #{e.message}")
         @fr = nil
         @gaps = nil
+      end
+
+      FAUCET_DROP = 170.0 unless defined?(FAUCET_DROP)          # 젠다이 윗면에서 수전 기준점(몸통 가운데)까지 내려오는 길이 (mm)
+
+      def faucet_on_jendai(view)
+        jd = Fit.near(view.model, @ip.position)
+        return nil unless jd
+        tub = Fit.tub_center(view.model, jd)
+        c, label = if tub then [tub, '욕조 가운데']
+                   elsif jd[:shower] then [(jd[:shower][0] + jd[:shower][1]) / 2.0, '샤워공간 가운데']
+                   else [jd[:len] / 2.0, '젠다이 가운데'] end
+        w = jd[:s].offset(jd[:u], c + 1.0e-9)
+        p0 = Geom::Point3d.new(w.x, w.y, jd[:top])
+        fr = Place.frame(@defn, p0, jd[:out], @back, 0.0, nil, false, @stick)
+        right = fr[:right]; into = fr[:into]
+        dot = lambda { |q, v| Geom::Vector3d.new(q.x, q.y, q.z) % v }
+        us = fr[:corners].map { |q| dot.call(q, right) }
+        dx = dot.call(p0, right) - (us.min + us.max) / 2.0
+        oz = fr[:tr].origin.z.to_f
+        # 젠다이 앞면보다 벽 쪽에 있는 부분(슬라이드바 · 호스)은 젠다이 윗면 위에 있어야 한다
+        @low ||= {}
+        key = [@back, (jd[:dep] / MM).round]
+        unless @low.key?(key)
+          lim = dot.call(p0, into) - jd[:dep] + 5.0 * MM
+          low = nil
+          walk = lambda do |ents, tr|
+            ents.each do |e|
+              if e.is_a?(Sketchup::Edge)
+                [e.start, e.end].each do |vx|
+                  q = vx.position.transform(tr)
+                  low = q.z.to_f if dot.call(q, into) > lim && (low.nil? || q.z.to_f < low)
+                end
+              elsif e.is_a?(Sketchup::Group) || e.is_a?(Sketchup::ComponentInstance)
+                walk.call(e.definition.entities, tr * e.transformation)
+              end
+            end
+          end
+          walk.call(@defn.entities, fr[:tr])
+          @low[key] = low ? low - oz : nil
+        end
+        drop = FAUCET_DROP * MM
+        drop = [drop, @low[key] - 10.0 * MM].min if @low[key]
+        mv = Geom::Transformation.translation(Geom::Vector3d.new(right.x * dx, right.y * dx, jd[:top] - drop - oz))
+        { tr: mv * fr[:tr], into: into, right: right, up: fr[:up], corners: fr[:corners].map { |q| q.transform(mv) }, jd: jd, label: "#{label} · 젠다이 벽에 붙임" }
+      rescue StandardError => e
+        DabinLibrary.log("젠다이 수전 자리 오류: #{e.class}: #{e.message}")
+        nil
+      end
+
+      # 욕실장: 마우스 아래(같은 벽)에 젠다이가 있으면 그 길이에 맞춘 자리와 길이를 잡는다 (@fit). 높이는 마우스 높이 그대로
+      def fit_to_jendai(view, n)
+        cuts = Fit::CUTS[@name]
+        return unless cuts && [0, 2].include?(@back % 4)          # 길이가 늘어나는 욕실장만 젠다이에 맞춘다 (가로가 소스의 x 방향일 때). 나머지 장은 마우스 자리에 그대로 놓는다
+        jd = Fit.find(view.model, @ip.position, n)
+        return unless jd
+        right = @fr[:right]; into = @fr[:into]
+        dot = lambda { |q, v| Geom::Vector3d.new(q.x, q.y, q.z) % v }
+        ua = dot.call(jd[:a], right); ub = dot.call(jd[:b], right)
+        lo = [ua, ub].min; hi = [ua, ub].max
+        us = @fr[:corners].map { |q| dot.call(q, right) }
+        l0 = us.max - us.min                                  # 지금 소스의 길이
+        target = [(hi - lo) / MM - 2 * Fit::SIDE, Fit::SHORTEST[@name] || 300.0].max
+        left = lo + Fit::SIDE * MM
+        pos = @ip.position
+        pi = dot.call(pos, into)
+        p = Geom::Point3d.new(right.x * left + into.x * pi, right.y * left + into.y * pi, pos.z)
+        @fr = Place.frame(@defn, p, n, @back, 0.0, nil, false, @stick)
+        if cuts          # 미리보기 상자를 늘어난 길이로
+          grow = target * MM - l0
+          mid = left + l0 / 2.0
+          @fr[:corners] = @fr[:corners].map { |q| dot.call(q, right) > mid ? Geom::Point3d.new(q.x + right.x * grow, q.y + right.y * grow, q.z) : q }
+        end
+        @fit = { p: p, target: target, cuts: cuts, jd: jd }
+      rescue StandardError => e
+        DabinLibrary.log("젠다이에 맞추기 오류: #{e.class}: #{e.message}")
+        @fit = nil
       end
 
       def onMouseMove(_flags, x, y, view)
@@ -1183,7 +1486,7 @@ module DabinLibrary
           view.invalidate
           return true
         end
-        @back = @lying ? 4 + (@back + 1) % 4 : (@back + 1) % 8
+        @back = @lying ? 4 + (@back + 1) % 4 : (@back + 1) % (@floor ? 4 : 8)
         Place.remember(@tab, @name, @back)
         help
         locate(view, @lx, @ly) if @lx
@@ -1247,6 +1550,12 @@ module DabinLibrary
             end
           end
         end
+        view.draw_text(Geom::Point3d.new(@lx + 44, @ly + 40, 0), @fr[:label]) if @fr && @fr[:jd] && @lx
+        if @fit && @lx          # 젠다이에 맞춰진 길이 (커서와 떨어뜨려 쓴다)
+          jd = @fit[:jd]
+          txt = "#{jd[:long] ? "롱젠다이 #{jd[:total].round} − 샤워 #{(jd[:total] - jd[:len]).round}" : "젠다이 #{jd[:total].round}"} → 욕실장 #{@fit[:target].round}#{@fit[:cuts] ? ' (양쪽 30)' : ' (길이 그대로 · 가운데)'}"
+          view.draw_text(Geom::Point3d.new(@lx + 44, @ly + 40, 0), txt)
+        end
         mid = Geom::Point3d.linear_combination(0.5, f4[0], 0.5, f4[2])
         sc = view.screen_coords(mid)
         begin
@@ -1270,6 +1579,20 @@ module DabinLibrary
           if @fr[:snap]
             inst = model.active_entities.add_instance(@defn, model.edit_transform.inverse * @fr[:tr]); holes = 0
             DabinLibrary.log('세면대 수전 구멍에 맞춰 넣음')
+          elsif @fr[:jd]
+            inst = model.active_entities.add_instance(@defn, model.edit_transform.inverse * @fr[:tr]); holes = 0
+            DabinLibrary.log("젠다이 수전: #{@name} → #{@fr[:label]}")
+          elsif @fit
+            # 욕실장을 젠다이에 맞춰 넣는다: 넣고 → 길이를 바꾸고 → 바뀐 길이로 자리를 다시 잡는다 (왼쪽 끝이 틈 30 자리에 오게)
+            inst, holes = Place.put(model, @defn, @fit[:p], @wall, @back, nil, false, @stick)
+            if @fit[:cuts]
+              grew = Fit.stretch(inst, @fit[:target], @fit[:cuts])
+              fr2 = Place.frame(inst.definition, @fit[:p], @wall, @back, 0.0, nil, false, @stick)
+              inst.transformation = model.edit_transform.inverse * fr2[:tr]
+              inst.set_attribute(DICT, 'src', "#{@tab}/#{@name}")
+              inst.definition.set_attribute(DICT, 'src', "#{@tab}/#{@name}")
+            end
+            DabinLibrary.log("젠다이에 맞춤: #{@name} #{@fit[:jd][:long] ? '롱젠다이' : '젠다이'} #{@fit[:jd][:total].round} → 쓸 수 있는 길이 #{@fit[:jd][:len].round} → 욕실장 #{@fit[:target].round}#{@fit[:cuts] ? " (#{grew.to_f.round} 늘림)" : ' (길이 그대로, 가운데)'}")
           else
             inst, holes = Place.put(model, @defn, @ip.position, @wall, @back, @rec, @ceil, @stick)
           end
