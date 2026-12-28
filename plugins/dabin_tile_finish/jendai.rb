@@ -206,7 +206,7 @@ module Dabin
               master=TileFinish.mark_master(@model.entities.add_group)
             end
             group=master.entities.add_group; group.name='ㄱ자 젠다이'; group.transformation=master.transformation.inverse * v[:tr]
-            Jendai.populate(group,v[:faces]); Jendai.add_cap(group,v[:cap]) unless v[:cap].empty?; group.set_attribute(PREF,'cap_margins',v[:margins]); Jendai.save(group,v[:dims]); Join.merge(master,group); @model.commit_operation; started=false
+            Jendai.populate(group,v[:faces]); Jendai.add_cap(group,v[:cap]) unless v[:cap].empty?; group.set_attribute(PREF,'cap_margins',v[:margins]); Jendai.save(group,v[:dims]); (group.set_attribute(PREF,'long',true); group.set_attribute(PREF,'shower',v[:shower].to_f)) if v[:long]; Join.merge(master,group); @model.commit_operation; started=false
             @model.selection.clear; @model.selection.add(master); @preview=nil; view.invalidate
           rescue StandardError=>e
             @model.abort_operation if started; UI.messagebox("젠다이 생성 실패: #{e.message}")
