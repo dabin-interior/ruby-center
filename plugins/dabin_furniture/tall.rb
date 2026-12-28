@@ -1023,7 +1023,7 @@ setState(#{state(tool).to_json});
            'shoe' => %w[shoe_mods closet_handle shoe_mould shoe_half shoe_hpos shoe_n shoe_ep_l shoe_ep_r shoe_float shoe_fh shoe_lf shoe_lo shoe_oz shoe_oh shoe_ch shoe_sn ep_side round_l round_r round_rad],
            'vanity' => %w[vanity_mod closet_handle vanity_mould vanity_ep_l vanity_ep_r ep_side round_l round_r round_rad],
            'tall' => %w[tall_dn tall_kind tall_bar_side tall_bar_in tall_shelves tall_mould tall_low tall_ep_l tall_ep_r ep_side round_l round_r round_rad],
-           'upper' => %w[up_mods up_n up_half up_mould up_ep_l up_ep_r up_hood_auto ep_side round_l round_r round_rad] }.freeze
+           'upper' => %w[up_mods up_n up_half up_mould up_ep_l up_ep_r up_hood_auto up_hood_kind ep_side round_l round_r round_rad] }.freeze
 
   def self.snap(g, tab, w, h, d)
     pf = {}
