@@ -845,8 +845,16 @@ module DabinProposal
         next unless hit
         rim = rims.find { |q| Math.hypot(q[:c].x - c.x, q[:c].y - c.y) < 150.0 * MM && (q[:c].z - c.z).abs < 400.0 * MM }
         capm = hit[1].last.respond_to?(:material) ? hit[1].last.material : nil
-        fins = if r['finish'].to_s == 'film'
-                 [['우물천장 (필름)', (rim && wood_fin(rim[:mat])) || wood_fin(capm) || '필름 마감']]
+        # 색상 칸은 몰딩에 실제로 입힌 것을 따른다: 필름을 입혔으면 그 필름, 도배지를 입혔으면 '도배 마감'. 아직 아무것도 안 입혔으면 만들 때 고른 마감대로
+        rf = rim ? wood_fin(rim[:mat]) : nil
+        fins = if rf == '도배 마감'
+                 [['우물천장', '도배 마감']]
+               elsif rf
+                 [['우물천장 (필름)', rf]]
+               elsif r['finish'].to_s == 'film'
+                 capf = wood_fin(capm)
+                 capf = nil if capf == '도배 마감'          # 올린 천장의 도배를 필름 칸에 적지 않는다
+                 [['우물천장 (필름)', capf || '필름 마감']]
                else
                  [['우물천장', '도배 마감']]
                end
@@ -912,14 +920,24 @@ module DabinProposal
     def self.woodwork(model)
       out = []
       rims = []
-      walk(model.entities, Geom::Transformation.new, 0) do |e, wt|
-        if e.name.to_s == '등박스 몰딩'                      # 우물천장(필름 마감)의 테두리 몰딩
-          b = e.definition.bounds
-          bb = Geom::BoundingBox.new
-          (0..7).each { |i| bb.add(b.corner(i).transform(wt)) }
-          rims << { c: bb.center, w: (bb.max.x - bb.min.x).to_f, l: (bb.max.y - bb.min.y).to_f, mat: wide_mat(e) }
-          next :stop
+      # 우물천장(필름 마감)의 테두리 몰딩: 천장 태그를 꺼 둔 채로도 찾는다 (작업할 때 천장을 꺼 두면 몰딩에 입힌 필름을 못 읽어서 '도배 마감'으로 나왔다)
+      find_rims = lambda do |ents, tr, depth|
+        ents.each do |e|
+          next unless (e.is_a?(Sketchup::Group) || e.is_a?(Sketchup::ComponentInstance)) && !e.hidden?
+          wt = tr * e.transformation
+          if e.name.to_s == '등박스 몰딩'
+            b = e.definition.bounds
+            bb = Geom::BoundingBox.new
+            (0..7).each { |i| bb.add(b.corner(i).transform(wt)) }
+            rims << { c: bb.center, w: (bb.max.x - bb.min.x).to_f, l: (bb.max.y - bb.min.y).to_f, mat: wide_mat(e) }
+          elsif depth < 3
+            find_rims.call(e.definition.entities, wt, depth + 1)
+          end
         end
+      end
+      find_rims.call(model.entities, Geom::Transformation.new, 0)
+      walk(model.entities, Geom::Transformation.new, 0) do |e, wt|
+        next :stop if e.name.to_s == '등박스 몰딩'
         if e.get_attribute('DabinArch', 'kind').to_s == 'trim'
           next :stop unless e.get_attribute('DabinArch', 'wood')          # 목공의 [아치게이트] 버튼으로 넣은 것만 목공 쪽에 넣는다
           m = e.name.to_s.match(/(\d+)\s*[×x]\s*(\d+)/)
