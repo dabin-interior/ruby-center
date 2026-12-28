@@ -380,13 +380,13 @@ module DabinFurniture
         set.set_attribute(DICT, 'kind', "#{tab}set")
         set.set_attribute(DICT, 'legs', legs.to_json)
         set.layer = model.layers[DabinFurniture::TAG] || model.layers.add(DabinFurniture::TAG)
-        fill_nooks(set, legs)
+        fill_nooks(set, legs, tab.to_s == 'upper' ? 20.0 : 0.0)      # 상부장: 문이 통 밑으로 20 내려오므로, 코너 막음은 통 밑면 높이에서 시작한다 (문 높이까지 내려오지 않게)
       end
     end
 
     # 코너 막음: ㄱ자·ㄷ자에서 두 다리가 모서리만 맞닿아 생기는 빈 구석(한 다리의 끝 옆 × 다른 다리의 끝 옆)을 꽉 찬 덩어리로 채운다.
     #   위에서 봐도 옆에서 봐도 뚫려 보이지 않는다. 색 없이 만들어 세트를 칠하면 같이 칠해진다. 만드는 순서·방향과 상관없이 세트의 모든 구석에 적용
-    def self.fill_nooks(set, legs)
+    def self.fill_nooks(set, legs, lift = 0.0)
       recs = legs.map do |lg|
         t = Geom::Transformation.new(lg['t'])
         ux = Geom::Vector3d.new(t.xaxis.x, t.xaxis.y, 0); uo = Geom::Vector3d.new(-t.yaxis.x, -t.yaxis.y, 0)
@@ -416,7 +416,7 @@ module DabinFurniture
             next if recs.any? { |r| inside.call(r, c) }
             next if done.any? { |k| Math.hypot(k.x - c.x, k.y - c.y) < 15.0 * MM }
             done << c
-            z0 = [p[:o].z, q[:o].z].min
+            z0 = [p[:o].z, q[:o].z].min + lift * MM
             z1 = [p[:o].z + p[:h] * MM, q[:o].z + q[:h] * MM].min
             next unless z1 - z0 > 50.0 * MM
             # 전에 만든 다리에는 그 구석을 덮는 윗면 판이 이미 달려 있을 수 있다: 그 판과 같은 자리에 또 겹쳐 만들지 않게, 판 아래까지만 채운다
