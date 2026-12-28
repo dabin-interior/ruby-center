@@ -79,13 +79,30 @@ module DabinFurniture
       pb = JSON.parse(tg.get_attribute('DabinFurniture', 'pbox').to_s)
       info = JSON.parse(tg.get_attribute('DabinFurniture', 'ptop').to_s)
       region = info['region']
-      ents = model.active_entities.grep(Sketchup::Group).select do |g|
-        next false unless g.valid?
+      all = model.active_entities.grep(Sketchup::Group).select(&:valid?)
+      ents = all.select do |g|
         next true if g.equal?(tg)
-        next false unless %w[lower set pside].include?(g.get_attribute('DabinFurniture', 'kind').to_s) || g.name == '막음'
-        c = g.bounds.center
-        in_poly?(c.x.to_f, c.y.to_f, region)
+        k = g.get_attribute('DabinFurniture', 'kind').to_s
+        next false unless %w[lower set pside].include?(k) || g.name == '막음'
+        # 하부장 세트(코너에서 만난 장들을 한데 싼 것)는 묶음의 한가운데가 ㄱ자 · ㄷ자의 빈 곳에 떨어질 수 있으므로, 안에 든 장 하나하나의 자리로 본다.
+        # (가운데만 보면 세트가 빠져서 지워지지 않고, 만들 때 그 세트가 풀리며 장이 한 벌 더 생겨 겹친다)
+        pts = [g.bounds.center]
+        if k == 'set'
+          legs = begin
+            JSON.parse(g.get_attribute('DabinFurniture', 'legs').to_s)
+          rescue StandardError
+            []
+          end
+          legs.each do |lg|
+            next unless lg['t'].is_a?(Array) && lg['dim'].is_a?(Array)
+            tw = g.transformation * Geom::Transformation.new(lg['t'])
+            pts << tw.origin.offset(tw.xaxis.normalize, lg['dim'][0].to_f * MM / 2).offset(tw.yaxis.normalize.reverse, lg['dim'][2].to_f * MM / 2)
+          end
+        end
+        pts.any? { |c| in_poly?(c.x.to_f, c.y.to_f, region) }
       end
+      sids = ents.select { |g| g.get_attribute('DabinFurniture', 'kind').to_s == 'set' }.map { |g| g.get_attribute('DabinFurniture', 'sid') }.compact
+      ents += all.select { |g| g.get_attribute('DabinFurniture', 'kind').to_s == 'top' && sids.include?(g.get_attribute('DabinFurniture', 'of')) } unless sids.empty?      # 그 세트에 딸린 상판도 함께
       { ents: ents, plan: { origin: Geom::Point3d.new(pb['o']), right: Geom::Vector3d.new(pb['r']), out: Geom::Vector3d.new(pb['u']), w: pb['w'].to_f },
         h: pb['h'].to_f, d: pb['d'].to_f, label: '도안 다시 열기 (만든 것 고치기)', poly2: pb['poly'], pedit: pb }
     rescue StandardError => e
@@ -105,6 +122,44 @@ module DabinFurniture
 
     # 옆판 잇기: 등을 맞댄 두 장이 같은 끝에서 만나면 EP 가 장마다 따로 서서 옆판이 둘로 갈라져 보인다.
     #   같은 면 · 같은 높이로 맞닿은 EP(둥근 EP 는 빼고)를 한 장짜리 옆판으로 바꾼다. 장을 고쳐 EP 가 다시 생겨도 다시 한 장으로 합친다
+    # 같은 면에 나란히 선 장들의 걸레받이: 끝과 끝이 맞닿은 자리의 이음선을 숨겨 한 줄로 보이게 한다 (장은 깊이가 달라 따로지만 앞에서 보면 한 줄이므로)
+    def self.join_kicks(model, region)
+      tol = 0.6 * MM
+      items = []
+      model.active_entities.grep(Sketchup::Group).each do |g|
+        next unless g.valid? && g.get_attribute('DabinFurniture', 'kind') == 'lower'
+        c = g.bounds.center
+        next unless in_poly?(c.x.to_f, c.y.to_f, region)
+        g.entities.grep(Sketchup::Group).each do |q|
+          next unless q.name.to_s =~ /걸레받이/
+          bb = Geom::BoundingBox.new
+          (0..7).each { |i| bb.add(q.bounds.corner(i).transform(g.transformation)) }
+          items << [g, q, bb]
+        end
+      end
+      items.combination(2) do |a, b|
+        next if a[0].equal?(b[0])
+        ba = a[2]; bb = b[2]
+        next unless (ba.min.z - bb.min.z).abs < tol && (ba.max.z - bb.max.z).abs < tol
+        [[0, 1], [1, 0]].each do |ax, ot|
+          next unless (ba.min.to_a[ot] - bb.min.to_a[ot]).abs < tol && (ba.max.to_a[ot] - bb.max.to_a[ot]).abs < tol
+          plane = if (ba.max.to_a[ax] - bb.min.to_a[ax]).abs < tol then ba.max.to_a[ax]
+                  elsif (bb.max.to_a[ax] - ba.min.to_a[ax]).abs < tol then bb.max.to_a[ax]
+                  end
+          next unless plane
+          [a, b].each do |g, q, _|
+            q.make_unique if q.definition.count_instances > 1
+            tr = g.transformation * q.transformation
+            q.entities.grep(Sketchup::Edge).each do |e|
+              e.hidden = true if (e.start.position.transform(tr).to_a[ax] - plane).abs < tol && (e.end.position.transform(tr).to_a[ax] - plane).abs < tol
+            end
+          end
+        end
+      end
+    rescue StandardError => e
+      DabinFurniture.log("걸레받이 잇기 오류: #{e.class}: #{e.message}")
+    end
+
     def self.join_eps(model, region)
       ae = model.active_entities
       tol = 0.5 * MM
@@ -390,7 +445,7 @@ module DabinFurniture
         if @cfgs[key]
           lw.load_cfg(@cfgs[key])
         else                                   # 처음 여는 구역: 문장으로 자동 · 바깥으로 열린 끝에만 EP · 싱크볼 없음
-          lw.save_mods(lw.auto_mods(zp[:w]))
+          lw.save_mods(auto_mods_for(q))
           Sketchup.write_default(DICT, 'lower_ep_l', open_side?(q, ls) || seat_side?(q, ls) ? 1 : 0)
           Sketchup.write_default(DICT, 'lower_ep_r', open_side?(q, rs) || seat_side?(q, rs) ? 1 : 0)
           Sketchup.write_default(DICT, 'lower_sink', 'none')
@@ -430,6 +485,65 @@ module DabinFurniture
 
       # 코너 조각 합치기: ㄱ자 안쪽 코너에 따로 떨어진 네모 구역은 혼자 서는 장이 아니라 긴 쪽 장의 코너(멍장) 자리다.
       #   두 장의 문 쪽이 그 조각에서 직각으로 만나면, 조각을 긴 쪽 장에 붙인다 → 하부장 코너 규칙(멍장 + 맞닿는 쪽 휠라)이 그대로 적용된다
+      # 번호를 눌러 문장이 아닌 구성(로봇청소기장 · 싱크볼장 · 서랍장 등)을 정해 둔 구역인가
+      def own_cfg?(q)
+        cfg = @cfgs[zkey(q)]
+        cfg.is_a?(Hash) && (cfg['mods'] || []).any? { |m| m['t'].to_s != 'door' } ? true : false
+      end
+
+      # 안 연 구역의 칸 나누기. 같은 면에 나란히 붙은 구역들(문 방향이 같고 문 쪽 선이 한 줄 — 깊이만 다른 장)은
+      #   한 줄로 보이므로, 구역마다 따로 나누지 않고 문짝 폭이 서로 같아지도록 문 수를 함께 정한다 (2짝 칸들 + 홀수면 1짝 칸 하나).
+      def auto_mods_for(q, zs = @zones || [])
+        lw = DabinFurniture::Lower
+        hz = %w[n s].include?(q[:front])
+        len = lambda { |z| hz ? z[:x1] - z[:x0] : z[:y1] - z[:y0] }
+        a0 = lambda { |z| hz ? z[:x0] : z[:y0] }; a1 = lambda { |z| hz ? z[:x1] : z[:y1] }
+        line = lambda { |z| { 's' => z[:y1], 'n' => z[:y0], 'e' => z[:x1], 'w' => z[:x0] }[z[:front]] }
+        mates = zs.select { |z| z[:kind] == 'cab' && z[:front] == q[:front] && !z[:cz] && (line.call(z) - line.call(q)).abs < 0.6 }
+        grp = [q]
+        loop do
+          add = mates.find { |z| grp.none? { |g| g.equal?(z) || (a0.call(g) - a0.call(z)).abs < 0.6 } && grp.any? { |g| (a1.call(g) - a0.call(z)).abs < 0.6 || (a1.call(z) - a0.call(g)).abs < 0.6 } }
+          break unless add
+          grp << add
+        end
+        return lw.auto_mods(len.call(q)) if grp.size < 2 || q[:cz]
+        total = grp.sum { |z| len.call(z) }
+        best = nil
+        ((total / 520.0).ceil..[(total / 330.0).floor, 1].max).each do |nd|
+          t = total / nd
+          ks = grp.map { |z| [(len.call(z) / t).round, 1].max }
+          ws = grp.each_with_index.map { |z, i| len.call(z) / ks[i] }
+          sc = [(ws.max - ws.min), ((ws.sum / ws.size) - 430.0).abs * 0.05]
+          best = [sc, ks] if best.nil? || (sc <=> best[0]) < 0
+        end
+        return lw.auto_mods(len.call(q)) unless best
+        k = best[1][0]
+        mods = Array.new(k / 2) { { t: 'door', w: 0.0, n: 3, dn: 2 } }
+        mods << { t: 'door', w: 0.0, n: 3, dn: 1 } if k.odd?
+        mods.first(12)
+      end
+
+      # 두 구역이 그 변에서 맞닿아 있는가 (b 가 a 의 side 쪽에 붙어 있고, 맞닿은 길이가 50 넘게)
+      def touches?(a, b, side)
+        case side
+        when 'n' then (b[:y1] - a[:y0]).abs < 0.6 && [a[:x1], b[:x1]].min - [a[:x0], b[:x0]].max > 50.0
+        when 's' then (b[:y0] - a[:y1]).abs < 0.6 && [a[:x1], b[:x1]].min - [a[:x0], b[:x0]].max > 50.0
+        when 'w' then (b[:x1] - a[:x0]).abs < 0.6 && [a[:y1], b[:y1]].min - [a[:y0], b[:y0]].max > 50.0
+        when 'e' then (b[:x0] - a[:x1]).abs < 0.6 && [a[:y1], b[:y1]].min - [a[:y0], b[:y0]].max > 50.0
+        else false
+        end
+      end
+
+      # 안쪽 모서리에서 끝나는 끝인가: 그 끝 옆이 따로 짜는 코너 조각(로봇청소기장 등)이고, 그 조각 앞으로 직각인 장이 이쪽 문 앞을 보고 서 있다.
+      #   이런 끝은 옆에 코너를 받아 줄 장이 없어서 휠라가 서지 않는다 → 문 · 서랍 사이 틈과 걸레받이 자리로 통 속이 들여다보인다. 그 끝을 EP 로 막는다.
+      def corner_end?(q, side, zs)
+        opp = { 'n' => 's', 's' => 'n', 'e' => 'w', 'w' => 'e' }[side]
+        zs.any? do |c|
+          next false unless !c.equal?(q) && c[:kind] == 'cab' && touches?(q, c, side)
+          zs.any? { |z| z[:kind] == 'cab' && !z.equal?(q) && !z.equal?(c) && z[:front] == opp && touches?(c, z, q[:front]) }
+        end
+      end
+
       def join_corners(zs)
         zs = zs.map(&:dup)
         eq = lambda { |a, b| (a - b).abs < 0.6 }
@@ -447,7 +561,10 @@ module DabinFurniture
         loop do
           hit = nil
           zs.each do |c|
-            next unless c[:kind] == 'cab'
+            # 코너 조각이 '막음'일 때도 같다: 두 장의 문 쪽이 만나는 안쪽 코너면 긴 쪽 장에 붙여 멍장(막힌 코너)으로 만든다.
+            #   그래야 안쪽 모서리가 보통의 ㄱ자 하부장처럼 휠라 두 장으로 마감된다 (덩어리로만 막으면 문과 문이 모서리에서 그냥 맞닿는다)
+            next unless %w[cab fill].include?(c[:kind])
+            next if own_cfg?(c)                      # 코너 조각에 직접 정해 둔 구성(로봇청소기장 등)이 있으면 옆 장에 붙이지 않고 그대로 따로 짠다
             nb = zs.select { |o| !o.equal?(c) && o[:kind] == 'cab' }.map { |o| [o, dir.call(c, o)] }.select { |_o, d| d }
             nb.combination(2).each do |(a, da), (b, db)|
               next unless %w[n s].include?(da) != %w[n s].include?(db)      # 서로 직각인 두 이웃
@@ -464,6 +581,11 @@ module DabinFurniture
           break unless hit
           c, a, cdir = hit
           a[:cz] = { 'n' => 's', 's' => 'n', 'e' => 'w', 'w' => 'e' }[cdir] if cdir      # 이 장에서 볼 때 코너 조각이 붙은 쪽
+          if cdir && (cc = @cfgs[zkey(c)]).is_a?(Hash)      # 코너 조각을 열어 그 바깥 끝의 EP 를 직접 정해 두었으면 그대로 따른다 (벽으로 표시한 변이라도 EP 를 켰으면 세운다)
+            zc = zone_plan(c)
+            v = a[:cz] == zc[2] ? cc['ep_l'] : (a[:cz] == zc[3] ? cc['ep_r'] : nil)
+            a[:czep] = (v.to_i == 1) unless v.nil?
+          end
           key = zkey(a)
           a[:x0] = [a[:x0], c[:x0]].min; a[:y0] = [a[:y0], c[:y0]].min; a[:x1] = [a[:x1], c[:x1]].max; a[:y1] = [a[:y1], c[:y1]].max
           @cfgs[zkey(a)] = @cfgs[key] if @cfgs[key]            # 그 장에 정해 둔 구성은 그대로 가져간다
@@ -653,12 +775,20 @@ module DabinFurniture
               if cfg                                   # 번호를 눌러 정해 둔 구역: 그 설정 그대로
                 o = lw.opts_from(cfg)
               else                                     # 안 연 구역: 문장으로 자동
-                o[:mods] = lw.auto_mods(zp[:w])
+                o[:mods] = auto_mods_for(q, zs)
                 o[:sink] = nil; o[:cook] = nil; o[:dish] = nil; o[:robo] = nil; o[:robo_put] = false; o[:faucet] = 'none'; o[:rear] = nil
               end
+              o[:ep_l] = true if corner_end?(q, ls, zs)          # 따로 짜는 코너 조각 옆의 안쪽 모서리 끝은 EP 로 막는다
+              o[:ep_r] = true if corner_end?(q, rs, zs)
               o[:found] = []
               o[:cend] = [open_side?(q, ls), open_side?(q, rs)]          # 멍장 끝이 벽 없이 트여 있으면 그 끝을 EP 로 마감한다
+              if cfg                                   # 번호를 눌러 그 끝의 EP 를 직접 켜 두었으면, 벽으로 표시한 변이라도 멍장 끝을 EP 로 마감한다
+                on = lambda { |v| v == true || v == 1 }
+                o[:cend][0] ||= on.call(o[:ep_l])
+                o[:cend][1] ||= on.call(o[:ep_r])
+              end
               o[:eopen] = o[:cend].dup
+              o[:eopen][ls == q[:cz] ? 0 : 1] = q[:czep] if q[:cz] && !q[:czep].nil?          # 코너장 바깥 끝의 EP: 코너 조각에서 직접 정한 대로
               o[:rear] = lw.rear_opts.merge(seat: 'none', cz: 'none') unless cfg && o[:rear]   # 번호를 눌러 정한 모양(의자 자리 · 수납장)은 그대로, 안 연 구역은 뒤 막음
               o[:rear] = o[:rear].merge(cz: 'door') if q[:cz]                                  # 코너 조각을 붙인 장: 코너 자리를 뒤(조각의 문 방향)에서 여는 문장으로
               o[:czsame] = true if q[:cz]
@@ -699,6 +829,7 @@ module DabinFurniture
           fill_blocks(model, zs, h - top_t, cabm ? cabm.material : nil)       # 막음: 열린 변은 옆판으로 마감
           Plan.retop(model)                        # 옆 도안의 장이 다시 만들어지며 상판이 따로 생겼으면, 그 도안의 한 장짜리 상판에 넣는다
           Plan.join_eps(model, region)             # 같은 끝에서 만난 EP 들은 한 장짜리 옆판으로
+          Plan.join_kicks(model, region)           # 같은 면에 나란히 선 장들의 걸레받이는 이음선 없이 한 줄로 보이게
           model.commit_operation
           DabinFurniture.log("도안: 만들기 — 장 #{made}줄 · 의자 자리 #{zs.count { |q| q[:kind] == 'seat' }} · 막음 #{zs.count { |q| q[:kind] == 'fill' }}")
         rescue StandardError => e
