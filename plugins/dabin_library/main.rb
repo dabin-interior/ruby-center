@@ -274,11 +274,19 @@ module DabinLibrary
     Dir.children(dir).map { |c| u8(c) }.select { |c| c.downcase.end_with?('.skp') }.map { |c| c[0...-4] }.sort
   end
 
+  # 제품 회사: 소스 이름에서 알아본다 (보관함 위쪽의 회사 탭)
+  COMPANIES = [[/아메리칸\s*스탠다드/, '아메리칸스탠다드'], [/르그랑/, '르그랑'], [/비반트|VIVANT|\ADOT\b|트랜드/i, '비반트'], [/하츠/, '하츠'], [/에떼르노|에테르노/, '에떼르노'],
+               [/라우체/, '라우체'], [/시몬스/, '시몬스'], [/자코모/, '자코모'], [/일룸/, '일룸'], [/힘펠/, '힘펠'], [/COMMAX|코맥스/i, '코맥스'], [/백조/, '백조'], [/티오람/, '티오람']].freeze unless defined?(COMPANIES)
+  def self.company(name)
+    c = COMPANIES.find { |re, _| name.to_s =~ re }
+    c ? c[1] : '그 밖'
+  end
+
   def self.state(tab = cur_tab)
     its = items(tab).map do |nm|
       png = File.join(root, tab, "#{nm}.png")
       img = File.exist?(png) ? 'data:image/png;base64,' + Base64.strict_encode64(File.binread(png)) : ''
-      { name: nm, img: img }
+      { name: nm, img: img, co: company(nm) }
     end
     { tabs: tabs.map { |t| { name: t, count: items(t).size } }, tab: tab, items: its, root: root }
   end
@@ -554,6 +562,7 @@ module DabinLibrary
     STICK_BACK = /걸이|벽등|월패드|콘센트|스위치|욕조수전|해바라기|거울|액자|시계|선반/.freeze unless defined?(STICK_BACK)
     def self.stick(tab, name)
       return :top if memo(tab, name)['below']
+      return :corner if memo(tab, name)['corner']          # 벽 모서리(안쪽 코너)에 붙는 것 (코너선반)
       return :center if memo(tab, name)['center']          # 벽에 붙이되 마우스 자리가 소스의 가운데 (불빛이 번지는 거울처럼 테두리 밖으로 그림이 더 나간 것)
       return :back if tab.to_s =~ STICK_BACK
       nil
@@ -595,6 +604,76 @@ module DabinLibrary
       shift = Geom::Vector3d.new(right.x * a + into.x * c + up.x * e, right.y * a + into.y * c + up.y * e, right.z * a + into.z * c + up.z * e)
       tr = Geom::Transformation.translation(shift) * rot
       { tr: tr, into: into, right: right, up: up, corners: (0..7).map { |i| b.corner(i).transform(tr) }, center: true }
+    end
+
+    # 코너에 붙는 소스(코너선반): 벽에 대면 가장 가까운 안쪽 코너로 가서, 두 변이 두 벽을 따라 놓인다.
+    # 소스는 모서리가 원점이고 두 변이 -x · -y 쪽으로 뻗게 만들어 둔 것 (좌우가 같은 모양).
+    def self.frame_corner(defn, ip, n)
+      f = ip.face
+      return nil unless f && n
+      tr = ip.transformation; p = ip.position
+      into = Geom::Vector3d.new(-n.x, -n.y, 0)
+      return nil unless into.length.to_f > 1.0e-9
+      into.normalize!
+      up = Geom::Vector3d.new(0, 0, 1); right = into.cross(up)
+      out = into.reverse
+      c = nil; along = nil
+      # 방 안쪽(보는 쪽)으로 조금 나온 자리에서 벽을 따라 양옆으로 훑어, 가장 가까이에서 만나는 옆 벽을 찾는다 = 안쪽 코너.
+      # 수전·호스 같은 작은 것은 벽으로 치지 않는다. 코너 선을 바로 찍어도 된다.
+      eye = Sketchup.active_model.active_view.camera.eye
+      e = Geom::Vector3d.new(eye.x - p.x, eye.y - p.y, 0)
+      e = out.clone unless e.length.to_f > 1.0e-9
+      e.normalize!
+      q = p.offset(e, 30.mm)
+      dn = (q - p) % out
+      (q = p.offset(out, 30.mm); dn = 30.mm.to_f) if dn < 5.mm
+      foot = q.offset(out, -dn)          # q 를 찍은 벽 면에 내린 자리
+      best = nil
+      [right, right.reverse].each do |dir|
+        from = q
+        8.times do
+          h = Sketchup.active_model.raytest([from, dir], true)
+          break unless h
+          hp, path = h
+          fc = path.last
+          ok = false; m = nil
+          if fc.is_a?(Sketchup::Face)
+            t = Geom::Transformation.new
+            path[0...-1].each { |x| t = t * x.transformation if x.respond_to?(:transformation) }
+            m = fc.normal.transform(t)
+            m.normalize! if m.length.to_f > 1.0e-9
+            bb = fc.bounds
+            ok = m.z.abs < 0.3 && (m % dir).abs > 0.5 && bb.diagonal > 120.mm          # 세로로 서 있고, 마주 보고, 어느 정도 큰 면 = 벽
+          end
+          if ok
+            m.reverse! if m % dir > 0
+            sdist = ((hp - foot) % m) / (dir % m)          # 찍은 벽 면 위에서 옆 벽 면까지
+            best = [sdist.abs, foot.offset(dir, sdist), dir] if best.nil? || sdist.abs < best[0]
+            break
+          end
+          from = hp.offset(dir, 1.mm)          # 벽이 아닌 것은 지나쳐서 계속 본다
+        end
+      end
+      if best
+        c = Geom::Point3d.new(best[1].x, best[1].y, p.z); along = best[2].reverse
+      end
+      unless c          # 옆 벽을 못 찾으면 그 벽 면의 가장 가까운 세로 모서리로
+        best = nil
+        f.outer_loop.edges.each do |e|
+          a = e.start.position.transform(tr); b = e.end.position.transform(tr)
+          v = b - a
+          next unless v.length.to_f > 1.0e-6 && (v.z.to_f / v.length.to_f).abs > 0.95
+          d = Geom::Vector3d.new(a.x - p.x, a.y - p.y, 0) % right
+          best = [d.abs, d, a] if best.nil? || d.abs < best[0]
+        end
+        return nil unless best
+        c = Geom::Point3d.new(best[2].x, best[2].y, p.z)
+        along = best[1] > 0 ? right.reverse : right          # 모서리에서 마우스가 있는 쪽으로
+      end
+      a1, a2 = (along.cross(out) % up) > 0 ? [along, out] : [out, along]
+      t = Geom::Transformation.axes(c, a1.reverse, a2.reverse, up)
+      b = defn.bounds
+      { tr: t, corner: true, into: into, right: right, up: up, corners: (0..7).map { |i| b.corner(i).transform(t) } }
     end
 
     def self.frame(defn, p, n, back, embed, rec = nil, ceil = false, stick = nil)
@@ -1387,6 +1466,11 @@ module DabinLibrary
           @wall = fj[:jd][:out]
           return @fr = fj
         end
+        if !@rec && @stick == :corner && n && n.z.abs < 0.3 && (fc = Place.frame_corner(@defn, @ip, n))
+          @fit = nil; @gaps = nil
+          @wall = n
+          return @fr = fc
+        end
         @wall = n
         @fr = Place.frame(@defn, @ip.position, n, @back, (n && @rec) ? @rec[:embed] : 0.0, @rec, @ceil, @stick)
         @fit = nil
@@ -1702,6 +1786,10 @@ module DabinLibrary
           if @fr[:snap]
             inst = model.active_entities.add_instance(@defn, model.edit_transform.inverse * @fr[:tr]); holes = 0
             DabinLibrary.log('세면대 수전 구멍에 맞춰 넣음')
+          elsif @fr[:corner]          # 코너에 붙는 소스: 미리 보인 그 자리 그대로 넣는다
+            inst = model.active_entities.add_instance(@defn, model.edit_transform.inverse * @fr[:tr]); holes = 0
+            inst.set_attribute(DICT, 'src', "#{@tab}/#{@name}")
+            inst.definition.set_attribute(DICT, 'src', "#{@tab}/#{@name}")
           elsif @fr[:jd]
             inst = model.active_entities.add_instance(@defn, model.edit_transform.inverse * @fr[:tr]); holes = 0
             DabinLibrary.log("자리 맞춤: #{@name} → #{@fr[:label]}")
@@ -1933,8 +2021,20 @@ function render(s){
     ord.sort(function(p,q){return p[0]-q[0]||p[1]-q[1];});          // 작은 치수부터
     ord.forEach(function(o){var it=s.items[o[1]];g+=card(it,o[1],o[2]?dimOf(it.name):it.name);});
   }else{
-    sub.style.display='none';sub.innerHTML='';
-    s.items.forEach(function(it,i){g+=card(it,i,it.name);});
+    // 탭 안에서 제품 회사별로 나눈다 (회사가 둘 이상일 때)
+    var cl=[];s.items.forEach(function(it){var c=it.co||'그 밖';if(cl.indexOf(c)<0)cl.push(c);});
+    if(cl.indexOf('그 밖')>=0){cl.splice(cl.indexOf('그 밖'),1);cl.push('그 밖');}
+    if(cl.length>=2){
+      var cc=SUB[s.tab];if(cl.indexOf(cc)<0){cc='';}
+      var chh='<button data-q="" class="'+(cc==''?'on':'')+'">전체</button>';
+      cl.forEach(function(q){chh+='<button data-q="'+esc(q)+'" class="'+(q==cc?'on':'')+'">'+esc(q)+'</button>';});
+      sub.innerHTML=chh;sub.style.display='flex';
+      Array.prototype.forEach.call(sub.children,function(bt){bt.onclick=function(){SUB[st.tab]=bt.getAttribute('data-q');render(st);};});
+      s.items.forEach(function(it,i){if(!cc||(it.co||'그 밖')==cc)g+=card(it,i,it.name);});
+    }else{
+      sub.style.display='none';sub.innerHTML='';
+      s.items.forEach(function(it,i){g+=card(it,i,it.name);});
+    }
   }
   el('grid').innerHTML=g;
   Array.prototype.forEach.call(el('grid').querySelectorAll('.card'),function(d){
