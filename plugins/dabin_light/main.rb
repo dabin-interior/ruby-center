@@ -1086,6 +1086,11 @@ module DabinLight
             next unless f.valid? && f.normal.parallel?(Z_AXIS)
             f.erase! if f.vertices.all? { |vx| inside.call(vx.position.transform(tr)) }
           end
+          # 구간과 구간이 만나는 자리(꺾이는 곳)에 구멍을 가로지르는 선이 남는다 → 면이 하나도 안 붙은 그 선은 지운다 (밑에서 보면 레일을 가로지르는 선으로 보였다)
+          ents.grep(Sketchup::Edge).each do |ed|
+            next unless ed.valid? && ed.faces.empty?
+            ed.erase! if inside.call(ed.start.position.transform(tr)) && inside.call(ed.end.position.transform(tr))
+          end
         end
         name = kind == 'rail' ? build_rail(model, g.entities, path) : build_line(model, g.entities, path)
         g.name = name
