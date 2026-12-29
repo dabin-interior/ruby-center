@@ -1416,6 +1416,20 @@ load();
     cmd2.status_bar_text = '붙박이장·신발장의 문을 숨겨 안쪽을 정면에서 봅니다. 한 번 더 누르면 문이 다시 보이고 화면도 돌아옵니다.'
     menu.add_item(cmd2)
     tb.add_item(cmd2)
+    # 문 열기: 이 버튼을 켠 채 가구의 문을 누르면 경첩이 움직이며 열리고, 다시 누르면 닫힌다 (가구를 고르지 않아도 된다)
+    cmd3 = UI::Command.new('문 열기') do
+      Sketchup.active_model.select_tool(DabinFurniture::Upper::Swing::Tool.new) if defined?(DabinFurniture::Upper::Swing::Tool)
+    end
+    icon3 = File.join(File.dirname(__FILE__), 'icon_swing.png')
+    if File.exist?(icon3)
+      cmd3.small_icon = icon3
+      cmd3.large_icon = icon3
+    end
+    cmd3.tooltip = '문 열기 (문을 누르면 열리고 다시 누르면 닫힘)'
+    cmd3.status_bar_text = '이 버튼을 켠 채 가구의 문을 누르면 열리고, 다시 누르면 닫힙니다. 스페이스를 누르면 선택 화살표로 돌아갑니다.'
+    cmd3.set_validation_proc { defined?(DabinFurniture::Upper::Swing) && DabinFurniture::Upper::Swing.tool_on? ? MF_CHECKED : MF_UNCHECKED }
+    menu.add_item(cmd3)
+    tb.add_item(cmd3)
     tb.restore
   end
 end
