@@ -1,5 +1,5 @@
 {
-  "published": "2026-12-29 11:57",
+  "published": "2026-12-29 12:23",
   "plugins": [
     {
       "id": "dabin_appliance",
@@ -773,8 +773,8 @@
         ],
         [
           "dabin_furniture/closet.rb",
-          "0192c10ecb997e3a4284476d390f3102f5911830",
-          171034
+          "24e278fe46ddc55c9e262aecd1fa645ab0b053c4",
+          175402
         ],
         [
           "dabin_furniture/cursor.png",
@@ -793,8 +793,8 @@
         ],
         [
           "dabin_furniture/hinge/blum_cliptop_110.json",
-          "29c9ba6a7c9346de597fc2058a6c7036bc455a73",
-          105695
+          "231fd4aaef0d3082f0986df490e9be7cd045b13c",
+          130206
         ],
         [
           "dabin_furniture/hood/하츠 침니 화이트 600용 후드 KCH-60WH.skp",
@@ -923,8 +923,8 @@
         ],
         [
           "dabin_furniture/upper.rb",
-          "693cc059180636ed7564988f2bf3baf114f77b88",
-          91433
+          "3c7b8d68e57560a0f230a146edd006e80f84c4aa",
+          95529
         ]
       ],
       "log": [
