@@ -4250,6 +4250,14 @@ dabinFit();window.addEventListener('load',dabinFit);
         UI.start_timer(0.2, false) do
           begin
             Make.zone_cancel; @building = false          # 미리보기 사진을 찍던 중이면 그만두고 만든다
+            # 천장 묶음 안에 들어가 고치는 중이면 스케치업이 천장 태그를 끄지 못하게 해서 평면도를 못 찍는다 → 묶음 편집을 닫고 만든다
+            ceil_open = lambda { (model.active_path || []).any? { |x| x.layer && x.layer.name.to_s.include?('천장') } }
+            ((model.active_path = nil) rescue nil) if ceil_open.call
+            if ceil_open.call
+              UI.messagebox("천장 묶음을 고치는 중입니다.\n묶음 밖을 클릭해 편집을 닫은 뒤 다시 눌러 주세요.")
+              dlg.execute_script('done(null)') if dlg.visible?
+              next
+            end
             @making = true
             Make.start(model, v, v['zones'] || []) do |dir, err|
               @making = false; @dirty = false; Panel.quiet
