@@ -23,6 +23,7 @@ module DabinFurniture
     DR_H = 200.0       # 속서랍 한 단 앞판 높이
     XD_H = 295.0       # 노출 서랍(문 밑에 밖으로 보이는 서랍) 한 단 앞판 높이 (3단이면 문 아랫선 914)
     DR_IN = 40.0       # 속서랍 앞판이 통 앞에서 들어간 깊이 (문·경첩에 안 걸리게)
+    DR_BACK = 80.0     # 붙박이장 속서랍 · 목대가 통 앞에서 들어간 깊이 (경첩 팔이 앞끝에서 71 까지 들어와서 그 뒤로 물린다)
     SP = 22.0          # 속서랍 양옆 목대 (경첩을 피하는 덧판)
     HANG = 1000.0      # 옷봉 아래로 비워 두는 옷 길이
     # 손잡이 3가지: 플랩 손잡이 2종 (문 옆날에 붙는 흰색) + 일체형 알루미늄 (두 짝이면 오른쪽 문에만)
@@ -1186,16 +1187,16 @@ module DabinFurniture
           if nd.positive?
             hh = (DR_H + GAP) * nd
             sl = edge[0] ? SP : 0.0; sr = edge[1] ? SP : 0.0       # 목대는 경첩이 달리는 통 옆판 쪽에만
-            pt << ["#{tg} 속서랍 목대(왼쪽)", :body, ca, ca + sl, BACK, dc - DR_IN, za, za + hh] if sl.positive?
-            pt << ["#{tg} 속서랍 목대(오른쪽)", :body, cb - sr, cb, BACK, dc - DR_IN, za, za + hh] if sr.positive?
+            pt << ["#{tg} 속서랍 목대(왼쪽)", :body, ca, ca + sl, BACK, dc - DR_BACK, za, za + hh] if sl.positive?
+            pt << ["#{tg} 속서랍 목대(오른쪽)", :body, cb - sr, cb, BACK, dc - DR_BACK, za, za + hh] if sr.positive?
             fa = ca + sl + 2.0; fb = cb - sr - 2.0; fc = (fa + fb) / 2.0
             nd.times do |q|
               a = za + (DR_H + GAP) * q + GAP; b = a + DR_H - GAP
               nw = [[(fb - fa) * 0.22, 90.0].max, 140.0].min / 2.0      # 손 넣는 따냄 (가운데 위)
-              out[:polys] << ["#{tg} 속서랍 #{q + 1} 앞판", :body, [[fa, a], [fb, a], [fb, b], [fc + nw, b], [fc + nw - 14.0, b - 28.0], [fc - nw + 14.0, b - 28.0], [fc - nw, b], [fa, b]], dc - DR_IN - 16.0, dc - DR_IN, [a, b]]
-              pt << ["#{tg} 속서랍 #{q + 1} 통 옆(왼쪽)", :drw, fa + 4.0, fa + 16.0, BACK + 20.0, dc - DR_IN - 16.0, a + 12.0, b - 36.0]
-              pt << ["#{tg} 속서랍 #{q + 1} 통 옆(오른쪽)", :drw, fb - 16.0, fb - 4.0, BACK + 20.0, dc - DR_IN - 16.0, a + 12.0, b - 36.0]
-              pt << ["#{tg} 속서랍 #{q + 1} 통 바닥", :drw, fa + 16.0, fb - 16.0, BACK + 20.0, dc - DR_IN - 16.0, a + 12.0, a + 24.0]
+              out[:polys] << ["#{tg} 속서랍 #{q + 1} 앞판", :body, [[fa, a], [fb, a], [fb, b], [fc + nw, b], [fc + nw - 14.0, b - 28.0], [fc - nw + 14.0, b - 28.0], [fc - nw, b], [fa, b]], dc - DR_BACK - 16.0, dc - DR_BACK, [a, b]]
+              pt << ["#{tg} 속서랍 #{q + 1} 통 옆(왼쪽)", :drw, fa + 4.0, fa + 16.0, BACK + 20.0, dc - DR_BACK - 16.0, a + 12.0, b - 36.0]
+              pt << ["#{tg} 속서랍 #{q + 1} 통 옆(오른쪽)", :drw, fb - 16.0, fb - 4.0, BACK + 20.0, dc - DR_BACK - 16.0, a + 12.0, b - 36.0]
+              pt << ["#{tg} 속서랍 #{q + 1} 통 바닥", :drw, fa + 16.0, fb - 16.0, BACK + 20.0, dc - DR_BACK - 16.0, a + 12.0, a + 24.0]
               pt << ["#{tg} 속서랍 #{q + 1} 통 뒤", :drw, fa + 16.0, fb - 16.0, BACK + 20.0, BACK + 32.0, a + 24.0, b - 36.0]
             end
             if zt2 - (za + hh) > T + 30.0
@@ -1264,6 +1265,15 @@ module DabinFurniture
           left = (dn == 2 && q == 1) || (dn == 1 && (xa + xb) / 2.0 > (x0 + x1) / 2.0)      # 한 짝 문의 손잡이는 장 가운데 쪽 날에 (손잡이가 한쪽으로 모이게)
           e = left ? a : b; sg = left ? 1.0 : -1.0
           doors << [a, b, dz0, dtop, e, sg, !(dn == 2 && q.zero?) && !vex && o[:handle] != 'none']
+          # 경첩 (블룸 110° · 상부장과 같은 것): 손잡이 반대쪽 통 옆판에 단다. 화장대 통에는 달지 않는다.
+          #   110° 까지 열리는 것은 경첩 쪽이 장의 트인 끝(EP 없음)일 때뿐, 나머지는 90°
+          if van.zero?
+            hleft = !left
+            free = hleft ? (k.zero? && !epl) : (k == n - 1 && !epr)
+            Closet.hinge_zs(out, (hleft ? ia : ib), (hleft ? 1 : -1), dc, dz0, dtop).each do |hz|
+              (out[:hinges] ||= []) << { x: (hleft ? ia : ib), sg: (hleft ? 1 : -1), z: hz, d: dc, door: "#{tag} 문 #{q + 1}", px: (hleft ? a + 7.5 : b - 7.5), py: df - DT + 10.5, mxa: (free ? 110.0 : 90.0) }
+            end
+          end
           if o[:handle] == 'bar'
             # 테라칸 장농·붙박이장 1M 알루미늄 손잡이 (손잡이1번가 제품 사진 기준): 문 앞면, 여는 쪽 끝에 세로로 붙는 길이 1000 · 폭 30 프로파일.
             # 문에 닿는 좁은 발 위에 비스듬히 들린 넓은 날개가 얹힌 단면이고, 날개 밑으로 손가락을 걸어 당긴다. 두 짝이면 두 문에 마주 보게 하나씩
@@ -1332,6 +1342,36 @@ module DabinFurniture
       out[:notes] << "상단 칸 높이 #{TOP_H.round} · 속서랍 한 단 #{DR_H.round} · 옷봉 아래 #{HANG.round} 비움."
       out[:notes] << (o[:handle] == 'none' ? '손잡이 없음.' : o[:handle] == 'bar' ? "손잡이: 테라칸 알루미늄 1M (헤어라인 실버 · 폭 30 · 문 앞면 여는 쪽 끝 · 높이 #{(out[:info][:hz] || []).map(&:round).join('~')})." : "손잡이: #{(SHAPES[o[:handle]] || SHAPES['ikea'])[:name]} · 문 옆날 · 높이 #{(out[:info][:hz] || []).map(&:round).join('~')}.")
       out
+    end
+
+    # 문 하나의 경첩 높이들. 경첩이 달리는 옆판 앞쪽(앞끝에서 72 · 옆판에서 21)에 걸리는 판(밑판 · 윗판 · 선반 · 칸막이)을 피해서 잡는다.
+    #   속서랍 목대는 경첩을 피하라고 덧대는 판이라 걸림으로 치지 않는다
+    def self.hinge_zs(out, px, sg, dc, dz0, dtop)
+      xr = sg.positive? ? [px + 0.5, px + 21.0] : [px - 21.0, px - 0.5]
+      dr = [dc - 72.0, dc - 0.5]
+      obs = []
+      out[:parts].each do |q|
+        next if q[0].to_s.include?('목대')
+        obs << [q[6], q[7]] if q[2] < xr[1] && q[3] > xr[0] && q[4] < dr[1] && q[5] > dr[0]
+      end
+      (out[:polys] || []).each do |_nm, _kind, pts, d0, d1, zr|
+        next unless zr.is_a?(Array) && d0 < dr[1] && d1 > dr[0]
+        xs = pts.map(&:first)
+        obs << zr if xs.min < xr[1] && xs.max > xr[0]
+      end
+      dh = dtop - dz0
+      n = dh <= 900.0 ? 2 : (dh <= 1600.0 ? 3 : (dh <= 2000.0 ? 4 : 5))
+      lo = dz0 + 100.0; hi = dtop - 100.0
+      return [] if hi - lo < 100.0
+      got = []
+      n.times do |i|
+        z = lo + (hi - lo) * i / (n - 1.0)
+        c = (0..50).flat_map { |t| t.zero? ? [z] : [z - 5.0 * t, z + 5.0 * t] }.find do |v|
+          v >= dz0 + 45.0 && v <= dtop - 45.0 && obs.none? { |za, zb| za < v + 32.0 && zb > v - 32.0 } && got.none? { |g| (g - v).abs < 70.0 }
+        end
+        got << c if c
+      end
+      got.sort
     end
 
     module Build
@@ -1518,7 +1558,9 @@ module DabinFurniture
         sh = q[:shape] || SHAPES['ikea']
         m = Lower::Build.mat2(model, sh[:mat], [247, 247, 245])
         th = 1.2; rr = sh[:rr]; hw = (q[:top] ? q[:len] : q[:z1] - q[:z0]) / 2.0; cr = sh[:cr]; sw = sh[:sweep] * Math::PI / 180.0
-        path = [[-1.4, -DT], [-1.4, 2.0]]
+        # ㄷ자: 문 뒷면에 20 걸치는 발(피스 2개로 고정) → 문 옆날을 감싸고 → 문 앞면 쪽으로 휜다
+        bl = 20.0
+        path = [[bl, -DT - 1.4]] + (0..4).map { |i| an = (270.0 - 22.5 * i) * Math::PI / 180.0; [0.6 + 2.0 * Math.cos(an), -DT + 0.6 + 2.0 * Math.sin(an)] } + [[-1.4, 2.0]]
         1.upto(16) { |i| an = Math::PI - sw * i / 16.0; path << [-1.4 + rr + rr * Math.cos(an), 2.0 + rr * Math.sin(an)] }     # 문 앞면 쪽으로 휜다
         ae = Math::PI - sw
         path << [path[-1][0] + sh[:tail] * Math.sin(ae), path[-1][1] - sh[:tail] * Math.cos(ae)]                       # 휜 끝에서 그 방향 그대로 곧게
@@ -1555,6 +1597,27 @@ module DabinFurniture
         end
         [0, path.size - 1].each { |i| mesh.add_polygon(pt.call(i, -1, 0.0), pt.call(i, 1, 0.0), pt.call(i, 1, th), pt.call(i, -1, th)) }   # 양 끝 두께
         g.entities.add_faces_from_mesh(mesh, 0, m, m)
+        # 문 뒷면 발에 박힌 피스 2개: 둥근 접시 머리(지름 8 · 가장자리 비스듬히) + 십자 홈
+        gp = if q[:top]
+               lambda { |s2, y2, w2| Geom::Point3d.new((q[:xc] + w2) * MM, -(q[:df] + y2) * MM, (q[:zt] - s2) * MM) }
+             else
+               zc2 = (q[:z0] + q[:z1]) / 2.0
+               lambda { |s2, y2, w2| Geom::Point3d.new((q[:e] + q[:sg] * s2) * MM, -(q[:df] + y2) * MM, (zc2 + w2) * MM) }
+             end
+        sm = Lower::Build.mat2(model, '다빈_가구_손잡이 피스', [176, 178, 182])
+        dk = Lower::Build.mat2(model, '다빈_가구_손잡이 피스 홈', [70, 72, 78])
+        sc = Geom::PolygonMesh.new
+        crosses = []
+        [-hw * 0.55, hw * 0.55].each do |wc|
+          ring = lambda { |rad, y2| (0...16).map { |i| an = Math::PI * 2 * i / 16.0; gp.call(11.0 + rad * Math.cos(an), y2, wc + rad * Math.sin(an)) } }
+          r0 = ring.call(4.0, -DT - 1.4); r1 = ring.call(3.3, -DT - 1.85)
+          sc.add_polygon(*r1)
+          16.times { |i| j = (i + 1) % 16; sc.add_polygon(r0[i], r0[j], r1[j], r1[i]) }
+          a = 2.2; b = 0.45
+          crosses << [[-b, -a], [b, -a], [b, -b], [a, -b], [a, b], [b, b], [b, a], [-b, a], [-b, b], [-a, b], [-a, -b], [-b, -b]].map { |u, v| gp.call(11.0 + u, -DT - 1.93, wc + v) }
+        end
+        g.entities.add_faces_from_mesh(sc, 0, sm, sm)
+        crosses.each { |pts| cf = g.entities.add_face(pts); cf.material = dk; cf.back_material = dk }
         g.entities.grep(Sketchup::Edge).each do |ed|
           fs = ed.faces
           ed.soft = ed.smooth = true if fs.size == 2 && fs[0].normal.angle_between(fs[1].normal).then { |an| [an, Math::PI - an].min } < 0.6
@@ -1707,6 +1770,8 @@ module DabinFurniture
         res[:plates].each { |q| hg = billsbro(g.entities, model, q); hg.layer = tag if hg && !q[:top] }      # 서랍 손잡이는 문 숨기기와 상관없이 남는다
         res[:lofts].each { |q| hg = terakan(g.entities, model, q); hg.layer = tag if hg }
         res[:profs].each { |nm, kind, pts, za, zb2| hg = Tall::Build.prof(g.entities, nm, mat(model, kind), pts, za, zb2); hg.layer = tag if hg }
+        # 경첩 달기 · 문 타공 · 문 여닫기 정보 (상부장과 같은 것을 그대로 쓴다. 문에 붙은 손잡이는 문과 함께 돈다)
+        Upper::Build.hinges(model, g, res[:hinges]) if res[:hinges] && !res[:hinges].empty? && defined?(Upper::Build) && Upper::Build.respond_to?(:hinges)
         g.material = mat(model, :door)
         tr = Geom::Transformation.axes(plan[:origin], plan[:right], plan[:out].reverse, Z_AXIS)
         g.transformation = DabinFurniture.et.inverse * tr
