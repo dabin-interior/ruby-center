@@ -516,8 +516,8 @@ module DabinFurniture
             end
             d.entities.erase_entities(kill) unless kill.empty?
             if k == 'cup'
-              # 컵 속 깊은 곳(문 앞면에서 7 안쪽)의 선은 숨긴다 — 얇은 문 너머로 선이 비쳐 겉에서 보이기 때문
-              deep = -11.0 * MM * big
+              # 문 두께 속(문 구멍 안)에 들어가는 선은 모두 숨긴다 — 얇은 문 너머로 선이 비쳐 겉에서 보이기 때문
+              deep = -2.5 * MM * big
               d.entities.grep(Sketchup::Edge).each { |e| e.hidden = true if e.start.position.y < deep && e.end.position.y < deep }
             end
             d.entities.transform_entities(Geom::Transformation.scaling(1.0 / big), d.entities.to_a)
@@ -542,6 +542,7 @@ module DabinFurniture
             inst.name = nm
             inst.set_attribute(DICT, 'hp', k)
             inst.set_attribute(DICT, 'hq', st.to_json)
+            inst.visible = false if k == 'l1' || k == 'l2'                   # 연결쇠는 닫힌 문 구멍 속에 접혀 있다 → 숨김 (열 때 보인다)
           end
         end
         g.entities.grep(Sketchup::Group).each do |dg|
@@ -549,6 +550,13 @@ module DabinFurniture
           next unless q
           dg.set_attribute(DICT, 'sw', { 'sg' => q[:sg].to_i, 'px' => q[:px].to_f, 'py' => q[:py].to_f, 'max' => q[:mxa].to_f }.to_json)
           dg.set_attribute(DICT, 'open', 0.0)
+          # 문에 붙은 것(손잡이 등: 이름이 '문 이름 + 띄어쓰기'로 시작)은 문과 함께 돈다 → 닫힌 자리를 적어 둔다
+          Swing.mates(g, dg).each { |e| e.set_attribute(DICT, 'sw0', e.transformation.to_a) }
+          # 컵 · 연결쇠는 문과 같은 태그에 둔다 (붙박이장 '안쪽 보기'로 문을 숨기면 같이 숨는다)
+          g.entities.grep(Sketchup::ComponentInstance).each do |i|
+            next unless %w[cup l1 l2].include?(i.get_attribute(DICT, 'hp').to_s) && (JSON.parse(i.get_attribute(DICT, 'hq').to_s) rescue {})['door'].to_s == dg.name.to_s
+            i.layer = dg.layer
+          end
           # 문 뒷면에 컵 구멍(지름 35 · 깊이 13)을 실제로 뚫는다 — 컵이 그 속에 들어간다
           bo = (hinge_data || {})['bore']
           next unless bo
@@ -816,12 +824,15 @@ module DabinFurniture
         Geom::Transformation.rotation(Geom::Point3d.new(st['px'] * MM, -st['py'] * MM, 0), Geom::Vector3d.new(0, 0, 1), -st['sg'] * deg * Math::PI / 180.0)
       end
 
-      def self.bar(st, a, b)
+      def self.bar(st, a, b, len = nil)
         pa = pt(st, a[0], a[1]); pb = pt(st, b[0], b[1])
         x = pb - pa
+        dist = x.length / MM
         x.length = 1.0
         z = Geom::Vector3d.new(0, 0, 1)
-        Geom::Transformation.axes(pa, x, z * x, z)
+        t = Geom::Transformation.axes(pa, x, z * x, z)
+        k = len && len.positive? ? dist / len : 1.0
+        (k - 1.0).abs > 0.005 ? t * Geom::Transformation.scaling(k, 1.0, 1.0) : t
       end
 
       # 경첩 부품 하나의 자리 (deg = 문이 열린 각도)
@@ -834,7 +845,12 @@ module DabinFurniture
         t = deg * Math::PI / 180.0
         dx = M0[0] - cx; dy = M0[1] - cy
         m = [cx + dx * Math.cos(t) + dy * Math.sin(t), cy - dx * Math.sin(t) + dy * Math.cos(t)]
-        d = [Math.hypot(m[0] - F0[0], m[1] - F0[1]), L1 + L2 - 0.01].min
+        full = Math.hypot(m[0] - F0[0], m[1] - F0[1])
+        if full > L1 + L2 - 0.01                                            # 두 마디를 다 펴도 안 닿는다 → 일직선으로 놓고 같은 비율로 늘인다
+          k = [F0[0] + (m[0] - F0[0]) * L1 / (L1 + L2), F0[1] + (m[1] - F0[1]) * L1 / (L1 + L2)]
+          return kind == 'l1' ? bar(st, F0, k, L1) : bar(st, k, m, L2)
+        end
+        d = full
         d = (L1 - L2).abs + 0.01 if d < (L1 - L2).abs + 0.01
         a = (L1 * L1 - L2 * L2 + d * d) / (2.0 * d)
         h = Math.sqrt([L1 * L1 - a * a, 0.0].max)
@@ -846,12 +862,27 @@ module DabinFurniture
       # 문 열기 도구: 가구를 고르지 않아도, 이 도구를 켠 채 문을 누르면 열리고 다시 누르면 닫힌다. 스페이스 = 선택 화살표로
       def self.tool_on?; @tool_on ? true : false; end
       def self.tool_on=(v); @tool_on = v; end
+      # 문 door 에 붙어 함께 도는 것들 (손잡이 등): 같은 장 안에서 이름이 '문 이름 + 띄어쓰기'로 시작하는 묶음. 경첩 부품은 뺀다
+      def self.mates(g, door)
+        pre = "#{door.name} "
+        g.entities.select do |e|
+          (e.is_a?(Sketchup::Group) || e.is_a?(Sketchup::ComponentInstance)) && e != door && e.name.to_s.start_with?(pre) && !e.get_attribute(DICT, 'hp')
+        end
+      end
+
       def self.door_at(model, view, x, y)
         hit = model.raytest(view.pickray(x, y))
         return nil unless hit
-        i = hit[1].index { |e| e.is_a?(Sketchup::Group) && e.get_attribute(DICT, 'sw') }
-        return nil unless i && i.positive?
-        [hit[1][i - 1], hit[1][i]]
+        path = hit[1]
+        i = path.index { |e| e.is_a?(Sketchup::Group) && e.get_attribute(DICT, 'sw') }
+        return [path[i - 1], path[i]] if i && i.positive?
+        # 문에 붙은 손잡이를 눌렀으면 그 문
+        path.each_cons(2) do |g, part|
+          next unless g.respond_to?(:entities) && part.respond_to?(:name)
+          door = g.entities.grep(Sketchup::Group).find { |d| d.get_attribute(DICT, 'sw') && part.name.to_s.start_with?("#{d.name} ") }
+          return [g, door] if door
+        end
+        nil
       end
 
       class Tool
@@ -903,36 +934,32 @@ module DabinFurniture
 
       # 장 묶음 안에 들어가 있는(편집 중인) 동안에는 스케치업이 그 안 물체의 자리를 모델 전체 기준으로 다룬다.
       # 그래서 그때는 장의 자리(edit_transform)를 곱해 준다 — 안 곱하면 문이 모델 원점 쪽으로 날아간다.
-      def self.apply(model, g, door, sw, parts, deg)
+      def self.apply(model, g, door, sw, parts, deg, mates = [])
         base = model.active_path && model.active_path.last == g ? model.edit_transform : Geom::Transformation.new
         door.move!(base * turn(sw, deg))
+        mates.each { |e, t0| e.move!(base * turn(sw, deg) * t0) if e.valid? }   # 손잡이는 문과 함께
         parts.each { |inst, k, st| inst.move!(base * pose(k, st, deg)) if inst.valid? }
         # move! 는 장 묶음의 크기(경계 상자)를 새로 재지 않는다. 그대로 두면 스케치업이 열린 문을 장 밖으로 보고 잘라서 그린다
         g.definition.invalidate_bounds if g.valid? && g.respond_to?(:definition)
       end
 
-      # 이 문이 열릴 수 있는 각도: 경첩 쪽이 트여 있으면 110°, 무엇인가 있으면 90° (110° 면 20° 만큼 경첩 쪽으로 넘어가서 그것과 겹친다)
-      #   ① 만들 때 적어 둔 값 (EP · 코너 · 옆 통)  ② 같은 칸막이에 등을 맞대고 달린 옆 문  ③ 넘어가는 자리에 지금 있는 것 (벽 · 다른 가구 · 이 장의 다른 판)
+      # 이 문이 열리는 각도. 가구 경첩은 보통 110° 짜리(블룸 클립탑 표준)라서 걸리는 것이 없으면 110° 까지 연다.
+      #   다 열었을 때 문 앞면이 지나가는 자리에 무엇인가 있으면(벽 · 다른 가구 · 옆 문의 손잡이) 90° 까지만 연다.
+      #   같은 칸막이에 등을 맞대고 달린 옆 문이 이미 열려 있으면 toggle 에서 두 문을 함께 BOTH 로 맞춘다
+      BOTH = 85.0 unless const_defined?(:BOTH)                              # 마주 열린 두 문: 손잡이가 서로 닿지 않는 각도
       def self.limit(model, g, door, sw)
-        return 90.0 if sw['max'] && sw['max'].to_f < MAXA - 1.0
-        twin = g.entities.grep(Sketchup::Group).any? do |o|
-          next false if o == door
-          ow = (JSON.parse(o.get_attribute(DICT, 'sw').to_s) rescue nil)
-          ow && ow['sg'].to_i != sw['sg'].to_i && (ow['px'].to_f - sw['px'].to_f).abs < 40.0
-        end
-        return 90.0 if twin
         bb = door.bounds                                                    # 닫힌 문 (장 묶음 좌표)
         w = bb.width.to_f / MM
         tw = g.transformation * turn(sw, MAXA)
         ya = -(sw['py'] + 7.5 + 5.0) * MM                                   # 다 열린 문의 앞면에서 5 바깥
         blocked = [bb.min.z + 60.0 * MM, (bb.min.z + bb.max.z) / 2.0, bb.max.z - 60.0 * MM].any? do |z|
-          a = Geom::Point3d.new(sw['px'] * MM, ya, z).transform(tw)
+          a = Geom::Point3d.new((sw['px'] + sw['sg'] * 20.0) * MM, ya, z).transform(tw)
           b = Geom::Point3d.new((sw['px'] + sw['sg'] * (w - 7.5)) * MM, ya, z).transform(tw)
           hit = model.raytest([a, b - a])
           next false unless hit && a.distance(hit[0]) < a.distance(b)
           i = hit[1].index(g)
           part = i && hit[1][i + 1]
-          i.nil? || (part && part != door && !part.get_attribute(DICT, 'hp'))
+          i.nil? || (part && part != door && !part.get_attribute(DICT, 'hp') && !(part.respond_to?(:name) && part.name.to_s.start_with?("#{door.name} ")))
         end
         blocked ? 90.0 : MAXA
       rescue StandardError => e
@@ -940,33 +967,68 @@ module DabinFurniture
         90.0
       end
 
-      def self.toggle(model, g, door)
-        return if @anim
+      # 같은 칸막이(옆판)에 등을 맞대고 달린 옆 문
+      def self.twin_of(g, door, sw)
+        g.entities.grep(Sketchup::Group).find do |o|
+          next false if o == door
+          ow = (JSON.parse(o.get_attribute(DICT, 'sw').to_s) rescue nil)
+          ow && ow['sg'].to_i != sw['sg'].to_i && (ow['px'].to_f - sw['px'].to_f).abs < 40.0
+        end
+      end
+
+      # 문 하나를 to 각도로 움직이는 데 필요한 것 (문 · 축 · 경첩 부품 · 손잡이 · 연결쇠)
+      def self.job(g, door, to)
         sw = JSON.parse(door.get_attribute(DICT, 'sw').to_s)
-        from = door.get_attribute(DICT, 'open').to_f
-        to = from > 1.0 ? 0.0 : limit(model, g, door, sw)
         parts = g.entities.grep(Sketchup::ComponentInstance).map do |i|
           k = i.get_attribute(DICT, 'hp')
           st = k && (JSON.parse(i.get_attribute(DICT, 'hq').to_s) rescue nil)
           st && st['door'].to_s == door.name.to_s && k != 'fixed' ? [i, k, st] : nil
         end.compact
+        mt = mates(g, door).map do |e|
+          a = e.get_attribute(DICT, 'sw0')
+          a.is_a?(Array) && a.size == 16 ? [e, Geom::Transformation.new(a)] : nil
+        end.compact
+        { door: door, sw: sw, parts: parts, mt: mt, links: parts.select { |_i, k, _st| k == 'l1' || k == 'l2' }.map(&:first), from: door.get_attribute(DICT, 'open').to_f, to: to }
+      end
+
+      def self.toggle(model, g, door)
+        return if @anim
+        sw = JSON.parse(door.get_attribute(DICT, 'sw').to_s)
+        jobs = []
+        if door.get_attribute(DICT, 'open').to_f > 1.0
+          jobs << job(g, door, 0.0)
+        else
+          tw = twin_of(g, door, sw)
+          if tw && tw.get_attribute(DICT, 'open').to_f > 1.0                 # 옆 문이 열려 있다 → 두 문을 같은 각도로 (손잡이가 서로 안 닿게)
+            jobs << job(g, door, BOTH)
+            jobs << job(g, tw, BOTH) if tw.get_attribute(DICT, 'open').to_f > BOTH + 0.5
+          else
+            jobs << job(g, door, limit(model, g, door, sw))
+          end
+        end
+        jobs.each { |q| q[:links].each { |i| i.visible = true if i.valid? } }   # 여는 동안 · 열려 있는 동안에는 연결쇠가 보인다
         t0 = Time.now.to_f; dur = 0.5
         @anim = UI.start_timer(0.02, true) do
           begin
             u = [(Time.now.to_f - t0) / dur, 1.0].min
             e = u * u * (3.0 - 2.0 * u)
-            raise '문이 없어졌습니다' unless door.valid?
-            apply(model, g, door, sw, parts, from + (to - from) * e)
+            jobs.each do |q|
+              raise '문이 없어졌습니다' unless q[:door].valid?
+              apply(model, g, q[:door], q[:sw], q[:parts], q[:from] + (q[:to] - q[:from]) * e, q[:mt])
+            end
             model.active_view.invalidate
             if u >= 1.0
               UI.stop_timer(@anim); @anim = nil
-              door.set_attribute(DICT, 'open', to)
-              Sketchup.status_text = to > 1.0 ? '상부장 문을 열었습니다. 같은 문을 한 번 더 누르면 닫힙니다.' : '상부장 문을 닫았습니다.'
+              jobs.each do |q|
+                q[:door].set_attribute(DICT, 'open', q[:to])
+                q[:links].each { |i| i.visible = false if i.valid? } if q[:to] < 1.0   # 다 닫히면 연결쇠는 다시 숨긴다 (문 속 선이 겉에서 비치지 않게)
+              end
+              Sketchup.status_text = jobs[0][:to] > 1.0 ? "문을 열었습니다 (#{jobs[0][:to].round}°). 같은 문을 한 번 더 누르면 닫힙니다." : '문을 닫았습니다.'
             end
           rescue StandardError => e
             UI.stop_timer(@anim) if @anim
             @anim = nil
-            DabinFurniture.log("상부장 문 여닫기 오류: #{e.class}: #{e.message}")
+            DabinFurniture.log("문 여닫기 오류: #{e.class}: #{e.message}")
           end
         end
       end
