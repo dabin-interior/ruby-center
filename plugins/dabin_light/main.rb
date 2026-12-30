@@ -478,7 +478,11 @@ module DabinLight
       end
       # 천장에 두께가 있으면 위에서는 윗면이 먼저 걸린다. 조명은 방 쪽 면(바로 아래가 1m 이상 빈 면)에 달아야 하므로 그런 면만 잡는다
       b = ray(model, r[0].offset(Geom::Vector3d.new(0, 0, -1), 1.0 * MM), Geom::Vector3d.new(0, 0, -1), true, false)
-      room = b && (r[0].z.to_f - b[0].z.to_f) >= 1000.0 * MM
+      # 천장 묶음 자신의 다른 면(두꺼운 천장의 속)이 아래에 걸린 것은 방이 아니다 — 천장이 1m 보다 두꺼워도 윗면이 아니라 아랫면을 잡는다
+      cont = path[-2]
+      slab = cont && [(cont.respond_to?(:name) ? cont.name.to_s : ''), (cont.respond_to?(:layer) && cont.layer ? cont.layer.name.to_s : '')].any? { |t| t.include?('천장') }
+      inside = slab && b && (b[1] || [])[0...-1] == path[0...-1]
+      room = b && !inside && (r[0].z.to_f - b[0].z.to_f) >= 1000.0 * MM
       # 가구의 '천장 EP' 처럼 이름에만 천장이 들어간 가구 부재는 천장이 아니다
       named = false if path.any? { |e| (e.respond_to?(:name) && e.name.to_s.include?('EP')) || (e.respond_to?(:layer) && e.layer && e.layer.name.to_s.include?('가구')) }
       if named
