@@ -34,9 +34,10 @@ module DabinFurniture
     end
 
     def self.opts
-      { dn: [Sketchup.read_default(DICT, 'tall_dn', 0).to_i, 0].max, kind: (%w[func bar glass].include?(Sketchup.read_default(DICT, 'tall_kind', 'func').to_s) ? Sketchup.read_default(DICT, 'tall_kind', 'func').to_s : 'func'), shelves: [[Sketchup.read_default(DICT, 'tall_shelves', 1).to_i, 0].max, 3].min,
+      { dn: [Sketchup.read_default(DICT, 'tall_dn', 0).to_i, 0].max, kind: (%w[func bar glass].include?(Sketchup.read_default(DICT, 'tall_kind', 'func').to_s) ? Sketchup.read_default(DICT, 'tall_kind', 'func').to_s : 'func'), shelves: [[Sketchup.read_default(DICT, 'tall_shelves', 1).to_i, 0].max, 3].min, gsh: Sketchup.read_default(DICT, 'tall_gsh', 0).to_i,
         mould: Sketchup.read_default(DICT, 'tall_mould', 'in').to_s == 'none' ? 'none' : 'in', low: low, ep_l: Sketchup.read_default(DICT, 'tall_ep_l', 'auto').to_s, ep_r: Sketchup.read_default(DICT, 'tall_ep_r', 'auto').to_s,
         robo: Lower.robo, robo_put: Lower.robo_put?,
+        side: (Sketchup.read_default(DICT, 'tall_side', 'ep').to_s == 'sur' ? 'sur' : 'ep'),      # 옆 마감 종류: ep = EP · sur = 서라운딩 (문 면에 서는 폭 60 테 · 상부장과 같다)
         bin: (Sketchup.read_default(DICT, 'tall_bar_in', 'flap').to_s == 'shelf' ? 'shelf' : 'flap'),      # 홈바 칸 안쪽: flap 플랩장 / shelf 선반
         bside: (%w[l r].include?(Sketchup.read_default(DICT, 'tall_bar_side', 'none').to_s) ? Sketchup.read_default(DICT, 'tall_bar_side', 'none').to_s : 'none') }   # 홈바 칸 옆 트임: none / l / r
     end
@@ -142,6 +143,22 @@ module DabinFurniture
     # 계산. sn = sense 결과. 돌려주는 것: { parts:, outlets:, robo:, notes:, error:, info: }
     # 걸레받이 공간형 로봇청소기(히든스테이션)를 고르면: 박스가 더 넓어도 장 폭을 스테이션 폭(600)에 딱 맞춰 만든다 (옆에 틈·좌대 없이).
     # 자리는 옆에 붙은 장 쪽으로 붙이고(오른쪽에만 장이 있으면 오른쪽), 없으면 박스 왼쪽 끝에 맞춘다
+    # 문짝의 경첩 자리 (블룸 110° · 상부장 · 붙박이장과 같은 것): 통 옆판에 닿는 문(맨 왼쪽 · 맨 오른쪽)에만 단다. 옆 장과 붙어 서므로 90° 까지 연다
+    def self.door_hinges(out, fmt, n, fa, dw, ia, ib, dc, df, z0, z1)
+      hgt = z1 - z0
+      return if hgt < 250.0
+      cnt = hgt <= 900.0 ? 2 : (hgt <= 1600.0 ? 3 : 4)
+      zs = (0...cnt).map { |j| z0 + 100.0 + (hgt - 200.0) * j / (cnt - 1) }
+      n.times do |k|
+        left = n == 1 ? true : k.zero?
+        next unless left || k == n - 1
+        a = fa + (dw + GAP) * k; b = a + dw
+        zs.each do |hz|
+          (out[:hinges] ||= []) << { x: (left ? ia : ib), sg: (left ? 1 : -1), z: hz, d: dc, door: format(fmt, k + 1), px: (left ? a + 7.5 : b - 7.5), py: df - DT + 10.5, mxa: 90.0 }
+        end
+      end
+    end
+
     def self.calc(o, sn, w, h, dd)
       rf = o[:low] == 'robo' ? o[:robo] : nil
       sp = rf && rf[:space] ? rf[:space][0] : nil
@@ -178,7 +195,9 @@ module DabinFurniture
       # 끝 라운드 (모든 가구 공통 설정): EP 가 있는 끝은 EP 자리에 폭 = 반지름인 둥근 기둥이 선다 (앞 바깥 모서리가 둥글다)
       rnd_l, rnd_r, rad = DabinFurniture.rounds(o)
       rnd_l &&= ep_l; rnd_r &&= ep_r
-      ew_l = rnd_l ? rad : ET; ew_r = rnd_r ? rad : ET
+      sur = o[:side].to_s == 'sur'                              # 서라운딩: 끝에 EP 대신 문 면에 폭 60 테가 선다 (통은 그 안쪽에서 시작 · 상부장과 같다)
+      rnd_l = rnd_r = false if sur
+      ew_l = sur ? 60.0 : (rnd_l ? rad : ET); ew_r = sur ? 60.0 : (rnd_r ? rad : ET)
       x0 = ep_l ? ew_l : 0.0; x1 = w - (ep_r ? ew_r : 0.0)
       df = sn[:df] && sn[:df] > 300.0 ? sn[:df] : dd            # 문 앞선
       db = [df - BODY_D, 0.0].max                               # 통 뒤 (박스가 깊어도 밥솥장 깊이까지만)
@@ -194,7 +213,7 @@ module DabinFurniture
       # 상단 속몰딩: 냉장고장에 몰딩이 있으면 그 선을 그대로 잇고, 없으면 높이 60 · 문 위로 20 보이게
       mould = o[:mould] == 'in'
       keep = sn[:mz] && sn[:md] && sn[:mz] > zl + 200.0 && sn[:mz] < h - 5.0
-      mz = mould ? (keep ? sn[:mz] : h - 60.0) : nil
+      mz = mould ? (keep ? sn[:mz] : h - 30.0) : nil
       md = mould ? (keep ? sn[:md].dup : [df - DT - 18.0, df - DT]) : nil
       ztop = sn[:ztop] && sn[:ztop] > zl + 200.0 && sn[:ztop] <= h ? sn[:ztop] : (mould ? h - 20.0 : h - 2.0)
       ztop = [ztop, h - 2.0].min
@@ -226,8 +245,8 @@ module DabinFurniture
       epb = DabinFurniture.ep_back?                          # EP 를 문 뒤에 두면 EP 는 문 뒤에서 끝나고, 문이 EP 앞날까지 덮는다
       e1f = e1                                               # 둥근 EP 는 늘 문 앞선까지 나온다 (문이 둥근 면을 덮을 수 없다)
       e1 = [e1, df - DT - 2.0].min if epb
-      epm_l = epb && !rnd_l ? 2.0 - ET : GAP
-      epm_r = epb && !rnd_r ? 2.0 - ET : GAP
+      epm_l = epb && !rnd_l && !sur ? 2.0 - ET : GAP
+      epm_r = epb && !rnd_r && !sur ? 2.0 - ET : GAP
       # 홈바 칸이 옆으로 트인 쪽 (:l / :r). 그쪽은 홈바 칸 높이에서 옆판·EP 없이 열려 있다
       bopen = o[:kind] == 'bar' && %w[l r].include?(o[:bside].to_s) ? o[:bside].to_sym : nil
       [[ep_l, :l, '왼쪽', 0.0, ew_l, rnd_l], [ep_r, :r, '오른쪽', w - ew_r, w, rnd_r]].each do |on, sd, nm, a, b, rn|
@@ -235,7 +254,14 @@ module DabinFurniture
         mk = rn ? [DabinFurniture.round_mark(sd, rad)] : []    # 둥근 EP 표시 (만들 때 앞 바깥 모서리를 둥글게)
         ef = rn ? e1f : e1
         rt = rn ? ' 라운드' : ''
-        if bopen == sd                                        # 트인 쪽 EP 는 홈바 칸 아래·위 두 토막
+        if sur                                                # 서라운딩: 문 면(문 두께)에 서는 폭 60 테
+          if bopen == sd
+            pt << ["서라운딩(#{nm}) 아래", :mould, a, b, df - DT, df, 0.0, zb]
+            pt << ["서라운딩(#{nm}) 위", :mould, a, b, df - DT, df, zl - GAP, h]
+          else
+            pt << ["서라운딩(#{nm})", :mould, a, b, df - DT, df, 0.0, h]
+          end
+        elsif bopen == sd                                        # 트인 쪽 EP 는 홈바 칸 아래·위 두 토막
           pt << ["EP(#{nm}) 아래#{rt}", :ep, a, b, e0, ef, 0.0, zb] + mk
           pt << ["EP(#{nm}) 위#{rt}", :ep, a, b, e0, ef, zl - GAP, ez] + mk
         else
@@ -256,6 +282,7 @@ module DabinFurniture
         pt << ['유리장 뒷판 (우드)', :wood, ia, ib, db + BACK, f0, PL + T, hb - T]
         s0 = PL + T; s1 = hb - T
         ns = [[((s1 - s0) / 380.0).floor - 1, 3].max, 6].min
+        ns = o[:gsh].to_i if (1..8).cover?(o[:gsh].to_i)          # 유리장 선반 수를 직접 골랐으면 그 수대로 (0 = 높이에 맞춰 자동)
         fa = x0 + (ep_l ? epm_l : GAP / 2.0); fb = x1 - (ep_r ? epm_r : GAP / 2.0)
         gn = Tall.doors(o, fb - fa)
         gw = (fb - fa - GAP * (gn - 1)) / gn
@@ -271,7 +298,7 @@ module DabinFurniture
           bays.each_with_index { |(a, b), q| pt << ["유리장 선반 #{k + 1}#{bays.size > 1 ? "-#{q + 1}" : ''}", :wood, a, b, f0, dc - 30.0, zz - T / 2.0, zz + T / 2.0] }
         end
         pt << ['속몰딩', :mould, x0, x1, md[0], md[1], mz, h] if mould
-        pt << ['윗면 막음', :body, x0, x1, db, md[0], h - T, h] if mould   # 윗면 막음: 몰딩이 있어도 장 위가 비어 보이지 않게 맨 위를 판으로 덮는다 (모든 가구 윗면 통일)
+        # (윗면 막음 판은 넣지 않는다 — 상부장과 같게)
         gz0 = PL; gz1 = ztop; fw = 22.0; bw = 5.0
         out[:polys] = []; out[:profs] = []; out[:info][:gdoors] = []
         gn.times do |k|
@@ -303,7 +330,7 @@ module DabinFurniture
         out[:notes].reject! { |t| t.start_with?('목찬넬') }
         out[:notes] << "유리장: 좌대 위부터 #{gz1.round} 까지 통 유리문 #{gn}짝 (가는 프레임 · F자 일체형 손잡이) · 안쪽 우드 · 선반 #{ns}단#{cuts.empty? ? '' : " · 칸막이 #{cuts.size}장 (문 두 짝마다)"}."
         out[:notes] << (mould ? "상단 속몰딩#{keep ? ' (옆 장 몰딩 선에 이음)' : ''} · 유리문 위 끝 #{ztop.round}." : '무몰딩.')
-        out[:info].merge!(kind: 'glass', glass: [gz0 + fw, gz1 - fw], mould: o[:mould], zs: nil, zl: nil, doors: [gn, gw.round(1)])
+        out[:info].merge!(kind: 'glass', gsh: ns, glass: [gz0 + fw, gz1 - fw], mould: o[:mould], zs: nil, zl: nil, doors: [gn, gw.round(1)])
         return out
       end
       # 아래 칸: 로봇청소기면 좌대 없이 아래를 열어 둔다
@@ -447,10 +474,10 @@ module DabinFurniture
         out[:notes] << '칸 높이가 300 보다 낮습니다. 박스 높이나 냉장고장 윗장 선을 확인해 주세요.' if hn < 300.0
         # 밥솥 레일 선반 (앞으로 빼는 선반): 바닥판 + 3면 턱 + 양쪽 볼 레일(고정쪽·움직이는 쪽) + 앞 마감판
         ra = ia + 13.0; rb2 = ib - 13.0; ty = zr + 30.0; tf = df - DT                 # 선반 좌우 · 바닥판 밑 · 선반 앞(마감판 뒤)
-        [[ia, ia + 4.0, ia + 4.0, ra, '왼쪽'], [ib - 4.0, ib, rb2, ib - 4.0, '오른쪽']].each do |o0, o1, i0, i1, nm|
-          pt << ["밥솥 레일(#{nm}) 고정", :rail, o0, o1, db + 60.0, dc - 12.0, zr + 18.0, zr + 64.0]
-          pt << ["밥솥 레일(#{nm}) 움직임", :rail2, i0, i1, db + 70.0, tf, zr + 24.0, zr + 58.0]
-        end
+        # 레일은 선반 밑에 숨는 블룸 언더레일 (하부장 밥솥장 · 서랍과 같은 것). 문 열기 버튼으로 앞 마감판을 누르면 선반째 빠진다
+        (out[:slides] ||= []) << { front: '밥솥 레일 앞 마감판', d: [dc - 160.0, 380.0].min,
+                                   mates: ['밥솥 선반 바닥', '밥솥 선반 날개(왼쪽)', '밥솥 선반 날개(오른쪽)', '밥솥 선반 날개(뒤)'],
+                                   rail: { a: ia, b: ib, z: zr + 1.0, tag: '밥솥 선반', bk: db } }
         # 바닥판이 위, 테두리 날개는 그 밑: 날개 윗선이 바닥판 밑면에 붙어 아래로 내려온다 (윗면은 턱 없이 평평하다)
         pt << ['밥솥 선반 바닥', :shelf, ra, rb2, db + 40.0, tf, ty + 26.0, ty + 26.0 + T]
         pt << ['밥솥 선반 날개(왼쪽)', :shelf, ra, ra + 12.0, db + 52.0, tf, ty, ty + 26.0]
@@ -478,19 +505,25 @@ module DabinFurniture
       end
       z0 = zf
       if nd
-        nd.times { |k| pt << ["아래 서랍 #{nd - k}", :door, fa, fb, df - DT, df, z0 + (dh + CH) * k, z0 + (dh + CH) * k + dh] }
+        nd.times do |k|
+          pt << ["아래 서랍 #{nd - k}", :door, fa, fb, df - DT, df, z0 + (dh + CH) * k, z0 + (dh + CH) * k + dh]
+          (out[:drawers] ||= []) << { name: "아래 서랍 #{nd - k}", a: ia, b: ib, z0: z0 + (dh + CH) * k, z1: z0 + (dh + CH) * k + dh, base: z0 + (dh + CH) * k, low: false, inner: false, bk: db }      # 서랍통 + 언더레일
+        end
       else
         n = Tall.doors(o, fb - fa)
         dw = (fb - fa - GAP * (n - 1)) / n
         n.times { |k| pt << ["아래 문 #{k + 1}", :door, fa + (dw + GAP) * k, fa + (dw + GAP) * k + dw, df - DT, df, z0, za] }
+        Tall.door_hinges(out, '아래 문 %d', n, fa, dw, ia, ib, dc, df, z0, za)
       end
       n = Tall.doors(o, fb - fa)
       dw = (fb - fa - GAP * (n - 1)) / n
       pt << ['속몰딩', :mould, x0, x1, md[0], md[1], mz, h] if mould
-      pt << ['윗면 막음', :body, x0, x1, db, md[0], h - T, h] if mould   # 윗면 막음: 몰딩이 있어도 장 위가 비어 보이지 않게 맨 위를 판으로 덮는다 (모든 가구 윗면 통일)
+      # (윗면 막음 판은 넣지 않는다 — 상부장과 같게)
       out[:notes] << (mould ? "상단 속몰딩#{keep ? ' (냉장고장 몰딩 선에 이음)' : ''} · 윗장 문 위 끝 #{ztop.round}." : '무몰딩.')
       out[:info][:mould] = o[:mould]
       n.times { |k| pt << ["윗장 문 #{k + 1} (푸시)", :door, fa + (dw + GAP) * k, fa + (dw + GAP) * k + dw, df - DT, df, zl, ztop] }
+      Tall.door_hinges(out, '윗장 문 %d (푸시)', n, fa, dw, ia, ib, dc, df, zl, ztop)
+      out[:door_df] = df
       out[:info][:open_h] = open_h
       dl = pt.select { |q| q[1] == :door && q[0].start_with?('윗장 문') }
       out[:info][:doors] = [dl.size, (dl[0][3] - dl[0][2]).round(1)] unless dl.empty?
@@ -648,6 +681,25 @@ module DabinFurniture
         nil
       end
 
+      # 경첩 · 레일 달기 (상부장의 경첩 · 하부장의 언더레일을 그대로 쓴다) → 문 열기 버튼으로 문 · 서랍 · 밥솥 선반이 열린다
+      def self.hardware(model, g, res)
+        ub = defined?(DabinFurniture::Upper::Build) ? DabinFurniture::Upper::Build : nil
+        ub.hinges(model, g, res[:hinges]) if ub && ub.respond_to?(:hinges) && res[:hinges] && !res[:hinges].empty?
+        rl = defined?(DabinFurniture::Lower::Build::Rail) ? DabinFurniture::Lower::Build::Rail : nil
+        return unless rl && res[:door_df]
+        rl.drawers(model, g, res[:drawers], res[:door_df]) if res[:drawers] && !res[:drawers].empty? && rl.respond_to?(:drawers)
+        (res[:slides] || []).each do |q|
+          fr = g.entities.grep(Sketchup::Group).find { |x| x.name == q[:front] }
+          next unless fr
+          ms = q[:mates].dup
+          ms.concat(rl.pair(model, g, q[:rail], res[:door_df])) if q[:rail] && rl.respond_to?(:pair)
+          fr.set_attribute(DICT, 'sl', { 'd' => q[:d].to_f, 'm' => ms }.to_json)
+          fr.set_attribute(DICT, 'open', 0.0)
+        end
+      rescue StandardError => er
+        DabinFurniture.log("키큰장 경첩 · 레일 넣기 오류: #{er.class}: #{er.message} | #{(er.backtrace || []).first(3).join(' | ')}")
+      end
+
       def self.build(model, plan, h, dd, o, sn)
         res = Tall.calc(o, sn, plan[:w], h, dd)
         raise res[:error] if res[:error]
@@ -668,6 +720,7 @@ module DabinFurniture
         (res[:profs] || []).each { |nm, kind, pts, z0, z1| prof(g.entities, nm, mat(model, kind), pts, z0, z1) }
         res[:outlets].each { |q| outlet(g.entities, model, q) }
         (res[:plates] || []).each { |q| plate(g.entities, model, q) }
+        hardware(model, g, res)
         tr = Geom::Transformation.axes(plan[:origin], plan[:right], plan[:out].reverse, Z_AXIS)
         g.transformation = DabinFurniture.et.inverse * tr
         Lower::Build.robot(model, tr, res[:robo][:xc], res[:robo][:front], o[:robo]) if res[:robo]
@@ -1023,7 +1076,7 @@ setState(#{state(tool).to_json});
            'shoe' => %w[shoe_mods closet_handle shoe_mould shoe_half shoe_hpos shoe_n shoe_ep_l shoe_ep_r shoe_float shoe_fh shoe_lf shoe_lo shoe_oz shoe_oh shoe_ch shoe_sn ep_side round_l round_r round_rad],
            'vanity' => %w[vanity_mod closet_handle vanity_mould vanity_ep_l vanity_ep_r ep_side round_l round_r round_rad],
            'tall' => %w[tall_dn tall_kind tall_bar_side tall_bar_in tall_shelves tall_mould tall_low tall_ep_l tall_ep_r ep_side round_l round_r round_rad],
-           'upper' => %w[up_mods up_n up_half up_mould up_ep_l up_ep_r up_hood_auto up_hood_kind ep_side round_l round_r round_rad] }.freeze
+           'upper' => %w[up_mods up_n up_half up_mould up_ep_l up_ep_r up_hood_auto up_hood_kind up_handle ep_side round_l round_r round_rad] }.freeze
 
   def self.snap(g, tab, w, h, d)
     pf = {}
