@@ -117,7 +117,22 @@ module DabinCenter
       end
       @note = @manifest ? "목록 #{(@manifest['published'] || '').to_s} 기준" : '목록을 읽지 못했습니다. 인터넷 연결을 확인하고 새로고침을 눌러 주세요.'
       push
+      tell_updates
     end
+  end
+
+  # 새 버전이 있으면 설치센터 창 안에 공지를 넣지 않고, 따로 알림 창을 띄워 루비마다 무엇이 바뀌었는지 보여 준다
+  # (같은 배포에 대해서는 스케치업을 한 번 켜 둔 동안 한 번만)
+  def self.tell_updates
+    return if dev? || @running || @manifest.nil? || (@pop && @pop.visible?)
+    upl = @manifest['plugins'].select { |pl| Lic.allowed?(pl['id']) && state_of(pl)[0] == :update }
+    return if upl.empty?
+    sig = @manifest['published'].to_s
+    return if @shown_sig == sig
+    @shown_sig = sig
+    pop('루비 새 버전이 있습니다 — 바뀐 내용', upl.map { |pl| [shown(pl), news_of(pl), pl['id']] }, '지금 업데이트할까요?', :ask, upl.map { |pl| pl['id'] }, '업데이트')
+  rescue StandardError => e
+    log("새 버전 알림 오류: #{e.class}: #{e.message}")
   end
 
   # 루비 하나 설치·업데이트: 바뀐 파일만 차례로 받는다
@@ -200,8 +215,8 @@ module DabinCenter
       pl = pls.shift
       if pl.nil?
         @running = false
-        items = ok.map { |q, fresh| [shown(q), fresh ? '새로 설치했습니다' : (news_of(q).empty? ? '새 버전으로 바꿨습니다' : news_of(q))] }
-        items += bad.map { |q| [shown(q), '받지 못했습니다. 설치센터에서 다시 눌러 주세요'] }
+        items = ok.map { |q, fresh| [shown(q), fresh ? '새로 설치했습니다' : (news_of(q).empty? ? '새 버전으로 바꿨습니다' : news_of(q)), q['id']] }
+        items += bad.map { |q| [shown(q), '받지 못했습니다. 설치센터에서 다시 눌러 주세요', q['id']] }
         fresh_only = bad.empty? && ok.all? { |_q, fresh| fresh }
         pop(bad.empty? ? (fresh_only ? '설치했습니다' : '업데이트했습니다') : '일부를 받지 못했습니다', items,
             ok.any? { |_q, fresh| !fresh } ? '스케치업을 다시 켜면 새 버전이 적용됩니다.' : '', :done)
@@ -221,7 +236,15 @@ module DabinCenter
   def self.pop(title, items, foot, mode, ids = [], go = '업데이트')
     @pop.close if @pop && @pop.visible?
     e = lambda { |t| ERB::Util.html_escape(t.to_s) }
-    list = items.map { |n, t| %(<div class="it"><b>#{e.call(n)}</b>#{t.to_s.empty? ? '' : %(<div class="t">#{e.call(t)}</div>)}</div>) }.join
+    # 루비마다 아이콘 · 이름 · 바뀐 내용을 한 줄씩 (바뀐 내용은 ' · ' · ' / ' · ';' 로 나눠 줄마다 점을 찍는다)
+    rows_n = 0
+    list = items.map do |n, t, id|
+      bits = t.to_s.split(%r{\s+·\s+|\s+/\s+|;\s*|\n}).map(&:strip).reject(&:empty?)
+      rows_n += [bits.size, 1].max
+      ic = id ? %(<img src="#{e.call(icon_of(id))}" onerror="this.style.visibility='hidden'">) : ''
+      body = bits.size > 1 ? %(<ul>#{bits.map { |b| "<li>#{e.call(b)}</li>" }.join}</ul>) : (bits.empty? ? '' : %(<div class="t">#{e.call(bits[0])}</div>))
+      %(<div class="it">#{ic}<div class="tx"><b>#{e.call(n)}</b>#{body}</div></div>)
+    end.join
     btn = if mode == :ask
             %(<button onclick="sketchup.later()">나중에</button><button class="pri" id="go" onclick="this.disabled=true;sketchup.go()">#{e.call(go)}</button>)
           else
@@ -232,7 +255,10 @@ module DabinCenter
 *{box-sizing:border-box}body{margin:0;font-family:'Malgun Gothic','Segoe UI',sans-serif;font-size:13px;color:#1f2733;background:#eef1f5;user-select:none}
 .head{padding:12px 14px;background:#fff;border-bottom:1px solid #dde2ea;font-size:15px;font-weight:bold}
 .list{position:absolute;top:46px;bottom:56px;left:0;right:0;overflow-y:auto;padding:10px 12px}
-.it{background:#fff;border:1px solid #dde2ea;border-radius:8px;padding:8px 10px;margin-bottom:6px}.it .t{color:#5b6676;font-size:12px;margin-top:3px;line-height:1.45}
+.it{background:#fff;border:1px solid #dde2ea;border-radius:10px;padding:10px 12px;margin-bottom:8px;display:flex;gap:12px;align-items:flex-start}
+.it img{width:40px;height:40px;flex:none}.it .tx{flex:1;min-width:0}.it b{font-size:14px}
+.it .t{color:#3d4756;font-size:13px;margin-top:4px;line-height:1.55}
+.it ul{margin:5px 0 0;padding-left:18px;color:#3d4756;font-size:13px;line-height:1.6}.it li{margin:1px 0}
 .foot{position:absolute;bottom:0;left:0;right:0;height:56px;padding:10px 12px;background:#fff;border-top:1px solid #dde2ea;display:flex;align-items:center;gap:8px}
 .note{flex:1;font-size:12px;color:#5b6676}
 button{font:inherit;padding:7px 16px;border:1px solid #c8cfda;background:#fff;border-radius:6px;cursor:pointer}
@@ -242,11 +268,11 @@ button.pri{background:#1f64d6;border-color:#1f64d6;color:#fff;font-weight:bold}b
 <div class="foot"><div class="note" id="note">#{e.call(foot)}</div>#{btn}</div>
 <script>function setNote(t){document.getElementById('note').textContent=t;}</script></body></html>
     HTML
-    h = [[170 + items.size * 58, 230].max, 560].min
-    @pop = UI::HtmlDialog.new(dialog_title: '설치센터', preferences_key: 'DabinCenterPop', width: 440, height: h, resizable: true, style: UI::HtmlDialog::STYLE_DIALOG)
+    h = [[170 + items.size * 52 + rows_n * 22, 250].max, 640].min
+    @pop = UI::HtmlDialog.new(dialog_title: '설치센터', preferences_key: 'DabinCenterPop', width: 480, height: h, resizable: true, style: UI::HtmlDialog::STYLE_DIALOG)
     @pop.add_action_callback('later') { |_c| @pop.close }
     @pop.add_action_callback('go') { |_c| DabinCenter.run_list(ids) }
-    @pop.set_size(440, h)
+    @pop.set_size(480, h)
     @pop.set_html(html)
     @pop.center
     @pop.show
@@ -284,8 +310,9 @@ button.pri{background:#1f64d6;border-color:#1f64d6;color:#fff;font-weight:bold}b
           Sketchup.write_default(DICT, 'told', sig)
         end
         # 새 루비가 나왔거나 새 버전이 있으면 무엇인지 보여 주고, 설치·업데이트할지 묻는다
-        items = fresh.map { |pl| ["새 루비 · #{shown(pl)}", pl['desc'].to_s] } + upl.map { |pl| [shown(pl), news_of(pl)] }
+        items = fresh.map { |pl| ["새 루비 · #{shown(pl)}", pl['desc'].to_s, pl['id']] } + upl.map { |pl| [shown(pl), news_of(pl), pl['id']] }
         title = fresh.empty? ? '루비 새 버전이 있습니다' : (upl.empty? ? '새 루비가 나왔습니다' : '새 루비가 나왔고, 새 버전도 있습니다')
+        @shown_sig = man['published'].to_s                     # 방금 알렸으니 설치센터를 열 때 같은 알림을 또 띄우지 않는다
         pop(title, items, fresh.empty? ? '지금 업데이트할까요?' : (upl.empty? ? '지금 설치할까요?' : '지금 설치·업데이트할까요?'), :ask,
             (fresh + upl).map { |pl| pl['id'] }, fresh.empty? ? '업데이트' : (upl.empty? ? '설치' : '설치·업데이트'))
       rescue StandardError => e
@@ -318,9 +345,7 @@ button.pri{background:#1f64d6;border-color:#1f64d6;color:#fff;font-weight:bold}b
 <div class="foot"><div class="note" id="note"></div><button onclick="sketchup.refresh()">새로고침</button><button class="pri" id="all" onclick="sketchup.all()">모두 설치·업데이트</button></div>
 <script>
 function esc(s){return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/"/g,'&quot;');}
-function setRows(rows,note,dev){var h='',todo=0,nw='';
-  rows.forEach(function(r){if(r.state=='update'&&r.log)nw+='<div><b>'+esc(r.name)+'</b> — '+esc(r.log)+'</div>';});
-  if(nw)h+='<div class="news"><div style="font-weight:bold;margin-bottom:2px">이번에 바뀐 내용</div>'+nw+'</div>';
+function setRows(rows,note,dev){var h='',todo=0;
   rows.forEach(function(r){var can=r.state!='ok'&&!r.busy&&!dev;if(r.state!='ok')todo++;
     var st=r.busy?'<span class="bz">받는 중…</span>':(r.state=='ok'?'<span class="ok">✔ 최신</span>':(r.state=='update'?'<span class="up">● 업데이트</span>':'<span class="no">＋ 설치</span>'));
     h+='<div class="card '+(can?'can ':'')+(r.state=='none'?'none':'')+'" title="'+esc(r.name+(r.log?' — '+r.log:''))+'"'+(can?' onclick="sketchup.install(\\''+esc(r.id)+'\\')"':'')+'><img src="'+esc(r.icon)+'" onerror="this.style.visibility=\\'hidden\\'"><div class="nm">'+esc(r.name)+'</div><div class="st">'+st+'</div></div>';});
