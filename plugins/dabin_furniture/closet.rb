@@ -733,10 +733,14 @@ module DabinFurniture
           pt << ["#{tag} 서랍 목대(오른쪽)", :body, wib - SP, wib, BACK, dc - DR_IN, zl + T, dq[1]]
           pt << ["#{tag} 서랍 앞판", :body, fa, fb, dc - DR_IN - T, dc - DR_IN, dq[0], dq[1] - 2.0]
           ba = dq[0] + 6.0; bb = dq[1] - 24.0
-          pt << ["#{tag} 서랍 통 옆(왼쪽)", :drw, fa + 4.0, fa + 16.0, BACK + 20.0, dc - DR_IN - T, ba, bb]
-          pt << ["#{tag} 서랍 통 옆(오른쪽)", :drw, fb - 16.0, fb - 4.0, BACK + 20.0, dc - DR_IN - T, ba, bb]
-          pt << ["#{tag} 서랍 통 바닥", :drw, fa + 16.0, fb - 16.0, BACK + 20.0, dc - DR_IN - T, ba, ba + 12.0]
-          pt << ["#{tag} 서랍 통 뒤", :drw, fa + 16.0, fb - 16.0, BACK + 20.0, BACK + 32.0, ba + 12.0, bb]
+          if Closet.rail_ok?(fa - 2.0, fb + 2.0, dq[0], dq[1] - 2.0, dc - DR_IN - T + DT)      # 서랍통 · 언더레일 (하부장 서랍과 같은 것). 자리가 모자라면 예전처럼 통만
+            (out[:drawers] ||= []) << { name: "#{tag} 서랍 앞판", a: fa - 2.0, b: fb + 2.0, z0: dq[0], z1: dq[1] - 2.0, base: dq[0], low: false, inner: false, df: dc - DR_IN - T + DT }
+          else
+            pt << ["#{tag} 서랍 통 옆(왼쪽)", :drw, fa + 4.0, fa + 16.0, BACK + 20.0, dc - DR_IN - T, ba, bb]
+            pt << ["#{tag} 서랍 통 옆(오른쪽)", :drw, fb - 16.0, fb - 4.0, BACK + 20.0, dc - DR_IN - T, ba, bb]
+            pt << ["#{tag} 서랍 통 바닥", :drw, fa + 16.0, fb - 16.0, BACK + 20.0, dc - DR_IN - T, ba, ba + 12.0]
+            pt << ["#{tag} 서랍 통 뒤", :drw, fa + 16.0, fb - 16.0, BACK + 20.0, BACK + 32.0, ba + 12.0, bb]
+          end
           dqx = [fa, fb]
         elsif dq
           qa = any ? [ia, oxa].max : ia; qb = any ? [ib, oxb].min : ib          # 서랍은 오픈장이 있는 칸 밑에만
@@ -745,10 +749,14 @@ module DabinFurniture
           pt << ["#{tag} 서랍 손 넣는 자리", :face, qa, qb, dc - T, dc, lo, dq[0]]
           pt << ["#{tag} 서랍 앞판", :door, fa, fb, df - DT, df, dq[0], dq[1]]
           sa = qa + 6.0; sb = qb - 6.0; ba = dq[0] + 6.0; bb = dq[1] - 24.0
-          pt << ["#{tag} 서랍 통 옆(왼쪽)", :drw, sa, sa + 12.0, BACK + 20.0, df - DT, ba, bb]
-          pt << ["#{tag} 서랍 통 옆(오른쪽)", :drw, sb - 12.0, sb, BACK + 20.0, df - DT, ba, bb]
-          pt << ["#{tag} 서랍 통 바닥", :drw, sa + 12.0, sb - 12.0, BACK + 20.0, df - DT, ba, ba + 12.0]
-          pt << ["#{tag} 서랍 통 뒤", :drw, sa + 12.0, sb - 12.0, BACK + 20.0, BACK + 32.0, ba + 12.0, bb]
+          if Closet.rail_ok?(qa, qb, dq[0], dq[1], df)
+            (out[:drawers] ||= []) << { name: "#{tag} 서랍 앞판", a: qa, b: qb, z0: dq[0], z1: dq[1], base: dq[0], low: false, inner: false, df: df }
+          else
+            pt << ["#{tag} 서랍 통 옆(왼쪽)", :drw, sa, sa + 12.0, BACK + 20.0, df - DT, ba, bb]
+            pt << ["#{tag} 서랍 통 옆(오른쪽)", :drw, sb - 12.0, sb, BACK + 20.0, df - DT, ba, bb]
+            pt << ["#{tag} 서랍 통 바닥", :drw, sa + 12.0, sb - 12.0, BACK + 20.0, df - DT, ba, ba + 12.0]
+            pt << ["#{tag} 서랍 통 뒤", :drw, sa + 12.0, sb - 12.0, BACK + 20.0, BACK + 32.0, ba + 12.0, bb]
+          end
           dqx = [fa, fb]
         end
         # 안쪽: 아래 구간(z0~zl) · 위 구간(zu~z1). 우산꽂이는 아래 구간의 왼쪽에 선반 없는 긴 칸 (철망 걸이 + 물받이)
@@ -806,6 +814,11 @@ module DabinFurniture
             dre = [a, b, sa2, sb2, e, sg, false]
             doors << dre
             pt << ["#{tag} #{nm}문 #{q + 1}", :door, a, b, df - DT, df, sa2, sb2]
+            # 경첩 (붙박이장과 같은 것): 손잡이 반대쪽 통 옆판에, 선반을 피한 높이에 단다 → 문 열기 버튼으로 열린다
+            hleft = !left
+            Closet.hinge_zs(out, (hleft ? ia : ib), (hleft ? 1 : -1), dc, sa2, sb2).each do |hz|
+              (out[:hinges] ||= []) << { x: (hleft ? ia : ib), sg: (hleft ? 1 : -1), z: hz, d: dc, door: "#{tag} #{nm}문 #{q + 1}", px: (hleft ? a + 7.5 : b - 7.5), py: df - DT + 10.5, mxa: 90.0 }
+            end
             next if nh || (dn == 2 && q.zero?) || o[:handle] == 'none'
             sh = SHAPES[o[:handle]] || SHAPES['ikea']
             hl = [sh[:len], sb2 - sa2 - 120.0].min
@@ -946,6 +959,14 @@ module DabinFurniture
     end
 
     # 계산. 돌려주는 것: { parts:, polys:, rods:, plates:, notes:, error:, info: }
+    # 이 서랍에 언더레일 + 서랍통이 들어갈 자리가 되는가 (Lower::Build::Rail.drawers 가 건너뛰는 조건과 같다 — 건너뛰면 통이 사라지므로 미리 본다)
+    def self.rail_ok?(a, b, z0, z1, dfp)
+      return false unless defined?(Lower::Build::Rail) && Lower::Build::Rail.respond_to?(:drawers)
+      return false if b - a < 200.0
+      return false unless 250.0 + 3.0 <= dfp - DT - BUMP - BACK - 5.0
+      [z1 - (z0 + 36.0) - 35.0, 200.0].min >= 45.0
+    end
+
     def self.calc(o, w, h, dd)
       return shoe_calc(o, w, h, dd) if o[:shoe]
       out = { parts: [], polys: [], slabs: [], rings: [], xps: [], profs: [], lofts: [], rods: [], plates: [], notes: [], error: nil, info: {} }
@@ -1074,8 +1095,12 @@ module DabinFurniture
           sdn = mw > 600.0 ? 2 : 1                                  # 아래 수납 문·상판 서랍의 짝 수 (좁은 통은 1)
           fronts = []; knee = nil; lowd = []
           # 서랍 앞판 뒤의 서랍 통 (옆 2 · 바닥 · 뒤)
-          vbox = lambda do |nm, xl, xr, zl2, zh2|
+          vbox = lambda do |nm, xl, xr, zl2, zh2, fz = nil|
             next if zh2 - zl2 < 40.0 || xr - xl < 120.0
+            if fz && Closet.rail_ok?(xl - 5.0, xr + 5.0, [fz[2], z0 - 20.0].max, fz[3], fd1)      # 맨 아래 서랍은 통 밑판 위에 놓이게
+              (out[:drawers] ||= []) << { name: nm, a: xl - 5.0, b: xr + 5.0, z0: fz[2], z1: fz[3], base: [fz[2], z0].max, low: false, inner: false, df: fd1 }
+              next
+            end
             pt << ["#{nm} 통 옆(왼쪽)", :drw, xl, xl + 12.0, BACK + 20.0, fd0, zl2, zh2]
             pt << ["#{nm} 통 옆(오른쪽)", :drw, xr - 12.0, xr, BACK + 20.0, fd0, zl2, zh2]
             pt << ["#{nm} 통 바닥", :drw, xl + 12.0, xr - 12.0, BACK + 20.0, fd0, zl2, zl2 + 12.0]
@@ -1118,7 +1143,7 @@ module DabinFurniture
               fronts << [fa, fb, a, a + fh]
               shd = SHAPES[o[:handle]] || SHAPES['ikea']             # 서랍 손잡이: 고른 플랩 손잡이를 앞판 윗날 가운데에 가로로 (매립도 같다)
               (o[:handle] == 'none' ? [] : out[:plates]) << { name: "#{tag} 화장대 서랍 #{q + 1} #{shd[:name]}", top: true, xc: (ia + ib) / 2.0, zt: a + fh, df: vf, len: [shd[:len], ib - ia - 80.0].min, shape: shd }
-              vbox.call("#{tag} 화장대 서랍 #{q + 1}", bx0, bx1, [a + 12.0, z0 + 4.0].max, a + fh - 36.0)
+              vbox.call("#{tag} 화장대 서랍 #{q + 1}", bx0, bx1, [a + 12.0, z0 + 4.0].max, a + fh - 36.0, fronts.last)
             end
           else
             # 의자형: 상판 밑 서랍은 받침판보다 20 길게 내려와 밑에서 손을 넣어 연다 (손잡이 없음). 그 아래는 바닥까지 비고, 양옆 EP 가 바닥까지 내려간다
@@ -1168,6 +1193,9 @@ module DabinFurniture
         xd.times do |q|
           a = PL_SHOW + (XD_H + GAP) * q; b = a + XD_H
           pt << ["#{tag} 노출 서랍 #{q + 1}", :door, dl, dr, df - DT, df, a, b]
+          if Closet.rail_ok?(ia, ib, [a, z0].max, b, df)             # 서랍통 · 언더레일 (하부장 서랍과 같은 것) → 문 열기 버튼으로 빠진다
+            (out[:drawers] ||= []) << { name: "#{tag} 노출 서랍 #{q + 1}", a: ia, b: ib, z0: a, z1: b, base: [a, z0].max, low: false, inner: false, df: df }
+          end
           xds << [a, b]
           # 서랍 손잡이: 고른 플랩 손잡이를 서랍 앞판 윗날 가운데에 가로로 단다
           shd = SHAPES[o[:handle]] || SHAPES['ikea']
@@ -1194,10 +1222,9 @@ module DabinFurniture
               a = za + (DR_H + GAP) * q + GAP; b = a + DR_H - GAP
               nw = [[(fb - fa) * 0.22, 90.0].max, 140.0].min / 2.0      # 손 넣는 따냄 (가운데 위)
               out[:polys] << ["#{tg} 속서랍 #{q + 1} 앞판", :body, [[fa, a], [fb, a], [fb, b], [fc + nw, b], [fc + nw - 14.0, b - 28.0], [fc - nw + 14.0, b - 28.0], [fc - nw, b], [fa, b]], dc - DR_BACK - 16.0, dc - DR_BACK, [a, b]]
-              pt << ["#{tg} 속서랍 #{q + 1} 통 옆(왼쪽)", :drw, fa + 4.0, fa + 16.0, BACK + 20.0, dc - DR_BACK - 16.0, a + 12.0, b - 36.0]
-              pt << ["#{tg} 속서랍 #{q + 1} 통 옆(오른쪽)", :drw, fb - 16.0, fb - 4.0, BACK + 20.0, dc - DR_BACK - 16.0, a + 12.0, b - 36.0]
-              pt << ["#{tg} 속서랍 #{q + 1} 통 바닥", :drw, fa + 16.0, fb - 16.0, BACK + 20.0, dc - DR_BACK - 16.0, a + 12.0, a + 24.0]
-              pt << ["#{tg} 속서랍 #{q + 1} 통 뒤", :drw, fa + 16.0, fb - 16.0, BACK + 20.0, BACK + 32.0, a + 24.0, b - 36.0]
+              # 서랍통 · 블룸 언더레일은 하부장 서랍과 같은 것을 넣는다 (문 열기 버튼으로 앞판을 누르면 레일을 따라 빠진다)
+              (out[:drawers] ||= []) << { name: "#{tg} 속서랍 #{q + 1} 앞판", a: fa - 2.0, b: fb + 2.0, z0: a, z1: b, base: a - 16.0, low: false, inner: false }
+              out[:drawer_df] = dc - DR_BACK - 16.0 + DT          # 서랍통 앞 = 속서랍 앞판 뒷면
             end
             if zt2 - (za + hh) > T + 30.0
               pt << ["#{tg} 속서랍 윗판", :body, ca, cb, BACK, dc - 20.0, za + hh, za + hh + T]
@@ -1772,6 +1799,13 @@ module DabinFurniture
         res[:profs].each { |nm, kind, pts, za, zb2| hg = Tall::Build.prof(g.entities, nm, mat(model, kind), pts, za, zb2); hg.layer = tag if hg }
         # 경첩 달기 · 문 타공 · 문 여닫기 정보 (상부장과 같은 것을 그대로 쓴다. 문에 붙은 손잡이는 문과 함께 돈다)
         Upper::Build.hinges(model, g, res[:hinges]) if res[:hinges] && !res[:hinges].empty? && defined?(Upper::Build) && Upper::Build.respond_to?(:hinges)
+        begin                                        # 속서랍: 서랍통 + 언더레일 (하부장 것을 그대로 쓴다)
+          if res[:drawers] && !res[:drawers].empty? && defined?(Lower::Build::Rail) && Lower::Build::Rail.respond_to?(:drawers)
+            res[:drawers].group_by { |q| q[:df] || res[:drawer_df] }.each { |dfp, ls| Lower::Build::Rail.drawers(model, g, ls, dfp) if dfp }      # 서랍마다 앞판 자리가 달라서 자리별로 나눠 넣는다
+          end
+        rescue StandardError => er
+          DabinFurniture.log("붙박이장 속서랍 레일 넣기 오류: #{er.class}: #{er.message}")
+        end
         g.material = mat(model, :door)
         tr = Geom::Transformation.axes(plan[:origin], plan[:right], plan[:out].reverse, Z_AXIS)
         g.transformation = DabinFurniture.et.inverse * tr
