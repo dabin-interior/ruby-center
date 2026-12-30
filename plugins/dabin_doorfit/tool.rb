@@ -68,6 +68,20 @@ module DabinDoorFit
     Sketchup.read_default('DabinDoorFit', 'ceiling_mm', 2400.0).to_f
   end
 
+  # 문 높이(mm): 적어 두면 소스 문의 문틀·문짝 높이를 이 치수로 바꿔 넣는다 (문 위는 막지 않는다). 비워 두면(0) 소스 원래 높이 그대로
+  def self.door_mm
+    v = Sketchup.read_default('DabinDoorFit', 'door_mm', 0.0).to_f
+    v >= 1800.0 && v <= 3000.0 ? v : 0.0
+  end
+
+  # 실제로 들어갈 문 높이 (스케치업 길이). 소스로 넣는 문이고 문 높이를 적어 두었으면 그 높이(개구부가 더 낮으면 개구부 높이), 아니면 개구부 높이
+  def self.shown_h(style, fit)
+    h = fit[:h].to_f
+    return h if style.nil? || style[:kind] == :draw || style[:kind] == :gen
+    cap = door_mm.mm.to_f
+    cap > 0.0 && cap < h ? cap : h
+  end
+
   GLASS_TYPES = %w[투명 브론즈 다크그레이 모루 미스트] unless defined?(GLASS_TYPES)
 
   def self.glass_type
@@ -836,6 +850,63 @@ module DabinDoorFit
       DabinDoorFit.log("방화문 하단 턱 오류: #{e.class}: #{e.message}") if DabinDoorFit.respond_to?(:log)
     end
 
+    # 현관문 도어락: 소스에는 번호판(바깥쪽 것)이 집 안쪽(도어클로저가 달린 쪽)에, 잠금 손잡이가 있는 안쪽 것이 바깥쪽에 달려 있다 → 두 쪽을 서로 바꾼다.
+    #   판과 잠금 손잡이는 반 바퀴 돌려 건너편으로 옮기고(글자가 거울처럼 뒤집히지 않게), 레버와 축은 방향 그대로 건너편으로 옮긴다
+    def self.lock_sides(defn)
+      lock = nil; acc = nil
+      find = lambda do |ents, a|
+        ents.each do |e|
+          next unless grp?(e)
+          b = a * e.transformation
+          halves = e.definition.entities.select { |x| grp?(x) }
+          if e.definition.name.to_s =~ /smartlock/i && halves.size == 2 && halves.all? { |h| h.definition.entities.count { |x| grp?(x) } >= 3 }
+            lock = e; acc = b
+            return
+          end
+          find.call(e.definition.entities, b)
+          return if lock
+        end
+      end
+      find.call(defn.entities, Geom::Transformation.new)
+      return unless lock
+      ld = lock.definition
+      done = ld.get_attribute('DabinDoorFit', 'sides').to_i
+      return if done >= 2                                                    # 이미 바꾼 소스
+      parts = []
+      ld.entities.select { |x| grp?(x) }.each do |h|
+        h.make_unique if h.definition.instances.size > 1
+        ah = acc * h.transformation
+        cnt = h.definition.entities.count { |x| grp?(x) }
+        h.definition.entities.select { |x| grp?(x) }.each do |q|
+          bb = q.definition.bounds; t = ah * q.transformation
+          pts = (0..7).map { |i| bb.corner(i).transform(t) }
+          xs = pts.map { |v| v.x.to_f }; ys = pts.map { |v| v.y.to_f }; zs = pts.map { |v| v.z.to_f }
+          parts << [q, ah, xs.min, xs.max, ys.min, ys.max, zs.max - zs.min, cnt]
+        end
+      end
+      return if parts.empty?
+      ymid = (parts.map { |q| q[4] }.min + parts.map { |q| q[5] }.max) / 2.0
+      plate = parts.max_by { |q| q[6] }
+      xc = (plate[2] + plate[3]) / 2.0
+      # 안쪽 것(잠금 손잡이가 있어 부품이 하나 더 많은 쪽)의 판: 소스에는 사진이 좌우로 뒤집혀 입혀져 있어 사진 속 레버가 실제 레버 반대쪽에 보인다 → 이 판은 돌리지 않고 그대로 건너편으로 옮겨 사진을 바로잡는다
+      inner = parts.select { |q| q[7] == parts.map { |r| r[7] }.max }.max_by { |q| q[6] }
+      rot = Geom::Transformation.rotation(Geom::Point3d.new(xc, ymid, 0), Geom::Vector3d.new(0, 0, 1), Math::PI)
+      ref = Geom::Transformation.scaling(Geom::Point3d.new(0, ymid, 0), 1.0, -1.0, 1.0)
+      flipx = Geom::Transformation.scaling(Geom::Point3d.new(xc, 0, 0), -1.0, 1.0, 1.0)
+      parts.each do |q, ah, x0, x1, _y0, _y1, _zs, _c|
+        w = if done == 1                                                     # 앞 버전으로 이미 안팎을 바꾼 소스: 안쪽 판의 사진만 바로잡는다
+              q.equal?(inner[0]) ? flipx : nil
+            elsif q.equal?(inner[0]) then ref
+            else ((x0 + x1) / 2.0 - xc).abs < 1.0.mm ? rot : ref
+            end
+        q.transformation = ah.inverse * w * ah * q.transformation if w
+      end
+      ld.set_attribute('DabinDoorFit', 'sides', 2)
+      DabinDoorFit.log("현관문 도어락: 번호판을 바깥쪽으로, 잠금 손잡이를 안쪽으로 바꿈 (부품 #{parts.size}개)") if DabinDoorFit.respond_to?(:log)
+    rescue StandardError => e
+      DabinDoorFit.log("현관문 도어락 바꾸기 오류: #{e.class}: #{e.message}") if DabinDoorFit.respond_to?(:log)
+    end
+
     def self.strip_colors(defn)
       st = { faces: 0, parts: 0, kept: [], mats: {} }
       strip_walk(defn.entities, Geom::Transformation.new, { defn => true }, st, 0)
@@ -931,6 +1002,32 @@ module DabinDoorFit
     def self.build(model, style, fit)
       return DabinDoorFit::Gen.build(model, style, fit) if style[:kind] == :gen
       return DabinDoorFit::Draw.build(model, style, fit) if style[:kind] == :draw
+      dm = DabinDoorFit.door_mm
+      dh = dm > 0.0 ? [dm.mm.to_f, fit[:h].to_f].min : nil          # 개구부가 더 낮으면 개구부 높이까지만
+      build_src(model, style, dh ? fit.merge(door_h: dh) : fit)
+    end
+
+    # 문 높이를 바꿀 때 자르는 높이 (소스 좌표). 문 높이의 55~90% 사이에서 꼭짓점이 하나도 없는 가장 넓은 띠의 한가운데
+    #   — 그 위쪽(위 경첩 · 윗틀 · 몰딩)은 통째로 오르내리고, 손잡이와 아래쪽은 그대로 있다
+    def self.zcut(ents, z0, z1)
+      zs = []
+      walk = lambda do |es, acc|
+        es.grep(Sketchup::Edge).each { |e| e.vertices.each { |v| zs << v.position.transform(acc).z.to_f } }
+        es.each do |g|
+          next unless g.is_a?(Sketchup::Group) || g.is_a?(Sketchup::ComponentInstance)
+          walk.call(g.definition.entities, acc * g.transformation)
+        end
+      end
+      walk.call(ents, Geom::Transformation.new)
+      lo = z0 + (z1 - z0) * 0.55; hi = z0 + (z1 - z0) * 0.9
+      ks = ([lo, hi] + zs.select { |z| z > lo && z < hi }).sort
+      best = nil
+      ks.each_cons(2) { |a, b| best = [a, b] if best.nil? || b - a > best[1] - best[0] }
+      best ||= [lo, hi]
+      (best[0] + best[1]) / 2.0
+    end
+
+    def self.build_src(model, style, fit)
       path = DabinDoorFit.style_path(style)
       unless File.exist?(path)
         UI.messagebox("'#{style[:name]}' 소스가 아직 등록되지 않았습니다.\n문 소스 파일을 연 뒤\n확장 프로그램 > 다빈 문 넣기 > 현재 파일을 소스로 등록\n을 눌러 주세요.")
@@ -946,6 +1043,7 @@ module DabinDoorFit
       end
       strip_colors(defn)
       sill_metal(model, defn) if style[:id] == 'banghwa'
+      lock_sides(defn) if style[:id] == 'hyeongwan'
       mn = defn.bounds.min
       # 불러온 소스가 원본 크기 그대로인지 확인 (이 파일 안에서 이미 변형된 소스가 대신 잡히는 경우를 막음)
       if style[:size]
@@ -965,12 +1063,15 @@ module DabinDoorFit
       ay = mn.y.to_f + style[:anchor][1].mm
       az = mn.z.to_f + style[:anchor][2].mm
       back = DabinDoorFit.back_proj_mm.mm
+      # 높이: 문 높이를 적어 두었을 때만 바꾼다 (비워 두면 소스 높이 그대로)
+      dz = fit[:door_h] ? fit[:door_h].to_f - style[:open_h].mm : 0.0
+      tall = dz.abs > 0.5.mm
       c = {
         xc: mn.x.to_f + style[:xc].mm,
         yc: mn.y.to_f + style[:yc].mm,
-        zc: mn.z.to_f + style[:zc].mm,
+        zc: tall ? zcut(defn.entities, mn.z.to_f, mn.z.to_f + style[:open_h].mm) : mn.z.to_f + style[:zc].mm,
         dx: fit[:w].to_f - style[:open_w].mm,
-        dz: fit[:h].to_f - style[:open_h].mm,
+        dz: dz,
         dy: (style[:anchor][1].mm - fit[:t].to_f - back) - style[:y_back].mm
       }
       u = fit[:u]; n = fit[:n]; o = fit[:o]
@@ -1015,7 +1116,7 @@ module DabinDoorFit
         nil
       end
       model.commit_operation
-      DabinDoorFit.log("넣기 완료: 폭 #{DabinDoorFit.to_mm(fit[:w])} 높이 #{DabinDoorFit.to_mm(fit[:h])} 벽 #{DabinDoorFit.to_mm(fit[:t])}") if DabinDoorFit.respond_to?(:log)
+      DabinDoorFit.log("넣기 완료: 폭 #{DabinDoorFit.to_mm(fit[:w])} 높이 #{tall ? "#{DabinDoorFit.to_mm(fit[:door_h])} (자른 높이 #{DabinDoorFit.to_mm(c[:zc] - mn.z.to_f)})" : "소스 그대로 #{style[:open_h].round}"} 벽 #{DabinDoorFit.to_mm(fit[:t])}") if DabinDoorFit.respond_to?(:log)
       true
     rescue StandardError => e
       model.abort_operation
@@ -1730,7 +1831,7 @@ module DabinDoorFit
       @ip.pick(view, x, y)
       @fit = Detector.detect(@ip, view.model)
       if @fit
-        view.tooltip = "폭 #{DabinDoorFit.to_mm(@fit[:w])} × 높이 #{DabinDoorFit.to_mm(@fit[:h])} / 벽 #{DabinDoorFit.to_mm(@fit[:t])}"
+        view.tooltip = "폭 #{DabinDoorFit.to_mm(@fit[:w])} × 높이 #{DabinDoorFit.to_mm(DabinDoorFit.shown_h(@style, @fit))} / 벽 #{DabinDoorFit.to_mm(@fit[:t])}"
       else
         view.tooltip = '개구부 옆면(벽 두께면)에 올려 주세요'
       end
@@ -1760,7 +1861,7 @@ module DabinDoorFit
     def preview_points
       f = @fit
       return nil unless f
-      o = f[:o]; u = f[:u]; n = f[:n]; w = f[:w].to_f; h = f[:h].to_f; t = f[:t].to_f
+      o = f[:o]; u = f[:u]; n = f[:n]; w = f[:w].to_f; h = DabinDoorFit.shown_h(@style, f); t = f[:t].to_f
       p0 = o
       p1 = Geo.add(o, Geo.vs(u, w))
       p2 = Geo.add(p1, Geo.vs(Z_AXIS, h))
@@ -1855,7 +1956,7 @@ module DabinDoorFit
         note = '주황색: 민자 모서리 - 벽 턱(30mm)이 자동으로 생기고 바닥이 그만큼 줄어듭니다'
       end
       sc = view.screen_coords(pp[:front][2])
-      txt = "#{@style[:name]}  폭 #{DabinDoorFit.to_mm(@fit[:w])} × 높이 #{DabinDoorFit.to_mm(@fit[:h])} / 벽 #{DabinDoorFit.to_mm(@fit[:t])}"
+      txt = "#{@style[:name]}  폭 #{DabinDoorFit.to_mm(@fit[:w])} × 높이 #{DabinDoorFit.to_mm(DabinDoorFit.shown_h(@style, @fit))} / 벽 #{DabinDoorFit.to_mm(@fit[:t])}"
       view.draw_text(Geom::Point3d.new(sc.x + 10, sc.y - 20, 0), txt)
       view.draw_text(Geom::Point3d.new(sc.x + 10, sc.y - 2, 0), note) if note
     end
@@ -2106,8 +2207,9 @@ body{margin:0;padding:10px;font-family:'Malgun Gothic',sans-serif;background:#f4
 <div class="tip">문 스타일을 고른 뒤, 개구부의 경첩 쪽 옆면을 클릭하세요.</div>
 <div class="grid">#{cards}</div>
 <div class="opt">손잡이 <select onchange="sketchup.handle(this.value)">#{handle_opts}</select> <span style="font-size:12px;color:#777">9mm 문선 · 방문 1 · 옆 메지문에 적용</span></div>
-<div class="opt">문선 높이 <select id="mm" onchange="mold()"><option value="auto"#{DabinDoorFit.mold_mode == 'auto' ? ' selected' : ''}>자동 (천장·벽 꼭대기까지)</option><option value="manual"#{DabinDoorFit.mold_mode == 'manual' ? ' selected' : ''}>치수 입력</option></select>
- <input id="mh" type="number" min="1800" max="6000" value="#{DabinDoorFit.ceiling_mm.round}" style="width:80px;font-size:13px;padding:2px 4px" oninput="mold()" onchange="mold()"> mm <span style="font-size:12px;color:#777">바닥에서 문선 꼭대기까지 · 방문 1 · 옆 메지문</span></div>
+<div class="opt">문 높이 <input id="dh" type="number" min="1800" max="3000" placeholder="원래" value="#{DabinDoorFit.door_mm > 0 ? DabinDoorFit.door_mm.round : ''}" style="width:80px;font-size:13px;padding:2px 4px" oninput="sketchup.doorh(this.value)" onchange="sketchup.doorh(this.value)"> mm <span style="font-size:12px;color:#777">적으면 문틀이 이 높이로 들어갑니다 (문 위는 막지 않음) · 비우면 문 원래 높이</span></div>
+<div class="opt">천장 높이 <select id="mm" onchange="mold()"><option value="auto"#{DabinDoorFit.mold_mode == 'auto' ? ' selected' : ''}>자동 (천장·벽 꼭대기까지)</option><option value="manual"#{DabinDoorFit.mold_mode == 'manual' ? ' selected' : ''}>치수 입력</option></select>
+ <input id="mh" type="number" min="1800" max="6000" value="#{DabinDoorFit.ceiling_mm.round}" style="width:80px;font-size:13px;padding:2px 4px" oninput="mold()" onchange="mold()"> mm <span style="font-size:12px;color:#777">문선(몰딩) 꼭대기가 닿는 높이 · 9mm 문선 · 방문 1 · 옆 메지문</span></div>
 <script>
 function mold(){ var m=document.getElementById('mm').value, h=document.getElementById('mh'); h.disabled=(m!='manual'); sketchup.mold(m, h.value); }
 document.getElementById('mh').disabled=(document.getElementById('mm').value!='manual');
@@ -2126,13 +2228,21 @@ function mark(id){
         return
       end
       @dlg = UI::HtmlDialog.new(dialog_title: '문 스타일 선택', preferences_key: 'DabinDoorFitPicker',
-                                width: 460, height: 300, resizable: true,
+                                width: 460, height: 340, resizable: true,
                                 style: UI::HtmlDialog::STYLE_UTILITY)
       @dlg.add_action_callback('pick') { |_ctx, id| DabinDoorFit.use_style(id.to_s) }
       @dlg.add_action_callback('mold') do |_ctx, m, v|
         Sketchup.write_default('DabinDoorFit', 'mold_mode', m.to_s == 'manual' ? 'manual' : 'auto')
         hv = v.to_f
         Sketchup.write_default('DabinDoorFit', 'ceiling_mm', hv) if hv >= 1800 && hv <= 6000
+      end
+      @dlg.add_action_callback('doorh') do |_ctx, v|
+        hv = v.to_f
+        if v.to_s.strip.empty?
+          Sketchup.write_default('DabinDoorFit', 'door_mm', 0.0)          # 비움 = 개구부 높이대로
+        elsif hv >= 1800 && hv <= 3000
+          Sketchup.write_default('DabinDoorFit', 'door_mm', hv)
+        end
       end
       @dlg.add_action_callback('handle') { |_ctx, v| Sketchup.write_default('DabinDoorFit', 'handle', v.to_s) if DabinDoorFit::Handle::LIST.any? { |a| a[0] == v.to_s } }
       @dlg.add_action_callback('glass') { |_ctx, v| Sketchup.write_default('DabinDoorFit', 'glass', v.to_s) if DabinDoorFit::GLASS_TYPES.include?(v.to_s) }
