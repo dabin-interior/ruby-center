@@ -321,6 +321,9 @@ module DabinArch
       host = i[:host]; htr = i[:htr]; inv = htr.inverse
       n = i[:n]; t = i[:t]; fn = i[:fn]; wn = i[:wn]; t0 = i[:t0]; t1 = i[:t1]
       bot = i[:spring]; top = i[:top_z]
+      # 개구부 위에 이미 인방이 있는지 (옆면 꼭대기 바로 위가 같은 벽으로 차 있는지). 있으면 막은 자리와 인방이 한 덩어리로 이어져 그 사이에 면이 남지 않는다
+      pre = model.raytest([pt(i, (i[:lo] + i[:hi]) / 2.0, (t0 + t1) / 2.0, top - 5.0.mm), Geom::Vector3d.new(0, 0, 1)])
+      lintel = !pre.nil? && (pre[0].z.to_f - top).abs < 2.0.mm && pre[1].last.respond_to?(:parent) && i[:face].valid? && pre[1].last.parent == i[:face].parent
       keep = {}
       had = {}
       host.grep(Sketchup::Edge).each do |e|
@@ -413,8 +416,14 @@ module DabinArch
       end
       DabinArch.log("벽과 합치기 확인: 아치 높이(잰 값/맞는 값) #{seen.join(' · ')} → #{ok ? '맞음' : '안 맞음'}")
       if ok && i[:apex] < top - 20.0.mm     # 그 위는 꼭대기까지 차 있어야 한다
-        hit2 = model.raytest([pt(i, cx, tm, top + 50.0.mm), Geom::Vector3d.new(0, 0, -1)])
-        ok = !hit2.nil? && (hit2[0].z.to_f - top).abs < 2.0.mm
+        if lintel                           # 위에 인방이 이어져 있는 개구부: 아치 위에서 인방까지 사이에 남은 면이 없어야 한다
+          hit2 = model.raytest([pt(i, cx, tm, i[:apex] + 5.0.mm), up])
+          ok = hit2.nil? || hit2[0].z.to_f > top - 2.0.mm
+        else
+          hit2 = model.raytest([pt(i, cx, tm, top + 50.0.mm), Geom::Vector3d.new(0, 0, -1)])
+          ok = !hit2.nil? && (hit2[0].z.to_f - top).abs < 2.0.mm
+        end
+        DabinArch.log("벽과 합치기 확인: 아치 위 #{lintel ? '(위에 인방 있음)' : '(위가 뚫린 개구부)'} → #{ok ? '차 있음' : '안 참'}")
       end
       par = host.respond_to?(:parent) ? host.parent : nil
       par.invalidate_bounds if ok && par && par.respond_to?(:invalidate_bounds)
