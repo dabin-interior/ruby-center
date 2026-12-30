@@ -790,7 +790,7 @@ module DabinFurniture
               o[:eopen] = o[:cend].dup
               o[:eopen][ls == q[:cz] ? 0 : 1] = q[:czep] if q[:cz] && !q[:czep].nil?          # 코너장 바깥 끝의 EP: 코너 조각에서 직접 정한 대로
               o[:rear] = lw.rear_opts.merge(seat: 'none', cz: 'none') unless cfg && o[:rear]   # 번호를 눌러 정한 모양(의자 자리 · 수납장)은 그대로, 안 연 구역은 뒤 막음
-              o[:rear] = o[:rear].merge(cz: 'door') if q[:cz]                                  # 코너 조각을 붙인 장: 코너 자리를 뒤(조각의 문 방향)에서 여는 문장으로
+              o[:rear] = o[:rear].merge(cz: (cfg.is_a?(Hash) && cfg['czt'].to_s == 'robo' ? 'robo' : 'door')) if q[:cz]                                  # 코너 조각을 붙인 장: 코너 자리를 뒤(조각의 문 방향)에서 여는 문장으로
               o[:czsame] = true if q[:cz]
               o[:cend][ls == q[:cz] ? 0 : 1] = false if q[:cz]                                 # (그 끝의 EP 는 코너 문장이 스스로 세운다)
               q[:backon] = true if o[:back]          # 이 장은 스스로 백판을 세운다 (의자 자리 쪽 가림판을 또 세우지 않는다)
