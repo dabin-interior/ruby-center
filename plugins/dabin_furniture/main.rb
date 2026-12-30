@@ -152,7 +152,15 @@ module DabinFurniture
         return box_r(ents, part, m)
       end
       g = ents.add_group
-      pts = [[x0, -d1], [x1, -d1], [x1, -d0], [x0, -d0]].map { |x, y| Geom::Point3d.new(x * MM, y * MM, z0 * MM) }
+      xy = [[x0, -d1], [x1, -d1], [x1, -d0], [x0, -d0]]
+      el = part[8].is_a?(Hash) ? part[8][:ell] : nil
+      if el.is_a?(Array) && el.size == 4 && el[3] > d1 + 1.0 && el[1] - el[0] > 1.0      # ㄱ자 한 장: 네모의 앞날에서 한쪽 끝이 더 앞으로 뻗은 판 (이음선 없이 한 덩어리)
+        ea, eb, _e0, e1 = el.map(&:to_f)
+        xy = if (ea - x0).abs < (eb - x1).abs then [[x0, -e1], [eb, -e1], [eb, -d1], [x1, -d1], [x1, -d0], [x0, -d0]]      # 왼쪽 끝이 앞으로 뻗는다
+             else [[ea, -e1], [x1, -e1], [x1, -d0], [x0, -d0], [x0, -d1], [ea, -d1]]                                     # 오른쪽 끝이 앞으로 뻗는다
+             end
+      end
+      pts = xy.map { |x, y| Geom::Point3d.new(x * MM, y * MM, z0 * MM) }
       f = g.entities.add_face(pts)
       f.reverse! if f.normal.z < 0
       f.pushpull((z1 - z0) * MM)
@@ -305,13 +313,33 @@ module DabinFurniture
     # 고른 박스를 지금 탭(상부장·하부장·키큰장)의 가구로 넘긴다
     def route(box, view, later = false)
       mode = Hub.mode
+      box = box.reject { |k, _| k == :hovtop } if box.is_a?(Hash) && box[:hovtop]      # (가리킬 때의 윗면 표시는 화면용 — 가구로 넘기지 않는다)
+      # 윗면 모양으로 읽은 박스를 든 채 하부장 · 아일랜드 탭을 누른 경우: 예전 창이 아니라 박스 윗면을 눌렀을 때와 같은 화면(단계 화면 · 도안)으로 연다
+      if %w[lower island].include?(mode) && box.is_a?(Hash) && box[:poly2] && !box[:pendleg] && !box[:edit]
+        Sketchup.write_default(DICT, 'plan_from', mode)
+        Sketchup.write_default(DICT, 'hub_tab', 'plan')
+        mode = 'plan'
+      end
+      # 아일랜드 탭에서 네모 박스의 윗면을 눌렀다: 아일랜드 단계 화면(istep.rb)으로 연다 (단이 진 모양 · 만들어 둔 것 고치기는 예전 화면 그대로)
+      if (Hub.mode == 'island' || (Hub.mode == 'plan' && Hub.plan_home == 'island')) && box.is_a?(Hash) && box[:poly2] && defined?(IStep) && IStep.respond_to?(:tool_for) && (ist = IStep.tool_for(box))
+        Sketchup.write_default(DICT, 'hub_tab', 'island')
+        go = lambda { Sketchup.active_model.select_tool(ist) }
+        later ? UI.start_timer(0, false) { go.call } : go.call
+        return
+      end
       if mode == 'door' && defined?(Door::Tool)       # 도어 탭 (창고장 도어 · 페이크 도어)
         go = lambda { Sketchup.active_model.select_tool(Door::Tool.new(box, Door.kind)) }
         later ? UI.start_timer(0, false) { go.call } : go.call
         return
       end
       if mode == 'plan' && defined?(Plan::Tool)        # 도안 탭: 위에서 본 모양으로 구역을 나눈다
-        go = lambda { Sketchup.active_model.select_tool(Plan::Tool.new(box)) }
+        go = lambda { Sketchup.active_model.select_tool(defined?(LStep) && LStep.respond_to?(:tool_for) ? LStep.tool_for(box) : Plan::Tool.new(box)) }      # 하부장의 일자·ㄱ자·ㄷ자 박스는 단계 화면(lstep.rb), 그 밖은 예전 도안 화면
+        later ? UI.start_timer(0, false) { go.call } : go.call
+        return
+      end
+      # 주방 키큰장: 단계 화면(tstep.rb)으로 연다 (계산 · 만들기는 키큰장 그대로)
+      if mode == 'tall' && defined?(TStep) && TStep.respond_to?(:tool_for) && (tst = TStep.tool_for(box))
+        go = lambda { Sketchup.active_model.select_tool(tst) }
         later ? UI.start_timer(0, false) { go.call } : go.call
         return
       end
@@ -408,6 +436,122 @@ module DabinFurniture
     end
 
     # 마우스 아래의 박스를 읽는다. { ents: 지울 것들, plan:, h:, d: } 또는 nil
+    # 박스의 네 옆면 가운데 벽(또는 다른 것)에 붙어 있는 면을 찾아, 그 반대쪽(앞)을 돌려준다. 벽에 붙은 면이 여럿이면 가로가 긴 쪽이 앞. 못 찾으면 nil
+    def wall_front(model, top, face, tr)
+      if top
+        t = top.transformation; bb = top.definition.bounds
+        pts = (0..7).map { |i| bb.corner(i).transform(t) }
+        dirs = [t.xaxis, t.yaxis]
+      else
+        return nil unless face.is_a?(Sketchup::Face)
+        pts = face.all_connected.grep(Sketchup::Edge).flat_map { |e| [e.start.position.transform(tr), e.end.position.transform(tr)] }
+        e0 = face.edges.max_by { |e| e.length.to_f }
+        d0 = e0.end.position.transform(tr) - e0.start.position.transform(tr)
+        dirs = [d0, Z_AXIS * d0]
+      end
+      dirs = dirs.map { |v| Geom::Vector3d.new(v.x, v.y, 0) }.select { |v| v.length.to_f > 1.0e-9 }
+      dirs.each(&:normalize!)
+      return nil if dirs.size < 2 || pts.size < 8
+      zs = pts.map { |q| q.z.to_f }
+      zm = (zs.min + zs.max) / 2.0
+      mm = 1.0 / 25.4
+      best = nil
+      dirs.flat_map { |v| [v, v.reverse] }.each do |v|
+        r = Z_AXIS * v
+        os = pts.map { |q| q.x.to_f * v.x + q.y.to_f * v.y }
+        rs = pts.map { |q| q.x.to_f * r.x + q.y.to_f * r.y }
+        rc = (rs.min + rs.max) / 2.0
+        ob = os.min - 2.0 * mm                                           # 뒤쪽 면에서 2 밖
+        back = Geom::Point3d.new(r.x * rc + v.x * ob, r.y * rc + v.y * ob, zm)
+        hit = model.raytest([back, v.reverse], true)
+        next unless hit && back.distance(hit[0]).to_f < 40.0 * mm         # 뒤에 벽이 붙어 있다
+        width = rs.max - rs.min
+        best = [width, v] if best.nil? || width > best[0]
+      end
+      best && best[1]
+    rescue StandardError => e
+      DabinFurniture.log("벽 쪽 찾기 오류: #{e.class}: #{e.message}")
+      nil
+    end
+
+    # ㄱ자·ㄷ자 덩어리의 윗면(topf)에서, 점 pw 에 가장 가까운 다리의 앞면을 찾는다. 앞면 = 안으로 꺾인 모서리에 닿아 있는 세로 면(방 쪽 면).
+    #   돌려주는 것: [그 면, 바깥(방 쪽) 방향] · 네모 박스이거나 못 찾으면 nil
+    # ㄱ자·ㄷ자 덩어리 윗면에서 모든 다리의 앞면(방 쪽 면)을 찾는다: [[면, 앞 방향]…] (안쪽 모서리에 닿은 변마다 하나)
+    def leg_fronts(t, topf)
+      vs = topf.outer_loop.vertices
+      n = vs.size
+      return [] if n < 6
+      ps = vs.map { |v| v.position.transform(t) }
+      area = 0.0
+      n.times { |i| a = ps[i]; b = ps[(i + 1) % n]; area += a.x.to_f * b.y.to_f - b.x.to_f * a.y.to_f }
+      sg = area >= 0 ? 1.0 : -1.0
+      reflex = (0...n).select do |i|
+        a = ps[i - 1]; b = ps[i]; c = ps[(i + 1) % n]
+        ((b.x.to_f - a.x.to_f) * (c.y.to_f - b.y.to_f) - (b.y.to_f - a.y.to_f) * (c.x.to_f - b.x.to_f)) * sg < -1.0e-6
+      end
+      res = []
+      topf.outer_loop.edges.each do |e|
+        ia = vs.index(e.start); ib = vs.index(e.end)
+        next unless ia && ib && (reflex.include?(ia) || reflex.include?(ib))
+        ff = (e.faces - [topf]).find { |f| f.valid? && f.normal.transform(t).normalize.z.abs < 0.1 }
+        next unless ff
+        a = ps[ia]; b = ps[ib]
+        out = ff.normal.transform(t)
+        out = Geom::Vector3d.new(out.x, out.y, 0)
+        next if out.length.to_f < 1.0e-9
+        out.normalize!
+        mid = Geom::Point3d.new((a.x.to_f + b.x.to_f) / 2.0, (a.y.to_f + b.y.to_f) / 2.0, a.z.to_f).offset(out, 5.0 / 25.4)
+        out.reverse! if topf.classify_point(mid.transform(t.inverse).project_to_plane(topf.plane)) == Sketchup::Face::PointInside
+        res << [ff, out]
+      end
+      res
+    rescue StandardError => e
+      DabinFurniture.log("다리 앞면들 찾기 오류: #{e.class}: #{e.message}")
+      []
+    end
+
+    def leg_front(t, topf, pw)
+      vs = topf.outer_loop.vertices
+      n = vs.size
+      return nil if n < 6
+      ps = vs.map { |v| v.position.transform(t) }
+      area = 0.0
+      n.times { |i| a = ps[i]; b = ps[(i + 1) % n]; area += a.x.to_f * b.y.to_f - b.x.to_f * a.y.to_f }
+      sg = area >= 0 ? 1.0 : -1.0
+      reflex = (0...n).select do |i|
+        a = ps[i - 1]; b = ps[i]; c = ps[(i + 1) % n]
+        ((b.x.to_f - a.x.to_f) * (c.y.to_f - b.y.to_f) - (b.y.to_f - a.y.to_f) * (c.x.to_f - b.x.to_f)) * sg < -1.0e-6
+      end
+      return nil if reflex.empty?
+      best = nil
+      topf.outer_loop.edges.each do |e|
+        ia = vs.index(e.start); ib = vs.index(e.end)
+        next unless ia && ib && (reflex.include?(ia) || reflex.include?(ib))
+        ff = (e.faces - [topf]).find { |f| f.valid? && f.normal.transform(t).normalize.z.abs < 0.1 }
+        next unless ff
+        a = ps[ia]; b = ps[ib]
+        dx = b.x.to_f - a.x.to_f; dy = b.y.to_f - a.y.to_f
+        len2 = dx * dx + dy * dy
+        next if len2 < 1.0e-9
+        u = [[((pw.x.to_f - a.x.to_f) * dx + (pw.y.to_f - a.y.to_f) * dy) / len2, 0.0].max, 1.0].min
+        dist = Math.hypot(pw.x.to_f - (a.x.to_f + dx * u), pw.y.to_f - (a.y.to_f + dy * u))
+        best = [dist, ff, a, b] if best.nil? || dist < best[0]
+      end
+      return nil unless best
+      _, ff, a, b = best
+      out = ff.normal.transform(t)
+      out = Geom::Vector3d.new(out.x, out.y, 0)
+      return nil if out.length.to_f < 1.0e-9
+      out.normalize!
+      mid = Geom::Point3d.new((a.x.to_f + b.x.to_f) / 2.0, (a.y.to_f + b.y.to_f) / 2.0, a.z.to_f).offset(out, 5.0 / 25.4)
+      loc = mid.transform(t.inverse)
+      out.reverse! if topf.classify_point(loc.project_to_plane(topf.plane)) == Sketchup::Face::PointInside      # 면의 겉이 뒤집혀 있어도 방 쪽(덩어리 밖)을 앞으로
+      [ff, out]
+    rescue StandardError => e
+      DabinFurniture.log("다리 앞면 찾기 오류: #{e.class}: #{e.message}")
+      nil
+    end
+
     def read_box(view, x, y)
       model = view.model
       ph = view.pick_helper
@@ -417,6 +561,10 @@ module DabinFurniture
       face = path.last
       tr = ph.transformation_at(0)
       top = path.find { |e| e.is_a?(Sketchup::Group) || e.is_a?(Sketchup::ComponentInstance) }
+      if top && %w[upper upperset].include?(top.get_attribute(DICT, 'kind').to_s)
+        # 이미 만든 상부장을 고칠 때도 윗면으로만 인식한다 (앞면 · 문짝 쪽으로는 잡지 않는다 — 새 박스와 같은 방식)
+        return nil unless face.is_a?(Sketchup::Face) && face.normal.transform(tr).normalize.z > 0.7
+      end
       if top && top.get_attribute(DICT, 'kind')
         # 이미 만든 가구: 클릭해서 고칠 수 있다 (붙박이장·화장대·키큰장·상부장 = 만들 때 적어 둔 설정을 불러온다, 하부장 = 아래)
         if top.get_attribute(DICT, 'kind') == 'ptop'          # 도안으로 만든 가구의 상판: 만들 때의 도안을 그대로 다시 연다
@@ -461,6 +609,10 @@ module DabinFurniture
         dn = Geom::Vector3d.new(-cu.x, -cu.y, 0)
         nrm = dn if dn.length.to_f > 1.0e-6
       end
+      if topface && Hub.mode == 'upper'      # 상부장 탭에서 박스의 윗면을 가리켰다: 벽에 붙은 쪽을 뒤로 본다 (앞 = 벽 반대쪽) — 인식과 벽면 고르기를 한 번에
+        wf = wall_front(model, top, face, tr)
+        nrm = wf if wf
+      end
       nrm ||= eye_dir
       nrm = Geom::Vector3d.new(nrm.x, nrm.y, 0)
       return nil if nrm.length.to_f < 1.0e-9
@@ -473,6 +625,17 @@ module DabinFurniture
         cands = [t.xaxis, t.xaxis.reverse, t.yaxis, t.yaxis.reverse].map { |v| Geom::Vector3d.new(v.x, v.y, 0) }.select { |v| v.length.to_f > 1.0e-9 }
         cands.each(&:normalize!)
         out = cands.max_by { |v| v % nrm }
+        if topface && Hub.mode == 'upper' && wf.nil? && out      # 상부장 박스가 벽에서 떨어져 있어 벽으로 앞을 못 정했다: 문은 늘 긴 쪽에 달린다 → 짧은 끝이 앞으로 잡히지 않게 긴 변 쪽(화면을 향한 쪽)을 앞으로 한다
+          c0 = bb.corner(0).transform(t); vx = bb.corner(1).transform(t) - c0; vy = bb.corner(2).transform(t) - c0
+          if vx.length.to_f > 1.0e-6 && vy.length.to_f > 1.0e-6
+            along_x = (out % Geom::Vector3d.new(vx.x, vx.y, 0).normalize).abs > 0.7
+            depth = along_x ? vx.length.to_f : vy.length.to_f; width = along_x ? vy.length.to_f : vx.length.to_f
+            if depth > width + 1.0 / 25.4
+              side = cands.select { |v| (v % out).abs < 0.3 }
+              out = side.max_by { |v| v % nrm } unless side.empty?
+            end
+          end
+        end
         ents = [top]
       else
         return nil unless face.is_a?(Sketchup::Face)
@@ -481,6 +644,24 @@ module DabinFurniture
         pts = all.grep(Sketchup::Edge).flat_map { |e| [e.start.position, e.end.position] }
         return nil if pts.size < 8
         out = nrm
+        if topface                                                    # 그룹이 아닌 그냥 그린 박스의 윗면: 앞 방향을 화면 방향 그대로 쓰면 박스와 비스듬해진다 → 윗면의 변에 직각인 방향으로 맞춘다
+          cs = face.outer_loop.edges.map do |e|
+            v = e.end.position.transform(tr) - e.start.position.transform(tr)
+            v = Geom::Vector3d.new(v.x, v.y, 0)
+            next nil if v.length.to_f < 1.0e-6
+            len = v.length.to_f
+            v.normalize!
+            [[Geom::Vector3d.new(-v.y, v.x, 0), len], [Geom::Vector3d.new(v.y, -v.x, 0), len]]
+          end.compact.flatten(1)
+          unless cs.empty?
+            if Hub.mode == 'upper' && wf.nil?                         # 상부장: 벽으로 앞을 못 정했으면 긴 변 쪽이 앞 (문은 긴 쪽에 달린다)
+              mx = cs.map { |_v, l| l }.max
+              cs = cs.select { |_v, l| l > mx - 1.0 / 25.4 }
+            end
+            out = cs.max_by { |v, _l| v % nrm }[0]
+            nrm = out
+          end
+        end
         ents = all
       end
       return nil unless out
@@ -491,14 +672,53 @@ module DabinFurniture
       end
       if topface && %w[lower island].include?(Hub.mode)      # 하부장·아일랜드 탭에서 박스의 윗면을 가리켰다: 윗면 모양으로 읽어 도안으로 연다 (네모도)
         pb = plan_box(fs, top ? top.transformation : Geom::Transformation.new, face, tr, ents, nrm)
+        if pb.is_a?(Hash)                                           # 화면에는 상부장과 똑같이, 가리킨 윗면을 파랗게 칠해 표시한다
+          begin
+            mesh = face.mesh
+            pb[:hovtop] = { loop: face.outer_loop.vertices.map { |v| v.position.transform(tr) },
+                            tris: (1..mesh.count_polygons).flat_map { |i| mesh.polygon_points_at(i).map { |q| q.transform(tr) } } }
+          rescue StandardError
+            nil
+          end
+        end
         return pb if pb
       end
+      return nil if !topface && %w[lower island upper].include?(Hub.mode)      # 하부장·아일랜드는 박스 윗면으로만 인식한다 (앞면·문짝 쪽 면을 가리켜도 읽지 않는다 — 두 가지 방식이 섞여 헷갈리지 않게)
       if Hub.mode == 'island'          # 아일랜드: 한쪽은 곧고 반대쪽이 한 번 꺾인(깊이가 두 가지인) 덩어리는 나누지 않고 통째로 아일랜드 하나로 읽는다
         sb = step_box(fs, top ? top.transformation : Geom::Transformation.new, face, tr, ents)
         return sb if sb
       end
+      tsel = nil
+      if topface && Hub.mode == 'upper'      # 상부장: ㄱ자·ㄷ자 덩어리의 윗면을 가리켰다 → 마우스가 올라간 다리의 앞면(방 쪽 면)을 누른 것으로 읽는다
+        begin                                 # 화면에는 가리킨 윗면 전체를 파랗게 표시한다 (윗면으로 인식했다는 표시)
+          mesh = face.mesh
+          tsel = { loop: face.outer_loop.vertices.map { |v| v.position.transform(tr) },
+                   tris: (1..mesh.count_polygons).flat_map { |i| mesh.polygon_points_at(i).map { |q| q.transform(tr) } } }
+        rescue StandardError
+          tsel = nil
+        end
+        ip = view.inputpoint(x, y)
+        lf = ip && ip.valid? ? leg_front(top ? top.transformation : Geom::Transformation.new, face, ip.position) : nil
+        if lf
+          face = lf[0]; out = lf[1]
+        end
+      end
       bent = bent_box(fs, top ? top.transformation : Geom::Transformation.new, face, tr, out, ents)
-      return trim_made(model, bent) if bent.is_a?(Hash)            # ㄱ·ㄷ자 덩어리의 다리도, 먼저 만든 가구가 앞을 가린 쪽은 그 앞까지만
+      if bent.is_a?(Hash)                                           # ㄱ·ㄷ자 덩어리의 다리도, 먼저 만든 가구가 앞을 가린 쪽은 그 앞까지만
+        rb = trim_made(model, bent)
+        rb[:topsel] = tsel if rb.is_a?(Hash) && tsel
+        if rb.is_a?(Hash) && tsel && Hub.mode == 'upper' && rb[:split] && rb[:split][:poly].size == 6      # 상부장 ㄱ자 박스: 옆 다리도 같이 읽어 둔다 → 설정창에서 장을 골라 가며 정하고, 한 번에 둘 다 만든다
+          t0 = top ? top.transformation : Geom::Transformation.new
+          ms = leg_fronts(t0, path.last.is_a?(Sketchup::Face) ? path.last : face).reject { |ff, _o| ff == face }.map { |ff, o2| bent_box(fs, t0, ff, tr, o2, ents) }.select { |q| q.is_a?(Hash) }
+          rb[:mates] = ms if ms.size == 1
+        end
+        if rb.is_a?(Hash) && tsel && Hub.mode == 'upper' && rb[:leg3] && rb[:split] && rb[:split][:poly].size == 8      # 상부장 ㄷ자: 나머지 두 다리도 같이 읽어 둔다
+          t0 = top ? top.transformation : Geom::Transformation.new
+          ms = leg_fronts(t0, path.last.is_a?(Sketchup::Face) ? path.last : face).reject { |ff, _o| ff == face }.map { |ff, o2| bent_box(fs, t0, ff, tr, o2, ents) }.select { |q| q.is_a?(Hash) && q[:leg3] && q[:leg3] != rb[:leg3] }
+          rb[:mates3] = ms if ms.size == 2 && ms[0][:leg3] != ms[1][:leg3]
+        end
+        return rb
+      end
       return nil if bent == :no
       right = Z_AXIS * out
       base = pts.first
@@ -506,7 +726,9 @@ module DabinFurniture
       w = (rs.max - rs.min) * 25.4; d = (os.max - os.min) * 25.4; h = (zs.max - zs.min) * 25.4
       return nil if w < 150.0 || d < 100.0 || h < 150.0
       origin = Geom::Point3d.new(base.x, base.y, zs.min).offset(right, rs.min).offset(out, os.min)
-      trim_made(model, { ents: ents, plan: { origin: origin, right: right, out: out, w: w }, h: h, d: d })
+      rb = trim_made(model, { ents: ents, plan: { origin: origin, right: right, out: out, w: w }, h: h, d: d })
+      rb[:topsel] = tsel if rb.is_a?(Hash) && tsel
+      rb
     rescue StandardError => e
       DabinFurniture.log("박스 읽기 오류: #{e.class}: #{e.message}")
       nil
@@ -516,6 +738,7 @@ module DabinFurniture
     #   가려진 구석까지 통을 넣지 않고, 먼저 만든 가구 앞에서 시작해 코너(휠라)로 만난다. 하부장은 자기 방식대로 하므로 건드리지 않는다
     def trim_made(model, box)
       return box if Hub.mode == 'island'                          # 아일랜드는 혼자 서 있는 가구라 옆 가구에 맞춰 줄이지 않는다
+      return box if Hub.mode == 'upper'                           # 상부장: 코너에서 나중에 만드는 장은 줄이지 않고 벽까지 간다 (가려지는 앞은 코너 EP 한 장) — 줄이면 구석이 비어 버린다
       low = Hub.mode == 'lower'                                   # 하부장: 통은 자기 방식(멍장·세트)대로 두고, 인식 표시만 먼저 만든 가구 앞에서 시작하게 한다
       pl = box[:plan]; w = pl[:w]; dd = box[:d]; h = box[:h]; mm = 1.0 / 25.4
       at = lambda { |p| v = p - pl[:origin]; [(v % pl[:right]) / mm, (v % pl[:out]) / mm, v.z.to_f / mm] }
@@ -671,6 +894,97 @@ module DabinFurniture
     # 바닥 모양이 ㄱ자(꼭짓점 6)·ㄷ자(8)인 덩어리에서, 클릭한 면이 앞면인 다리를 읽는다.
     #   그 다리는 클릭한 앞면의 길이만 차지한다 (코너 자리는 옆 다리가 벽 끝까지 가진다).
     #   돌려주는 것: 박스(Hash, :split 에 나눌 정보) · :no = ㄱ/ㄷ자인데 이 면으로는 못 읽음 · nil = ㄱ/ㄷ자가 아님
+    # 상부장 ㄱ자 박스: 지금 가리킨 다리가 구석(벽)까지 가는가 — 설정창 ①에서 고른 대로 (long = 긴 장이 벽까지 · short = 짧은 장이 벽까지)
+    def self.wall_me?(lens)
+      md = Sketchup.read_default(DICT, 'up_wall', 'long').to_s
+      return (md == 'short') ^ (lens[2].to_i == 1) if (lens[0] - lens[1]).abs <= 1.0      # 두 장의 길이가 같으면 한쪽만 벽까지 가게 방향으로 가린다
+      md == 'short' ? lens[0] < lens[1] : lens[0] > lens[1]
+    end
+
+    # 상부장 ㄷ자: 설정창 ①에서 고른 조합(up_wall3)에서 이 다리의 양 끝이 구석까지 가는가 → '왼쪽 끝 · 오른쪽 끝' (1 = 구석까지)
+    #   조합: 두 글자 = 왼쪽 코너 · 오른쪽 코너의 주인 (s = 옆 장 · m = 가운데 장). mm = 가운데 장이 양쪽 구석까지 · ss = 양옆 장이 구석까지 · sm · ms = 한쪽씩
+    def self.key3(kind)
+      ch = Sketchup.read_default(DICT, 'up_wall3', 'mm').to_s
+      ch = 'mm' unless %w[mm ss sm ms].include?(ch)
+      case kind
+      when 'mid' then "#{ch[0] == 'm' ? 1 : 0}#{ch[1] == 'm' ? 1 : 0}"
+      when 'sl' then "0#{ch[0] == 's' ? 1 : 0}"
+      else "#{ch[1] == 's' ? 1 : 0}0"
+      end
+    end
+
+    # ㄷ자의 한 다리를, 지금 고른 조합에 맞는 길이로
+    def self.pick3(b)
+      return b unless b[:alts3]
+      (b[:alts3][key3(b[:leg3])] || b).merge(alts3: b[:alts3], leg3: b[:leg3])
+    end
+
+    # ㄱ자 박스의 윗면 표시 (상부장): 구석(벽)까지 가는 장 = 진한 파랑 · 그 앞에서 시작하는 장 = 연한 색 · 둘 사이 보라 선 = 코너 EP · 코너 활용이면 전체 초록
+    def self.draw_corner_top(view, box, legs = nil)
+      ts = box[:topsel]; sp = box[:split]
+      return false unless ts && sp && sp[:rect]
+      up = Geom::Vector3d.new(0, 0, sp[:h].to_f + 2.0 / 25.4)
+      cno = Sketchup.read_default(DICT, 'up_cno', '0').to_s == '1'
+      dark = Sketchup::Color.new(31, 100, 214, 235); light = Sketchup::Color.new(176, 205, 245, 235)
+      if box[:leg3]                                                # ㄷ자: 구석을 가진 장마다 진한 파랑 (세 장을 한꺼번에 칠한다)
+        legs ||= [box] + (box[:mates3] || []).map { |m| BoxTool.pick3(m) }
+        z0 = sp[:rect][0].z
+        view.drawing_color = cno ? Sketchup::Color.new(120, 205, 170, 235) : light
+        view.draw(GL_TRIANGLES, ts[:tris].map { |q| Geom::Point3d.new(q.x, q.y, z0) + up })
+        poly0 = sp[:poly].map { |q| Geom::Point3d.new(q.x, q.y, 0) }
+        unless cno
+          legs.each do |lg|
+            next unless lg[:split] && lg[:alts3] && BoxTool.key3(lg[:leg3]).include?('1')
+            rc = lg[:split][:rect].map { |q| q + up + Geom::Vector3d.new(0, 0, 1.0 / 25.4) }
+            view.drawing_color = dark
+            view.draw(GL_QUADS, rc)
+            cx = rc.map(&:x).sum / 4.0; cy = rc.map(&:y).sum / 4.0
+            4.times do |i|
+              a = rc[i]; b = rc[(i + 1) % 4]
+              mx = (a.x + b.x) / 2.0; my = (a.y + b.y) / 2.0
+              v = Geom::Vector3d.new(mx - cx, my - cy, 0)
+              next if v.length.to_f < 1.0e-6
+              v.length = 10.0 / 25.4
+              next unless Geom.point_in_polygon_2D(Geom::Point3d.new(mx + v.x, my + v.y, 0), poly0, false)
+              view.line_stipple = ''; view.line_width = 7; view.drawing_color = Sketchup::Color.new(127, 119, 221)
+              view.draw(GL_LINES, [a, b])
+            end
+          end
+        end
+        view.line_stipple = ''; view.line_width = 3
+        view.drawing_color = Sketchup::Color.new(15, 63, 150)
+        view.draw(GL_LINE_LOOP, ts[:loop].map { |q| Geom::Point3d.new(q.x, q.y, z0) + up })
+        return true
+      end
+      view.drawing_color = cno ? Sketchup::Color.new(120, 205, 170, 235) : (box[:wall] ? light : dark)
+      view.draw(GL_TRIANGLES, ts[:tris].map { |q| Geom::Point3d.new(q.x, q.y, sp[:rect][0].z) + up })
+      rc = sp[:rect].map { |q| q + up + Geom::Vector3d.new(0, 0, 1.0 / 25.4) }
+      unless cno
+        view.drawing_color = box[:wall] ? dark : light
+        view.draw(GL_QUADS, rc)
+      end
+      view.line_stipple = ''; view.line_width = 3
+      view.drawing_color = Sketchup::Color.new(15, 63, 150)
+      view.draw(GL_LINE_LOOP, ts[:loop].map { |q| Geom::Point3d.new(q.x, q.y, sp[:rect][0].z) + up })
+      unless cno                                                   # 두 장이 만나는 변 (이 다리 네모의 변 가운데 덩어리 안쪽에 있는 것) = 코너 EP 자리
+        cx = rc.map(&:x).sum / 4.0; cy = rc.map(&:y).sum / 4.0
+        4.times do |i|
+          a = rc[i]; b = rc[(i + 1) % 4]
+          mx = (a.x + b.x) / 2.0; my = (a.y + b.y) / 2.0
+          v = Geom::Vector3d.new(mx - cx, my - cy, 0)
+          next if v.length.to_f < 1.0e-6
+          v.length = 10.0 / 25.4
+          next unless Geom.point_in_polygon_2D(Geom::Point3d.new(mx + v.x, my + v.y, 0), sp[:poly].map { |q| Geom::Point3d.new(q.x, q.y, 0) }, false)
+          view.line_width = 7; view.drawing_color = Sketchup::Color.new(127, 119, 221)
+          view.draw(GL_LINES, [a, b])
+        end
+      end
+      true
+    rescue StandardError => e
+      DabinFurniture.log("ㄱ자 윗면 표시 오류: #{e.class}: #{e.message}")
+      false
+    end
+
     def bent_box(faces, t, face, tr, out, ents)
       mm = 1.0 / 25.4
       hz = faces.select { |f| f.valid? && f.normal.transform(t).normalize.z.abs > 0.99 }
@@ -699,13 +1013,42 @@ module DabinFurniture
           Geom.point_in_polygon_2D(base.offset(right, r).offset(out, sv), poly, true)
         end
       end
-      ext = ((fr ? [[fr[1], fr[2]]] : []) + [[bk[1], bk[2]]]).find { |a, b| inside.call(a, b) }      # 클릭한 앞면의 길이만 이 다리로 본다 (코너 자리는 옆 다리가 벽까지 가진다)
-      return :no unless ext
-      a, b = ext
-      pre = { l: bk[1] < a - 100.0 * mm ? { t: :butt, x: 0.0 } : nil, r: bk[2] > b + 100.0 * mm ? { t: :butt, x: 0.0 } : nil }
+      # 이 다리가 차지할 길이: 클릭한 앞면의 길이만(코너 자리는 옆 다리가 벽까지 가진다) 또는 뒤(벽) 전체 길이(이 다리가 코너 자리까지 가진다).
+      #   상부장은 설정창 ①에서 고른 대로 (up_wall = me → 지금 누른 장이 벽까지). 고르지 않은 쪽은 :alt 에 같이 실어 보내서, 창에서 바꾸면 바로 바뀐다
+      cands = ((fr ? [[fr[1], fr[2]]] : []) + [[bk[1], bk[2]]]).select { |a, b| inside.call(a, b) }.uniq { |a, b| [(a / mm).round, (b / mm).round] }
+      return :no if cands.empty?
+      svs = poly.map { |q| (q - base) % out }
+      lens = [(bk[2] - bk[1]) / mm, (svs.max - svs.min) / mm, (out.x.abs >= out.y.abs ? 1 : 0)]      # [이 다리의 벽 쪽 전체 길이, 옆 다리 길이, 두 길이가 같을 때 가릴 표시]
+      cands.reverse! if Hub.mode == 'upper' && BoxTool.wall_me?(lens)
       at = lambda { |r, sv, z| q = base.offset(right, r).offset(out, sv); Geom::Point3d.new(q.x, q.y, z) }
-      { ents: ents, plan: { origin: at.call(a, -dd, z0), right: right, out: out, w: (b - a) / mm }, h: (z1 - z0) / mm, d: dd / mm,
-        pre: pre, split: { poly: poly.map { |q| Geom::Point3d.new(q.x, q.y, z0) }, rect: [at.call(a, 0.0, z0), at.call(b, 0.0, z0), at.call(b, -dd, z0), at.call(a, -dd, z0)], h: z1 - z0 } }
+      mk = lambda do |a, b|
+        pre = { l: bk[1] < a - 100.0 * mm ? { t: :butt, x: 0.0 } : nil, r: bk[2] > b + 100.0 * mm ? { t: :butt, x: 0.0 } : nil }
+        if n == 8 && Hub.mode == 'upper' && fr                     # 상부장 ㄷ자: 구석(벽)까지 간 끝도 코너다 (옆 장이 그 앞을 가린다) → 미리보기에 코너 EP 가 보이게
+          pre[:l] = { t: :blind, bw: dd / mm } if (a - bk[1]).abs < mm && bk[1] < fr[1] - 100.0 * mm
+          pre[:r] = { t: :blind, bw: dd / mm } if (b - bk[2]).abs < mm && bk[2] > fr[2] + 100.0 * mm
+        end
+        { ents: ents, plan: { origin: at.call(a, -dd, z0), right: right, out: out, w: (b - a) / mm }, h: (z1 - z0) / mm, d: dd / mm, lens: lens,
+          wall: (a - bk[1]).abs < mm && (b - bk[2]).abs < mm && (bk[2] - bk[1]) > ((fr ? fr[2] - fr[1] : 0.0) + 50.0 * mm),      # 이 다리가 구석(벽)까지 가는 쪽인가
+          pre: pre, split: { poly: poly.map { |q| Geom::Point3d.new(q.x, q.y, z0) }, rect: [at.call(a, 0.0, z0), at.call(b, 0.0, z0), at.call(b, -dd, z0), at.call(a, -dd, z0)], h: z1 - z0 } }
+      end
+      if n == 8 && Hub.mode == 'upper' && fr                       # 상부장 ㄷ자: 코너가 둘이라, 이 다리의 양 끝을 따로따로 '구석까지 / 옆 장 앞에서'로 읽어 둔다 (설정창 ①에서 고른 조합대로 쓴다)
+        el = bk[1] < fr[1] - 100.0 * mm; er = bk[2] > fr[2] + 100.0 * mm
+        kind = el && er ? 'mid' : (er ? 'sl' : (el ? 'sr' : nil))      # mid = 가운데 장 · sl = 왼쪽 장(코너가 오른쪽 끝) · sr = 오른쪽 장(코너가 왼쪽 끝)
+        if kind
+          alts = {}
+          [[0, 0], [1, 0], [0, 1], [1, 1]].each do |wl, wr|
+            next if (wl == 1 && !el) || (wr == 1 && !er)
+            a = wl == 1 ? bk[1] : fr[1]; b = wr == 1 ? bk[2] : fr[2]
+            next unless inside.call(a, b)
+            alts["#{wl}#{wr}"] = mk.call(a, b)
+          end
+          b3 = alts[BoxTool.key3(kind)] || alts.values.first
+          return b3.merge(alts3: alts, leg3: kind) if b3
+        end
+      end
+      bx = mk.call(*cands[0])
+      bx[:alt] = mk.call(*cands[1]) if cands[1] && Hub.mode == 'upper'
+      bx
     rescue StandardError => e2
       DabinFurniture.log("ㄱ자 박스 읽기 오류: #{e2.class}: #{e2.message}")
       :no
@@ -801,7 +1144,7 @@ module DabinFurniture
       unless box
         DabinFurniture.log("박스 고르기: 클릭했지만 박스를 못 읽음 (탭 #{Hub.mode})")
         UI.beep
-        Sketchup.status_text = '네모 박스(그룹이나 그냥 그린 상자)의 앞면을 클릭해 주세요. 가로·높이 150, 깊이 100 이상이어야 합니다.'
+        Sketchup.status_text = %w[lower island upper].include?(Hub.mode) ? '상부장·하부장·아일랜드는 박스의 윗면을 클릭해 주세요 (앞면으로는 인식하지 않습니다).' : '네모 박스(그룹이나 그냥 그린 상자)의 앞면을 클릭해 주세요. 가로·높이 150, 깊이 100 이상이어야 합니다.'
         return
       end
       if false && box[:split] && Hub.mode != 'lower'    # (이제 클릭만으로는 어느 탭도 나누지 않는다 — 만들기를 누를 때 나눈다. 클릭만 하고 그만두면 박스가 그대로 남게)  예전: ㄱ자·ㄷ자 덩어리: 하부장은 클릭만으로는 나누지 않는다 (만들기를 누를 때 한 번에 만든다). 다른 탭은 다리별 박스로 나누고 클릭한 다리를 가구로 바꾼다
@@ -943,6 +1286,31 @@ module DabinFurniture
       elsif @hover
         # 올려놓은 박스: 테두리와, 앞으로 볼 면을 파랗게 표시
         pl = @hover[:plan]; w = pl[:w]; d = @hover[:d]; h = @hover[:h]
+        if @hover[:topsel]         # 상부장: 윗면으로 인식 — 가리킨 윗면 전체를 파랗게 칠하고, 문이 달릴 쪽(벽 반대쪽) 변을 굵게 표시한다
+          up = Geom::Vector3d.new(0, 0, 2.0 / 25.4)
+          unless BoxTool.draw_corner_top(view, @hover)                 # ㄱ자 박스면 장별로 색을 나눠 칠한다 (아니면 전체를 파랗게)
+            view.drawing_color = Sketchup::Color.new(40, 110, 230, 70)
+            view.draw(GL_TRIANGLES, @hover[:topsel][:tris].map { |q| q + up })
+            view.line_stipple = ''
+            view.line_width = 3
+            view.drawing_color = Sketchup::Color.new(30, 90, 200)
+            view.draw(GL_LINE_LOOP, @hover[:topsel][:loop].map { |q| q + up })
+          end
+          view.line_stipple = ''
+          view.drawing_color = Sketchup::Color.new(30, 90, 200)
+          # (앞쪽 굵은 선과 '윗면 인식' 글자는 뺐다 — 색만으로 표시한다)
+          return
+        end
+        if @hover[:hovtop]         # 하부장 · 아일랜드: 상부장과 같은 모습으로 — 인식한 윗면을 파랗게 칠하고 테두리를 두른다 (글자 없음)
+          up2 = Geom::Vector3d.new(0, 0, 2.0 / 25.4)
+          view.drawing_color = Sketchup::Color.new(40, 110, 230, 70)
+          view.draw(GL_TRIANGLES, @hover[:hovtop][:tris].map { |q| q + up2 })
+          view.line_stipple = ''
+          view.line_width = 3
+          view.drawing_color = Sketchup::Color.new(30, 90, 200)
+          view.draw(GL_LINE_LOOP, @hover[:hovtop][:loop].map { |q| q + up2 })
+          return
+        end
         if @hover[:poly2]          # 도안 탭: 윗면 모양 그대로 테두리를 표시한다
           top = @hover[:poly2].map { |x, y| Preview.world(pl, x, y, h + 2.0) }
           view.line_stipple = ''
@@ -1385,6 +1753,17 @@ load();
   load File.join(File.dirname(__FILE__), 'closet.rb')  # 붙박이장 탭 (통마다 안쪽 구성 · 이케아 빌스브로 / 일체형 손잡이 · 위 몰딩 3종 · 좌대 20 보임 · 문 숨기기 · 빌스브로 120 화이트(모서리 둥글게) · 일체형 손잡이 한 번 더(오른쪽 문에만) · 검정 옷봉 + 브래킷) · 목찬넬을 냉장고 손잡이 홈 선에 맞춤 · 손잡이 3가지: 빌스브로 120 · 젤라 7717 · 손잡이 2가지(빌스브로 120 · 젤라 7717 · 오른쪽 문에만) · 반통 · 노출 서랍(한 단 295 · 손잡이 가로 · 미리보기)
   load File.join(File.dirname(__FILE__), 'upper.rb')   # 상부장 탭 (붙박이장과 같은 통 방식 · 선반 · 후드(하츠 IB60S-HZ(D)) · 몰딩 · EP · 후드 통 밑판 막기 · 후드 좌우 위치 · ㄱ자·ㄷ자 코너 자동(통끼리 바로 붙고 문 면에 휠라 · 옆 장을 못 바꾸면 알림 · 인식 범위 넓힘 + 기록 · 휠라 맨 위까지) · 통 순서 바꾸기)
   load File.join(File.dirname(__FILE__), 'plan.rb')    # 도안 탭 (하부장·아일랜드를 위에서 본 모양으로 구역을 나눠 짠다 — 만드는 중)
+  load File.join(File.dirname(__FILE__), 'lstep.rb')   # 하부장 단계 화면 (자리·코너 → 상판 → 양쪽 마감 → 걸레받이 → 손잡이 → 자리 잡기 → 문 자동) 2026-12-31w
+  begin
+    load File.join(File.dirname(__FILE__), 'tstep.rb') if File.exist?(File.join(File.dirname(__FILE__), 'tstep.rb'))   # 주방 키큰장 단계 화면 (종류 → 안쪽 구성 → 문 짝수 → 몰딩 → 옆 마감) 2026-12-31e
+  rescue StandardError, SyntaxError => e
+    DabinFurniture.log("키큰장 단계 화면 읽기 오류: #{e.class}: #{e.message}")
+  end
+  begin
+    load File.join(File.dirname(__FILE__), 'istep.rb') if File.exist?(File.join(File.dirname(__FILE__), 'istep.rb'))   # 아일랜드 단계 화면 (방향 · 거실 쪽 쓰임 → 상판 → 양쪽 마감 → 걸레받이 → 손잡이 → 통 선택) 2026-12-31o
+  rescue StandardError, SyntaxError => e
+    DabinFurniture.log("아일랜드 단계 화면 읽기 오류: #{e.class}: #{e.message}")
+  end
   load File.join(File.dirname(__FILE__), 'door.rb')    # 창고장 도어(드레스룸 도어 겸용) · 페이크 도어 탭 (통 없이 문틀 + 문짝 / 안 열리는 고정 문짝)
 
   unless file_loaded?(__FILE__)
