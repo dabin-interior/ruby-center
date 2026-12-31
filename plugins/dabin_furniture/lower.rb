@@ -157,7 +157,7 @@ module DabinFurniture
       list = nil unless list.is_a?(Array)          # 빈 목록([])은 그대로 빈 것이다 (초기화했거나 다 뺀 상태). 저장된 것이 아예 없을 때만 기본 구성
       list ||= [{ 't' => 'door', 'w' => 0 }, { 't' => 'drawer', 'w' => 0 }, { 't' => 'door', 'w' => 0 }] if isl?
       list ||= [{ 't' => 'door', 'w' => 0 }, { 't' => 'sink', 'w' => 0 }, { 't' => 'dish', 'w' => 0 }, { 't' => 'mang', 'w' => 200 }, { 't' => 'drawer', 'w' => 600 }]
-      list.select { |m| m.is_a?(Hash) && TYPES.key?(m['t'].to_s) }.first(12).map { |m| { t: m['t'].to_s, w: [[m['w'].to_f, 0.0].max, 3000.0].min, n: m['n'].to_i == 2 ? 2 : 3, dn: [[m['dn'].to_i, 0].max, 3].min } }
+      list.select { |m| m.is_a?(Hash) && TYPES.key?(m['t'].to_s) }.first(12).map { |m| { t: m['t'].to_s, w: [[m['w'].to_f, 0.0].max, 3000.0].min, n: m['n'].to_i == 2 ? 2 : 3, dn: [[m['dn'].to_i, 0].max, 3].min } }      # (void = 아일랜드 단계 화면에서 통을 빼고 남긴 빈 자리)
     end
 
     # 식기세척기 제품 (다빈 가전에서 마지막으로 고른 것). 가전 루비가 없으면 nil
@@ -873,6 +873,26 @@ module DabinFurniture
     end
 
     # 한 구간 [sa, sb] 에 칸들을 나눠 넣는다. 오류 글 또는 nil
+    # 로봇청소기의 최소 규격: 그 제품이 들어가려면 로청장이 얼마나 커야 하는가 → { w: 통 폭, h: 안 높이, d: 깊이 }
+    #   제조사 설치 가이드(space)가 있으면 그 치수, 없으면 제품 크기 + 여유(폭 10 · 높이 20). 걸레받이 공간형(높이 200 까지)은 옆판 없이 통 폭 전체를 쓴다
+    def self.robo_need(rf)
+      return nil unless rf
+      sp = rf[:space] ? rf[:space][0] : nil
+      hh = sp ? sp[1].to_f : rf[:sh].to_f + 20.0
+      inw = sp ? sp[0].to_f : rf[:sw].to_f + 10.0
+      { w: inw + (hh > 200.0 ? 2 * T : 0.0), h: hh, d: (sp ? (sp[2].to_f <= 700.0 ? sp[2].to_f : 0.0) : rf[:sd].to_f) }
+    end
+
+    # 로청장(폭 mw · 문 위 끝 zc · 깊이 dd)에 그 로봇청소기가 들어가는가 → 안 들어가면 이유 글, 들어가면 nil
+    def self.robo_fit(rf, mw, zc, dd)
+      nd = robo_need(rf)
+      return nil unless nd
+      return "로청장 폭 #{mw.round} < 필요한 폭 #{nd[:w].round}" if mw < nd[:w] - 0.5
+      return "하부장 높이가 낮음 (스테이션 자리 #{nd[:h].round} 위에 문을 달 자리가 없음)" if zc - nd[:h] < 60.0
+      return "하부장 깊이 #{dd.round} < 필요한 깊이 #{nd[:d].round}" if nd[:d] > 0.0 && dd < nd[:d] - 0.5
+      nil
+    end
+
     def self.spread(cells, grp, sa, sb, sink_w = 0.0)   # 싱크볼장 폭은 하부장 분배대로 (싱크볼은 그 폭에 맞춰 고른다)
       return nil if grp.empty?
       fixed = grp.map { |m| m[:t] == 'dish' ? DISH_W : (m[:t] == 'mang' && m[:w] <= 0 ? MANG_W : (m[:t] == 'sink' && m[:w] <= 0 ? sink_w : (m[:t] == 'robo' && m[:w] <= 0 ? 600.0 : m[:w]))) }
@@ -1390,21 +1410,22 @@ module DabinFurniture
           [[a, a + T, '왼쪽'], [b - T, b, '오른쪽']].each do |sx0, sx1, side|
             pt << ["#{nm} 옆판(#{side}) 아래", :body, sx0, sx1, 0.0, dc, kh, zm - 20.0]
             pt << ["#{nm} 옆판(#{side}) 따냄", :body, sx0, sx1, 0.0, cd - T, zm - 20.0, zb2]      # 목찬넬 자리는 따낸다
-            pt << ["#{nm} 옆판(#{side}) 밥솥 칸", :body, sx0, sx1, 0.0, df, zb2, zt]               # ㅁ자 테두리의 양옆: 문 앞선까지 나오고 상판 밑에 붙는다
+            pt << ["#{nm} 옆판(#{side}) 밥솥 칸", :fill, sx0, sx1, 0.0, df, zb2, zt]               # ㅁ자 테두리의 양옆: 문 앞선까지 나오고 상판 밑에 붙는다
           end
           pt << ["#{nm} 밑판", :body, ia2, ib2, 0.0, dc, kh, kh + T]
-          pt << ["#{nm} 뒷판", :back, ia2, ib2, 0.0, BACK, kh + T, zt - T]
+          pt << ["#{nm} 뒷판", :back, ia2, ib2, 0.0, BACK, kh + T, zb2]
+          pt << ["#{nm} 밥솥 칸 뒷판", :fill, ia2, ib2, 0.0, BACK, zb2, zt - T]          # 밥솥 칸은 열려 있어 다 보인다 → 안쪽 판이 아니라 마감판 (문과 같이 칠해진다)
           strips << [a, b, zm - 20.0, zb2]                         # 서랍과 밥솥 칸 사이 목찬넬 (위쪽은 밥솥 칸 바닥이 바로 덮는다)
           pt << ["#{nm} 목찬넬 아래 턱", :chan, a, b, cd, dc, zm - 20.0, zm - 8.0]
           zr = zb2 + T                                             # 밥솥 칸 바닥 윗면
-          pt << ["#{nm} 밥솥 칸 바닥 (ㅁ자 아래)", :body, ia2, ib2, BACK, df, zb2, zr]
-          pt << ["#{nm} 밥솥 칸 윗판 (ㅁ자 위)", :body, ia2, ib2, BACK, df, zt - T, zt]
+          pt << ["#{nm} 밥솥 칸 바닥 (ㅁ자 아래)", :fill, ia2, ib2, BACK, df, zb2, zr]
+          pt << ["#{nm} 밥솥 칸 윗판 (ㅁ자 위)", :fill, ia2, ib2, BACK, df, zt - T, zt]
           # 밥솥 레일 선반 (앞으로 빼는 선반): 바닥판 + 3면 턱 + 앞 마감판. 레일은 선반 밑에 숨는 블룸 언더레일 (서랍과 같은 것)
           ra = ia2 + 5.0; rb2 = ib2 - 5.0; tf = df - DT; ty = zr + 28.0          # ty = 선반 바닥판 밑 (언더레일 위)
-          pt << ["#{nm} 밥솥 선반 바닥", :shelf, ra, rb2, 40.0, tf, ty, ty + T]
-          pt << ["#{nm} 밥솥 선반 날개(왼쪽)", :shelf, ra, ra + 12.0, 52.0, tf, ty + T, ty + T + 22.0]
-          pt << ["#{nm} 밥솥 선반 날개(오른쪽)", :shelf, rb2 - 12.0, rb2, 52.0, tf, ty + T, ty + T + 22.0]
-          pt << ["#{nm} 밥솥 선반 날개(뒤)", :shelf, ra, rb2, 40.0, 52.0, ty + T, ty + T + 22.0]
+          pt << ["#{nm} 밥솥 선반 바닥", :fill, ra, rb2, 40.0, tf, ty, ty + T]
+          pt << ["#{nm} 밥솥 선반 날개(왼쪽)", :fill, ra, ra + 12.0, 52.0, tf, ty + T, ty + T + 22.0]
+          pt << ["#{nm} 밥솥 선반 날개(오른쪽)", :fill, rb2 - 12.0, rb2, 52.0, tf, ty + T, ty + T + 22.0]
+          pt << ["#{nm} 밥솥 선반 날개(뒤)", :fill, ra, rb2, 40.0, 52.0, ty + T, ty + T + 22.0]
           pt << ["#{nm} 밥솥 레일 앞 마감판", :door, ia2 + 1.5, ib2 - 1.5, tf, df, zr + 1.5, zr + 82.0]
           pt << ["#{nm} 서랍", :door, fa, fb, df - DT, df, kh, zm]
           # 문 열기 버튼: 밥솥 레일 선반(앞 마감판을 누르면 선반째 빠진다) · 아래 서랍(서랍통 + 언더레일)
@@ -1428,6 +1449,13 @@ module DabinFurniture
             open_h = base <= 200.0 ? base : [(rf ? rf[:rh] : 100.0) + 35.0, base].min    # 로봇이 드나드는 입구 (삼성 가이드: 135 이상). 걸레받이 공간형은 전체가 열림
             out[:mods].last[:nh] = open_h
             put = rf && o[:robo_put]
+            # 최소 규격: 로청장이 그 제품보다 작으면 억지로 넣지 않는다 (자리만 만들고, 이유를 알려 준다)
+            bad = put ? Lower.robo_fit(rf, mw, zc, dd) : nil
+            if bad
+              put = false
+              out[:notes] << "로봇청소기(#{rf[:brand]} #{rf[:name]})를 넣지 않았습니다 — #{bad}. 로청장을 키우거나 다른 제품을 골라 주세요."
+              (out[:warns] ||= []) << "로봇청소기를 넣지 않았습니다 — #{bad}"
+            end
             out[:robos] << { xc: (a + b) / 2.0 } if put
             if rf
               nm2 = "#{rf[:brand]} #{rf[:name]}"
