@@ -1403,12 +1403,12 @@ module DabinFurniture
 
     module Build
       def self.mat(model, kind)
-        return Lower::Build.mat2(model, '다빈_가구_손잡이 (알루미늄)', [196, 198, 202]) if kind == :metal
+        return Lower::Build.mat2(model, '다빈_가구_손잡이 (알루미늄) Steel', [196, 198, 202]) if kind == :metal
         return Lower::Build.mat2(model, '다빈_가구_모데나 긴 손잡이 (화이트)', [246, 246, 244]) if kind == :hwhite
         return Lower::Build.mat2(model, '다빈_가구_속서랍 통', [236, 236, 232]) if kind == :drw
         return inner(model) if %i[body back].include?(kind)
         return mirror(model) if kind == :mirror
-        return Lower::Build.mat2(model, '다빈_가구_거울 프레임 (스텐)', [186, 189, 194]) if kind == :sus
+        return Lower::Build.mat2(model, '다빈_가구_거울 프레임 (스텐) Steel', [186, 189, 194]) if kind == :sus
         Lower::Build.mat(model, kind == :mould ? :door : kind)
       end
 
@@ -1631,7 +1631,7 @@ module DabinFurniture
                zc2 = (q[:z0] + q[:z1]) / 2.0
                lambda { |s2, y2, w2| Geom::Point3d.new((q[:e] + q[:sg] * s2) * MM, -(q[:df] + y2) * MM, (zc2 + w2) * MM) }
              end
-        sm = Lower::Build.mat2(model, '다빈_가구_손잡이 피스', [176, 178, 182])
+        sm = Lower::Build.mat2(model, '다빈_가구_손잡이 피스 Steel', [176, 178, 182])
         dk = Lower::Build.mat2(model, '다빈_가구_손잡이 피스 홈', [70, 72, 78])
         sc = Geom::PolygonMesh.new
         crosses = []
@@ -1658,7 +1658,7 @@ module DabinFurniture
 
       # 헤어라인 알루미늄 재질 (결 그림 파일이 있으면 입힌다. 결은 손잡이 길이 방향)
       def self.alu(model)
-        name = '다빈_가구_테라칸 손잡이 (헤어라인 실버)'
+        name = '다빈_가구_테라칸 손잡이 (헤어라인 실버) Steel'
         m = model.materials[name]
         return m if m
         m = model.materials.add(name)
