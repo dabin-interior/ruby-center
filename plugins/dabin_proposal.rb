@@ -17,7 +17,7 @@ module DabinProposal
     ext = SketchupExtension.new('제안서', 'dabin_proposal/main')
     ext.description = '스케치업 화면을 자동으로 캡처해 평면도·아이소메트릭·조명 배치도·구역별 마감재/조명/재사용 표가 들어간 인테리어 제안서(A4 가로)를 만드는 도구'
     ext.version = '0.1.0'
-    ext.creator = '다빈인테리어'
+    ext.creator = '스케치팩토리'
     Sketchup.register_extension(ext, true)
     file_loaded(__FILE__)
   end
