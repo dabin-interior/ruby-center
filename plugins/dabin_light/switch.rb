@@ -795,9 +795,47 @@ module DabinLight
     def self.settle; end
     def self.resume(_model = nil); end
 
+    # 넣어 둔 등기구(소스 보관함 것 포함)의 빛 나오는 판 재질 이름 끝에 Emissive 를 붙인다 → 엔스케이프가 스스로 빛나는 재질로 읽는다
+    def self.emissive(model)
+      seen = {}
+      mats = {}
+      walk = lambda do |es, depth|
+        es.each do |x|
+          if x.is_a?(Sketchup::Face)
+            [x.material, x.back_material].each { |m| mats[m] = true if m }
+          elsif (x.is_a?(Sketchup::Group) || x.is_a?(Sketchup::ComponentInstance)) && depth < 5 && !x.get_attribute(DICT, 'glow')
+            mats[x.material] = true if x.material
+            d = x.definition
+            next if seen[d]
+            seen[d] = true
+            walk.call(d.entities, depth + 1)
+          end
+        end
+      end
+      lights(model.entities, Geom::Transformation.new, []).each do |e, _k, _t|
+        mats[e.material] = true if e.material
+        od = orig_def(model, e)
+        next if seen[od]
+        seen[od] = true
+        walk.call(od.entities, 0)
+      end
+      mats.each_key do |m|
+        nm = m.name.to_s
+        next if nm.start_with?('빛_') || nm =~ /emissive/i || nm !~ /확산|렌즈(?!링)|조명빛|COB|LED|발광|전구/i
+        begin
+          m.name = "#{nm} Emissive" if model.materials["#{nm} Emissive"].nil?
+        rescue StandardError
+          nil
+        end
+      end
+    rescue StandardError => e
+      DabinLight.log("발광 재질 이름 오류: #{e.class}: #{e.message}") if DabinLight.respond_to?(:log)
+    end
+
     def self.toggle
       model = Sketchup.active_model
       return if @busy
+      emissive(model)
       if on?
         @busy = true
         @mats = {}
