@@ -1121,7 +1121,21 @@ module DabinLight
 
   # ---------------------------------------------------------------
   module Builder
+    # 빛 나오는 판(확산판 · 렌즈 · COB · 전구)의 재질은 이름 끝에 Emissive 를 붙인다 → 엔스케이프가 스스로 빛나는 재질로 읽는다.
+    #   예전 이름으로 이미 들어 있는 재질은 이름만 바꿔 그대로 쓴다 (넣어 둔 조명도 같이 바뀐다)
+    EMISSIVE = /확산|렌즈(?!링)|조명빛|COB|LED 발광|전구/ unless defined?(EMISSIVE)
+
     def self.mat(model, name, rgb)
+      if name =~ EMISSIVE && name !~ /emissive/i
+        lit = "#{name} Emissive"
+        old = model.materials[name]
+        begin
+          old.name = lit if old && model.materials[lit].nil?
+        rescue StandardError
+          nil
+        end
+        name = lit
+      end
       m = model.materials[name]
       unless m
         m = model.materials.add(name)
