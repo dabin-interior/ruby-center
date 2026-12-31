@@ -321,7 +321,7 @@ module DabinFurniture
         mode = 'plan'
       end
       # 아일랜드 탭에서 네모 박스의 윗면을 눌렀다: 아일랜드 단계 화면(istep.rb)으로 연다 (단이 진 모양 · 만들어 둔 것 고치기는 예전 화면 그대로)
-      if (Hub.mode == 'island' || (Hub.mode == 'plan' && Hub.plan_home == 'island')) && box.is_a?(Hash) && box[:poly2] && defined?(IStep) && IStep.respond_to?(:tool_for) && (ist = IStep.tool_for(box))
+      if (Hub.mode == 'island' || (Hub.mode == 'plan' && Hub.plan_home == 'island')) && box.is_a?(Hash) && (box[:poly2] || box[:edit]) && defined?(IStep) && IStep.respond_to?(:tool_for) && (ist = IStep.tool_for(box))
         Sketchup.write_default(DICT, 'hub_tab', 'island')
         go = lambda { Sketchup.active_model.select_tool(ist) }
         later ? UI.start_timer(0, false) { go.call } : go.call
@@ -564,6 +564,11 @@ module DabinFurniture
       if top && %w[upper upperset].include?(top.get_attribute(DICT, 'kind').to_s)
         # 이미 만든 상부장을 고칠 때도 윗면으로만 인식한다 (앞면 · 문짝 쪽으로는 잡지 않는다 — 새 박스와 같은 방식)
         return nil unless face.is_a?(Sketchup::Face) && face.normal.transform(tr).normalize.z > 0.7
+      end
+      if top && %w[lower island top ptop].include?(top.get_attribute(DICT, 'kind').to_s)
+        # 이미 만든 하부장 · 아일랜드도 윗면(위를 보는 면)으로만 인식한다. 상판 옆 · 상판 내림 · 문짝 쪽 면을 가리키면 잡지 않는다 (새 박스 · 상부장과 같은 방식)
+        nv = face.is_a?(Sketchup::Face) ? face.normal.transform(tr) : nil
+        return nil unless nv && nv.length.to_f > 1.0e-9 && nv.z.to_f / nv.length.to_f > 0.7
       end
       if top && top.get_attribute(DICT, 'kind')
         # 이미 만든 가구: 클릭해서 고칠 수 있다 (붙박이장·화장대·키큰장·상부장 = 만들 때 적어 둔 설정을 불러온다, 하부장 = 아래)
@@ -1105,9 +1110,22 @@ module DabinFurniture
       nil
     end
 
+    # 만들어 둔 하부장 · 아일랜드 · 상부장을 가리켰을 때도 새 박스와 똑같이 윗면을 파랗게 표시한다 (앞면 표시 · '앞 (문)' 글자 대신)
+    def top_mark(b)
+      return b unless b.is_a?(Hash) && b[:plan].is_a?(Hash) && !b[:hovtop] && !b[:topsel]
+      return b unless (b[:edit] && [nil, 'upper'].include?(b[:tab])) || b[:pedit]
+      pl = b[:plan]; h = b[:h].to_f
+      xy = b[:poly2].is_a?(Array) && b[:poly2].size >= 3 ? b[:poly2] : [[0.0, 0.0], [pl[:w].to_f, 0.0], [pl[:w].to_f, b[:d].to_f], [0.0, b[:d].to_f]]
+      pts = xy.map { |x, y| Preview.world(pl, x.to_f, y.to_f, h) }
+      tris = pts.size == 4 ? [pts[0], pts[1], pts[2], pts[0], pts[2], pts[3]] : []
+      b.merge(hovtop: { loop: pts, tris: tris })
+    rescue StandardError
+      b
+    end
+
     def onMouseMove(_flags, x, y, view)
       return if @box
-      @hover = read_box(view, x, y)
+      @hover = top_mark(read_box(view, x, y))
       view.tooltip = if !@hover then ''
                      elsif @hover[:split] then "ㄱ자 박스의 이쪽 다리 #{@hover[:plan][:w].round}×#{@hover[:h].round}×#{@hover[:d].round} — 이 면이 앞"
                      elsif @hover[:edit] then "#{{ 'closet' => '붙박이장', 'shoe' => '신발장', 'vanity' => '화장대', 'tall' => '키큰장', 'upper' => '상부장' }[@hover[:tab]] || '하부장'} #{@hover[:plan][:w].round}×#{@hover[:h].round}×#{@hover[:d].round} — 클릭하면 고칩니다"
