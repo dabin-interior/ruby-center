@@ -37,7 +37,7 @@ module DabinAppliance
     }.freeze
 
     COL = { screen: [10, 10, 12], glass: [9, 9, 11], rim: [128, 130, 134], bezel: [26, 27, 30], body: [34, 35, 38], back: [52, 53, 57], nub: [48, 49, 53], led: [200, 60, 50], mount: [70, 72, 76] }.freeze
-    NAMES = { screen: '화면 (꺼짐)', glass: '유리', rim: '금속 테', bezel: '테두리', body: '몸통', back: '뒤 함', nub: '수신부', led: '전원 표시등', mount: '벽걸이 브라켓' }.freeze
+    NAMES = { screen: '화면 (꺼짐)', glass: '유리', rim: '금속 테 Steel', bezel: '테두리', body: '몸통', back: '뒤 함', nub: '수신부', led: '전원 표시등', mount: '벽걸이 브라켓' }.freeze
     SCREEN_FILE = File.join(File.dirname(__FILE__), 'tv_screen.jpg') unless defined?(SCREEN_FILE)
 
     def self.find(id)
