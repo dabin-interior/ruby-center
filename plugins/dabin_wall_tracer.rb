@@ -17,8 +17,8 @@ module DabinWallTracer
     ex = SketchupExtension.new('벽라인 그리기', File.join('dabin_wall_tracer', 'main'))
     ex.description = '오늘의집 도면 이미지에서 벽만 골라 테두리를 따라 벽 면/벽체를 자동으로 만듭니다.'
     ex.version     = '1.9.2'
-    ex.creator     = '다빈인테리어'
-    ex.copyright   = '2026 다빈인테리어'
+    ex.creator     = '스케치팩토리'
+    ex.copyright   = '2026 스케치팩토리'
     Sketchup.register_extension(ex, true)
     file_loaded(__FILE__)
   end
