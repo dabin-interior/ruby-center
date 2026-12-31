@@ -14,6 +14,8 @@ module DabinCenter
   PLUG = File.dirname(File.dirname(__FILE__)) unless defined?(PLUG)      # Plugins 폴더
   DICT = 'DabinCenter' unless defined?(DICT)
 
+  YOUTUBE = 'https://www.youtube.com/@%EC%8A%A4%EC%BC%80%EC%B9%98%ED%8C%A9%ED%86%A0%EB%A6%AC'.freeze unless defined?(YOUTUBE)      # 유튜브 채널 @스케치팩토리 (알림 창의 '채널 열기')
+
   def self.log(msg)
     dir = File.join(File.dirname(__FILE__), '_info')
     Dir.mkdir(dir) unless File.directory?(dir)
@@ -254,7 +256,8 @@ module DabinCenter
 <!DOCTYPE html><html><head><meta charset="UTF-8"><style>
 *{box-sizing:border-box}body{margin:0;font-family:'Malgun Gothic','Segoe UI',sans-serif;font-size:13px;color:#1f2733;background:#eef1f5;user-select:none}
 .head{padding:12px 14px;background:#fff;border-bottom:1px solid #dde2ea;font-size:15px;font-weight:bold}
-.list{position:absolute;top:46px;bottom:56px;left:0;right:0;overflow-y:auto;padding:10px 12px}
+.list{position:absolute;top:46px;bottom:92px;left:0;right:0;overflow-y:auto;padding:10px 12px}
+.yt{position:absolute;bottom:56px;left:0;right:0;height:36px;padding:0 14px;background:#fff7f6;border-top:1px solid #f1d2cf;display:flex;align-items:center;gap:8px;font-size:12.5px;color:#3d4756;cursor:pointer}.yt b{color:#d93025;white-space:nowrap}.yt u{margin-left:auto;color:#1f64d6;white-space:nowrap}
 .it{background:#fff;border:1px solid #dde2ea;border-radius:10px;padding:10px 12px;margin-bottom:8px;display:flex;gap:12px;align-items:flex-start}
 .it img{width:40px;height:40px;flex:none}.it .tx{flex:1;min-width:0}.it b{font-size:14px}
 .it .t{color:#3d4756;font-size:13px;margin-top:4px;line-height:1.55}
@@ -265,12 +268,14 @@ button{font:inherit;padding:7px 16px;border:1px solid #c8cfda;background:#fff;bo
 button.pri{background:#1f64d6;border-color:#1f64d6;color:#fff;font-weight:bold}button:disabled{opacity:.45;cursor:default}
 </style></head><body>
 <div class="head">#{e.call(title)}</div><div class="list">#{list}</div>
+<div class="yt" onclick="sketchup.yt()"><b>▶ 유튜브</b>「스케치팩토리」에서 업데이트 · 사용법을 확인하세요<u>채널 열기</u></div>
 <div class="foot"><div class="note" id="note">#{e.call(foot)}</div>#{btn}</div>
 <script>function setNote(t){document.getElementById('note').textContent=t;}</script></body></html>
     HTML
-    h = [[170 + items.size * 52 + rows_n * 22, 250].max, 640].min
+    h = [[206 + items.size * 52 + rows_n * 22, 286].max, 676].min
     @pop = UI::HtmlDialog.new(dialog_title: '설치센터', preferences_key: 'DabinCenterPop', width: 480, height: h, resizable: true, style: UI::HtmlDialog::STYLE_DIALOG)
     @pop.add_action_callback('later') { |_c| @pop.close }
+    @pop.add_action_callback('yt') { |_c| UI.openURL(YOUTUBE) }
     @pop.add_action_callback('go') { |_c| DabinCenter.run_list(ids) }
     @pop.set_size(480, h)
     @pop.set_html(html)
