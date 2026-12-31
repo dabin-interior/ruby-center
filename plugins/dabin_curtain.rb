@@ -17,7 +17,7 @@ module DabinCurtain
     ext = SketchupExtension.new('커튼', 'dabin_curtain/main')
     ext.description = '벽에 마우스를 올리면 양옆 벽까지 폭을 인식해 물결 커튼을 만들고, 창호 앞에 블라인드를 답니다. 버튼으로 열고 닫습니다.'
     ext.version     = '0.1.0'
-    ext.creator     = '다빈인테리어'
+    ext.creator     = '스케치팩토리'
     Sketchup.register_extension(ext, true)
     file_loaded(__FILE__)
   end
