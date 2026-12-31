@@ -222,7 +222,7 @@ module DabinWell
         ring(ents, open, big, cx, cy, zc + lh, inv, mats, true)        # 간접등이 놓이는 바닥
         walls(ents, big, cx, cy, zc + lh, zc + d, inv, mats)           # 안쪽 벽
         cap(ents, big, cx, cy, zc + d, inv, mats, false)               # 올린 천장
-        glow(model, w, l, r, cx, cy, zc + lh)                           # 간접등 빛 (간접등 루비의 빛 무늬): 턱 위에서 아래로 비친다
+        glow(model, w, l, r, cx, cy, zc, lh)                            # 간접등 빛: 입구 테두리 선을 따라 한 바퀴 번지는 빛
       else
         walls(ents, open, cx, cy, zc, zc + d, inv, mats)
         cap(ents, open, cx, cy, zc + d, inv, mats, false)
@@ -233,18 +233,54 @@ module DabinWell
       true
     end
 
-    # 간접등 빛: 우물천장 입구 테두리(네모 · 둥근 모서리) 모양 그대로 한 바퀴, 아래로 비친다 — 턱 위(간접등 자리)에서 가장 밝고 아래로 내려갈수록 사라지는 세로 빛.
+    # 간접등 빛: 우물천장 입구 테두리 선(천장과 턱이 만나는 선)을 따라 한 바퀴 끊기지 않고 번지는 빛 — 다운라이트 둘레에 번지는 빛과 같은 모습.
+    #   선이 가장 밝고, 선 양옆(천장 쪽 · 입구 안쪽)으로 갈수록 사라지는 납작한 빛. 아래로 드리우는 빛 면은 만들지 않는다
     #   간접등 루비로 넣은 것과 똑같은 묶음(이름 · 태그 · 길이 표시)으로, 변마다 하나씩 만든다 (둥근 모서리는 그 앞 변의 묶음에 같이 넣는다)
     #   → 간접등 켜기/끄기 버튼으로 같이 켜고 꺼지고, 제안서(조명 배치도 · 간접등 길이)에도 간접등으로 그대로 읽힌다. 간접등 루비가 없으면 넣지 않는다
-    def self.glow(model, w, l, r, cx, cy, ztop)
+    def self.halo; 260.0; end                                           # 선에서 양옆으로 번지는 폭 (mm)
+
+    def self.glow(model, w, l, r, cx, cy, zc, lh)
       return [] unless defined?(::DabinCove::Builder)
-      reach = ::DabinCove.reach * MM
-      loop2 = DabinWell.outline(w, l, r)
-      return [] unless loop2
+      loop2 = DabinWell.outline(w, l, r)                               # 입구 테두리 (간접등 길이도 이 둘레로 센다)
+      win = [halo, [w, l].min * 0.45].min
+      win = [win, r * 0.9].min if r > 0.0                              # 둥근 모서리: 안쪽으로는 모서리 반지름보다 넓게 번질 수 없다
+      big = DabinWell.outline(w, l, r, -win)                           # 입구 안쪽으로 빛이 사라지는 테두리
+      inn = DabinWell.outline(w, l, r, halo)                          # 천장 쪽으로 빛이 사라지는 테두리
+      return [] unless loop2 && big && inn && loop2.size == big.size && big.size == inn.size
+      zc2 = zc - 1.5 * MM                                              # 천장 면 바로 아래
+      zlow = zc + lh
       cname = ::DabinCove.color_name
-      m = ::DabinCove::Builder.mat(model, cname)
+      soft = ::DabinCove::Builder.respond_to?(:mat5)                   # 선을 따라 도는 부드러운 빛 무늬가 있으면 그것을 쓴다
+      m = soft ? ::DabinCove::Builder.mat5(model, cname) : ::DabinCove::Builder.mat(model, cname)
+      u0, u1 = soft ? [0.4, 0.6] : [0.2, 0.8]
       inv = model.edit_transform.inverse
-      uv = [[0.2, 0.02], [0.8, 0.02], [0.8, 0.975], [0.2, 0.975]].map { |x, y| Geom::Point3d.new(x, y, 0) }
+      paint = lambda do |ents, pts, vs|
+        pts = pts.map { |x| x.transform(inv) }
+        uv = [[u0, vs[0]], [u1, vs[0]], [u1, vs[1]], [u0, vs[1]]].map { |x, y| Geom::Point3d.new(x, y, 0) }
+        # 둥근 모서리 안쪽은 점이 한데 모여 세모가 된다 → 겹친 점은 하나로 (면이 빠지지 않게)
+        keep = (0...pts.size).select { |i| pts[i].distance(pts[(i + 1) % pts.size]) > 0.05 * MM }
+        next if keep.size < 3
+        pts = keep.map { |i| pts[i] }; uv = keep.map { |i| uv[i] }
+        f = begin
+          ents.add_face(pts)
+        rescue StandardError
+          nil
+        end
+        next unless f
+        map = []
+        pts.each_with_index { |x, i| map << x << uv[i] }
+        [true, false].each do |front|
+          begin
+            f.position_material(m, map, front)
+          rescue StandardError
+            begin
+              f.position_material(m, map.first(6), front)
+            rescue StandardError
+              nil
+            end
+          end
+        end
+      end
       n = loop2.size
       per = r > 0.0 ? n / 4 : 1                                        # 변 하나에 딸린 조각 수 (둥근 모서리 12조각 + 곧은 변 1조각)
       tag = model.layers[::DabinCove::TAG] || model.layers.add(::DabinCove::TAG)
@@ -254,30 +290,16 @@ module DabinWell
         len = 0.0
         per.times do |t|
           i = side * per + t; k = (i + 1) % n
+          sl = Math.hypot(loop2[k][0] - loop2[i][0], loop2[k][1] - loop2[i][1])
+          len += sl if sl >= 0.5
           a = loop2[i]; b = loop2[k]
-          sl = Math.hypot(b[0] - a[0], b[1] - a[1])
           next if sl < 0.5
-          len += sl
-          pts = [p3(a, cx, cy, ztop), p3(b, cx, cy, ztop), p3(b, cx, cy, ztop - reach), p3(a, cx, cy, ztop - reach)].map { |q| q.transform(inv) }      # 위 두 점 = 밝은 쪽, 아래 두 점 = 사라지는 쪽
-          f = begin
-            g.entities.add_face(pts)
-          rescue StandardError
-            nil
-          end
-          next unless f
-          map = []
-          pts.each_with_index { |q, u| map << q << uv[u] }
-          [true, false].each do |front|
-            begin
-              f.position_material(m, map, front)
-            rescue StandardError
-              begin
-                f.position_material(m, map.first(6), front)
-              rescue StandardError
-                nil
-              end
-            end
-          end
+          # 천장 면: 선 쪽 두 점 = 밝은 쪽, 바깥 두 점 = 사라지는 쪽
+          paint.call(g.entities, [p3(a, cx, cy, zc2), p3(b, cx, cy, zc2), p3(inn[k], cx, cy, zc2), p3(inn[i], cx, cy, zc2)], [0.02, 0.975])
+          # 아래로도 옅게 내려온다
+          paint.call(g.entities, [p3(a, cx, cy, zc2), p3(b, cx, cy, zc2), p3(b, cx, cy, zc2 - 300.0 * MM), p3(a, cx, cy, zc2 - 300.0 * MM)], [0.2, 0.975])
+          # 입구 안쪽: 선 쪽 두 점 = 밝은 쪽, 안쪽 두 점 = 사라지는 쪽
+          paint.call(g.entities, [p3(a, cx, cy, zc2), p3(b, cx, cy, zc2), p3(big[k], cx, cy, zc2), p3(big[i], cx, cy, zc2)], [0.02, 0.975])
         end
         if g.entities.grep(Sketchup::Face).empty?
           g.erase!
@@ -290,6 +312,7 @@ module DabinWell
         g.set_attribute('DabinCove', 'cove', true)
         g.set_attribute('DabinCove', 'len', len)
         g.set_attribute(DICT, 'well_glow', true)
+        g.set_attribute('DabinCove', 'style', 6)             # 선을 따라 양옆으로 번지는 빛
         g.layer = tag
         made << g
       end
