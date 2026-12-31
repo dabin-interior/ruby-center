@@ -52,7 +52,7 @@ module DabinCove
       r = model.raytest([o, dir])
       return nil unless r
       path = r[1] || []
-      bad = path.any? { |e| e.is_a?(Sketchup::Image) || (e.respond_to?(:get_attribute) && e.get_attribute(DICT, 'cove')) }
+      bad = path.any? { |e| e.is_a?(Sketchup::Image) || (e.respond_to?(:get_attribute) && (e.get_attribute(DICT, 'cove') || e.get_attribute(DICT, 'glow'))) }          # 켜 둔 다운라이트 빛 기둥도 없는 것처럼 지나간다
       return [r[0], path, r[0].distance(org).to_f] unless bad
       o = r[0].offset(dir, 0.5 * MM)
     end
@@ -181,8 +181,10 @@ module DabinCove
       # 가다가 상판·바닥에 닿으면 거기서 멈춘다. 다만 바로 코앞(40 안쪽)에서 막히면 벽 속을 향해 돌린 것이므로
       # 자르지 않고 그대로 보여 준다 (돌아가는 모습이 사라지지 않게)
       len = rc[2] + 1.0 * MM if rc && rc[2] > 40.0 * MM && rc[2] + 1.0 * MM < len
-      { quad: [a0, b0, DabinCove.move(b0, dir, len), DabinCove.move(a0, dir, len)],
-        len: a0.distance(b0).to_f, spread: len, deg: deg, mid: m1, u: u, base: DabinCove.unit(c[:dir]), dir: dir,
+      fwd, bk = DabinCove::Builder.split(model, m1, nrm, dir, len)
+      { quad: [DabinCove.move(a0, dir, -bk), DabinCove.move(b0, dir, -bk), DabinCove.move(b0, dir, fwd), DabinCove.move(a0, dir, fwd)],
+        line: [a0, b0], fwd: fwd, back: bk,
+        len: a0.distance(b0).to_f, spread: len, deg: deg, mid: m1, u: u, nrm: nrm, base: DabinCove.unit(c[:dir]), dir: dir,
         note: "방향 #{deg}도 · 번짐 #{(len * 25.4).round}" }
     rescue StandardError => e
       DabinCove.log("찾기 오류: #{e.class}: #{e.message} | #{(e.backtrace || []).first(3).join(' | ')}")
@@ -205,13 +207,67 @@ module DabinCove
       m
     end
 
-    def self.build(model, plan)
-      cname = DabinCove.color_name
+    # 번지는 빛 무늬 (선 쪽이 밝게 맺히고 길게 옅어지며, 양 끝은 옆으로도 사라진다)
+    TEX4 = { '전구색' => 'tex4_warm.png', '주백색' => 'tex4_neutral.png', '주광색' => 'tex4_cool.png' }.freeze unless defined?(TEX4)
+
+    # 우물천장 선을 따라 도는 빛 무늬 (선이 또렷하지 않고 넓고 부드럽게 퍼진다)
+    TEX5 = { '전구색' => 'tex5_warm.png', '주백색' => 'tex5_neutral.png', '주광색' => 'tex5_cool.png' }.freeze unless defined?(TEX5)
+
+    def self.mat5(model, cname)
+      name = "다빈_간접등빛5_#{cname}"
+      m = model.materials[name] || model.materials.add(name)
+      path = File.join(File.dirname(__FILE__), TEX5[cname])
+      raise '빛 무늬 파일이 없습니다.' unless File.exist?(path)
+      m.texture = path unless m.texture && File.basename(m.texture.filename.to_s) == TEX5[cname]
+      m
+    end
+
+    def self.mat4(model, cname)
+      name = "다빈_간접등빛4_#{cname}"
+      m = model.materials[name] || model.materials.add(name)
+      path = File.join(File.dirname(__FILE__), TEX4[cname])
+      raise '빛 무늬 파일이 없습니다.' unless File.exist?(path)
+      m.texture = path unless m.texture && File.basename(m.texture.filename.to_s) == TEX4[cname]
+      m
+    end
+
+    # 선 a→b 에서 dir 쪽으로 len 만큼 번지는 빛 띠. 끝이 벽에 막히지 않은 쪽은 옆으로도 서서히 사라진다
+    #   v0 : 무늬를 어디서부터 쓸지 (0.02 = 가장 밝은 데서부터 · 클수록 옅게 시작)
+    def self.band(ents, inv, m, a, b, dir, len, v0, open_a, open_b)
+      l = a.distance(b).to_f
+      u = DabinCove.unit(b - a)
+      cw = [len * 0.4, l / 3.0].min
+      p1 = DabinCove.move(a, u, cw); p2 = DabinCove.move(b, u, -cw)
+      n = 0
+      [[a, p1, (open_a ? [0.01, 0.16] : [0.3, 0.4])], [p1, p2, [0.4, 0.6]], [p2, b, (open_b ? [0.84, 0.99] : [0.6, 0.7])]].each do |s, e, uu|
+        pts = [s, e, DabinCove.move(e, dir, len), DabinCove.move(s, dir, len)].map { |q| q.transform(inv) }
+        f = ents.add_face(pts)
+        next unless f
+        uv = [[uu[0], v0], [uu[1], v0], [uu[1], 0.975], [uu[0], 0.975]].map { |x, y| Geom::Point3d.new(x, y, 0) }
+        map = []
+        pts.each_with_index { |q, i| map << q << uv[i] }
+        [true, false].each do |front|
+          begin
+            f.position_material(m, map, front)
+          rescue StandardError
+            f.position_material(m, map.first(6), front)
+          end
+        end
+        n += 1
+      end
+      n
+    end
+
+    # 간접등은 원래처럼 선에서 한쪽(비추는 쪽)으로만 번진다 → [앞, 뒤]
+    def self.split(_model, _m1, _nrm, _dir, len)
+      [len, 0.0]
+    end
+
+    # 원래 모양: 선 쪽이 밝고 멀어질수록 사라지는 무늬를 입힌 면 한 장
+    def self.plain(model, ents, inv, cname, a, b, dir, len)
       m = mat(model, cname)
-      inv = model.edit_transform.inverse
-      g = model.active_entities.add_group
-      pts = plan[:quad].map { |q| q.transform(inv) }
-      f = g.entities.add_face(pts)
+      pts = [a, b, DabinCove.move(b, dir, len), DabinCove.move(a, dir, len)].map { |q| q.transform(inv) }
+      f = ents.add_face(pts)
       raise '빛 면을 만들지 못했습니다.' unless f
       # 무늬 자리: 선 쪽 = 무늬 아래(밝음), 먼 쪽 = 무늬 위(투명). 가장자리 번짐을 피해 살짝 안쪽만 쓴다
       uv = [[0.2, 0.02], [0.8, 0.02], [0.8, 0.975], [0.2, 0.975]].map { |x, y| Geom::Point3d.new(x, y, 0) }
@@ -224,27 +280,266 @@ module DabinCove
           f.position_material(m, map.first(6), front)
         end
       end
+      f
+    end
+
+    # 선 a0→b0 을 따라 번지는 빛을 ents 에 넣는다: 선이 가장 밝고 앞(fwd) · 뒤(back)로 서서히 사라지는 납작한 빛 한 겹 (꺾인 ㄴ자 면은 만들지 않는다)
+    #   새로 넣을 때와 예전 것을 새 모양으로 바꿀 때 같이 쓴다 → [a 끝 열림?, b 끝 열림?]
+    def self.fill(model, ents, inv, m, a0, b0, dir, u, nrm, fwd, back)
+      # 선의 끝이 벽에 닿아 있으면 그쪽은 끊지 않는다 (구석까지 빛이 찬다). 허공에서 끝나면 옆으로 사라지게 한다
+      shut = lambda do |q, way|
+        r = DabinCove.ray(model, DabinCove.move(q, nrm, 5.0 * MM, dir, 10.0 * MM, way, -5.0 * MM), way)
+        r && r[2] <= 80.0 * MM
+      end
+      open_a = !shut.call(a0, u.reverse); open_b = !shut.call(b0, u)
+      n = band(ents, inv, m, a0, b0, dir, fwd, 0.02, open_a, open_b)
+      raise '빛 면을 만들지 못했습니다.' if n.zero?
+      band(ents, inv, m, a0, b0, dir.reverse, back, 0.02, open_a, open_b) if back > 5.0 * MM
+      [open_a, open_b]
+    end
+
+    # 간접등 빛 (우물천장 빛과 같은 모습): 선 둘레로 부드럽게 번지고, 비추는 쪽(dir)으로 len 만큼 내려온다
+    #   · 비추는 쪽: 선에서 dir 로 번지는 빛
+    #   · 선 둘레: 선에 맞닿은 면(천장 · 장 밑면 등)을 따라 양옆으로 번지는 빛 (맞닿은 면이 없으면 선 높이에서 양옆으로)
+    #   선이 허공에서 끝나면 그 끝은 옆으로도 사라지고, 벽에 닿아 끝나면 구석까지 찬다
+    def self.glow(model, ents, inv, cname, a0, b0, dir, u, nrm, len)
+      m = mat5(model, cname)
+      shut = lambda do |q, way|
+        r = DabinCove.ray(model, DabinCove.move(q, nrm, 5.0 * MM, dir, 10.0 * MM, way, -5.0 * MM), way)
+        r && r[2] <= 80.0 * MM
+      end
+      open_a = !shut.call(a0, u.reverse); open_b = !shut.call(b0, u)
+      n = band(ents, inv, m, a0, b0, dir, len, 0.02, open_a, open_b)
+      raise '빛 면을 만들지 못했습니다.' if n.zero?
+      m1 = Geom.linear_combination(0.5, a0, 0.5, b0)
+      rb = DabinCove.ray(model, DabinCove.move(m1, nrm, 60.0 * MM, dir, 20.0 * MM), dir.reverse)
+      back = rb && rb[2] <= 50.0 * MM ? rb[2] - 20.0 * MM - 1.5 * MM : 0.0       # 선 바로 뒤에 맞닿은 면까지
+      a2 = DabinCove.move(a0, dir, -back); b2 = DabinCove.move(b0, dir, -back)
+      wd = Upgrade.halo * MM
+      band(ents, inv, m, a2, b2, nrm, wd, 0.02, open_a, open_b)
+      band(ents, inv, m, a2, b2, nrm.reverse, wd, 0.02, open_a, open_b)
+      n
+    end
+
+    def self.build(model, plan)
+      cname = DabinCove.color_name
+      inv = model.edit_transform.inverse
+      g = model.active_entities.add_group
+      glow(model, g.entities, inv, cname, plan[:line][0], plan[:line][1], plan[:dir], plan[:u], plan[:nrm], plan[:spread])
       g.entities.grep(Sketchup::Edge).each { |ed| ed.hidden = true }
       g.casts_shadows = false
       g.receives_shadows = false
       g.name = "간접등 #{cname} #{(plan[:len] * 25.4).round}"
       g.set_attribute(DICT, 'cove', true)
       g.set_attribute(DICT, 'len', plan[:len] * 25.4)
+      g.set_attribute(DICT, 'style', 7)                    # 선 둘레로 번지고 비추는 쪽으로 내려오는 빛
       g.layer = model.layers[TAG] || model.layers.add(TAG)
       # 간접등 태그가 꺼져 있으면 넣어도 안 보이므로 켠다
       shown = g.layer.visible?
       g.layer.visible = true unless shown
-      tx = m.texture
-      # 무늬가 면 하나에 딱 한 번만 깔렸는지 확인용 (0~1 사이여야 한다. 넘으면 무늬가 되풀이돼 줄이 생긴다)
-      uvs = begin
-        tw = Sketchup.create_texture_writer
-        h = f.get_UVHelper(true, false, tw)
-        pts.map { |q| r = h.get_front_UVQ(q); [(r.x / r.z).round(3), (r.y / r.z).round(3)].inspect }.join(' ')
-      rescue StandardError => e
-        "읽기 실패 #{e.message}"
-      end
-      DabinCove.log("만듦: 면 넓이 #{(f.area * 25.4 * 25.4 / 1.0e6).round(3)}㎡ | 무늬 #{tx ? "#{tx.image_width}x#{tx.image_height}" : '없음'} | 무늬 자리 #{uvs} | 태그 #{shown ? '켜져 있었음' : '꺼져 있어서 켬'} | 열린 그룹 #{(model.active_path || []).size}겹 | 모서리 #{plan[:quad].map { |q| [q.x, q.y, q.z].map { |v| (v.to_f * 25.4).round }.inspect }.join(' ')}")
+      DabinCove.log("만듦: 빛 면 #{g.entities.grep(Sketchup::Face).size}장 | 태그 #{shown ? '켜져 있었음' : '꺼져 있어서 켬'}")
       g
+    end
+  end
+
+  # ---------------------------------------------------------------
+  # 조명 켜기 버튼이 부른다. 넣어 둔 간접등의 빛 모양을 지금 방식으로 맞춘다 (자리 · 길이 · 이름 · 태그는 그대로, 빛 면만 다시 만든다).
+  #   · 우물천장의 빛: 아래로 드리운 예전 빛 → 입구 테두리 선을 따라 양옆으로 번지는 빛
+  #   · 간접등 루비로 넣은 것: 우물천장 빛과 같은 모습(선 둘레로 번지고 비추는 쪽으로 내려오는 빛)으로
+  #   하나라도 실패하면 전부 그대로 둔다
+  # ---------------------------------------------------------------
+  module Upgrade
+    def self.halo; 260.0; end                              # 우물천장 선에서 양옆으로 번지는 폭 (mm)
+    def self.drop; 300.0; end                              # 우물천장 선에서 아래로 내려오는 길이 (mm)
+
+    def self.olds(ents, tr, depth, out, seen)
+      ents.each do |e|
+        next unless e.is_a?(Sketchup::Group) || e.is_a?(Sketchup::ComponentInstance)
+        if e.get_attribute(DICT, 'cove')
+          st = e.get_attribute(DICT, 'style').to_i
+          todo = e.get_attribute('DabinWell', 'well_glow') ? [0, 2, 5].include?(st) : st != 7
+          next if !todo || seen[e.definition]
+          seen[e.definition] = true
+          out << [e, tr * e.transformation]
+        elsif depth < 4
+          olds(e.definition.entities, tr * e.transformation, depth + 1, out, seen)
+        end
+      end
+      out
+    end
+
+    def self.run(model)
+      lay = nil
+      list = olds(model.entities, Geom::Transformation.new, 0, [], {})
+      return 0 if list.empty?
+      model.start_operation('간접등 빛 모양 맞추기', true)
+      # 꺼 둔 태그(천장 등)의 면도 읽어야 자리를 제대로 잡는다 → 잠깐 모두 켰다가 끝나면 원래대로
+      lay = model.layers.map { |l| [l, l.visible?] }
+      lay.each { |l, v| l.visible = true unless v }
+      n = 0
+      wells = list.select { |g, _| g.get_attribute('DabinWell', 'well_glow') }
+      n += well(model, wells) unless wells.empty?
+      (list - wells).each { |g, tr| n += 1 if cove(model, g, tr) }
+      lay.each { |l, v| l.visible = v if l.valid? && l.visible? != v }
+      model.commit_operation
+      DabinCove.log("간접등 #{n}개의 빛 모양을 맞춤 (찾은 것 #{list.size}개)")
+      n
+    rescue StandardError => e
+      model.abort_operation
+      (lay || []).each { |l, v| l.visible = v if l.valid? && l.visible? != v }          # 켜 둔 태그를 원래대로
+      DabinCove.log("빛 모양 맞추기 오류: #{e.class}: #{e.message} | #{(e.backtrace || []).first(4).join(' | ')}")
+      0
+    end
+
+    def self.paint(ents, pts, m, vs)
+      uv = [[0.4, vs[0]], [0.6, vs[0]], [0.6, vs[1]], [0.4, vs[1]]].map { |x, y| Geom::Point3d.new(x, y, 0) }
+      keep = (0...pts.size).select { |i| pts[i].distance(pts[(i + 1) % pts.size]) > 0.05 * MM }
+      return if keep.size < 3
+      pts = keep.map { |i| pts[i] }; uv = keep.map { |i| uv[i] }
+      f = ents.add_face(pts)
+      return unless f
+      map = []
+      pts.each_with_index { |x, i| map << x << uv[i] }
+      [true, false].each do |front|
+        begin
+          f.position_material(m, map, front)
+        rescue StandardError
+          f.position_material(m, map.first(6), front)
+        end
+      end
+    end
+
+    def self.finish(g, style = 7)
+      g.entities.grep(Sketchup::Edge).each { |ed| ed.hidden = true }
+      g.set_attribute(DICT, 'style', style)
+    end
+
+    # 면의 꼭짓점마다 [자리(모델 기준), 무늬의 세로 자리(0 = 가장 밝은 선 쪽)]
+    def self.rows(f, tr, tw)
+      h = f.get_UVHelper(true, false, tw)
+      f.outer_loop.vertices.map { |v| q = v.position; r = h.get_front_UVQ(q); [q.transform(tr), r.y / r.z] }
+    end
+
+    # 간접등 루비로 넣은 것 → 우물천장 빛과 같은 모습(선 둘레로 번지고 비추는 쪽으로 내려오는 빛)으로
+    def self.cove(model, g, tr)
+      tw = Sketchup.create_texture_writer
+      near = []; far = []; first = nil
+      g.entities.grep(Sketchup::Face).each do |f|
+        rw = rows(f, tr, tw)
+        next unless rw.any? { |_, v| v < 0.1 }                         # 선에서 시작하는 면만 본다 (옆으로 꺾여 묻은 면은 버린다)
+        first ||= rw                                                   # 맨 먼저 만든 면이 원래 비추던 쪽이다
+        rw.each { |q, v| near << q if v < 0.1; far << q if v > 0.9 }
+      end
+      return false if near.size < 2 || far.empty?
+      a, b = near.combination(2).max_by { |x, y| x.distance(y).to_f }  # 선의 양 끝
+      f0 = first.select { |_, v| v > 0.9 }.map(&:first)
+      n0 = first.select { |_, v| v < 0.1 }.map(&:first)
+      return false if f0.empty? || n0.empty?
+      u = DabinCove.unit(b - a)
+      d0 = f0[0] - n0.min_by { |q| q.distance(f0[0]).to_f }
+      k = DabinCove.dotv(d0, u)
+      dir = DabinCove.unit(Geom::Vector3d.new(d0.x - u.x * k, d0.y - u.y * k, d0.z - u.z * k))      # 선에 직각인 번지는 방향
+      return false unless u && dir
+      ss = far.map { |q| DabinCove.dotv(q - a, dir) }
+      len = [ss.max, 0.0].max + [-ss.min, 0.0].max                    # 번지는 전체 길이 (양옆으로 나뉘어 있으면 두 쪽을 더한다)
+      cname = COLORS.keys.find { |c| g.name.to_s.include?(c) } || DabinCove.color_name
+      mid = Geom.linear_combination(0.5, a, 0.5, b)
+      n0 = DabinCove.unit(u * dir)
+      return false unless n0
+      # 빛 면은 벽 · 천장에서 살짝 띄워 놓았다 → 바로 뒤에 면이 있는 쪽의 반대가 앞
+      nrm = [n0, n0.reverse].find { |n| r = DabinCove.ray(model, DabinCove.move(mid, dir, 10.0 * MM), n.reverse); r && r[2] <= 5.0 * MM } || n0
+      g.entities.clear!
+      Builder.glow(model, g.entities, tr.inverse, cname, a, b, dir, u, nrm, len)
+      finish(g)
+      true
+    end
+
+    # 우물천장의 빛 → 입구 테두리 선을 따라 한 바퀴, 선이 가장 밝고 양옆(천장 쪽 · 입구 안쪽)으로 번지는 납작한 빛
+    def self.well(model, list)
+      up = Geom::Vector3d.new(0, 0, 1)
+      tw = Sketchup.create_texture_writer
+      segs = {}
+      nrms = Hash.new { |hh, k| hh[k] = [] }
+      key = lambda { |q| [(q.x.to_f / MM * 2).round, (q.y.to_f / MM * 2).round] }
+      list.each do |g, tr|
+        halo = g.get_attribute(DICT, 'style').to_i >= 2                # 이미 천장에 번지는 모양으로 한 번 바꾼 것
+        rs = g.entities.grep(Sketchup::Face).map do |f|
+          if halo
+            rw = rows(f, tr, tw)
+            zs = rw.map { |q, _| q.z.to_f }
+            next :skip if zs.max - zs.min > 0.5 * MM                   # 턱 안쪽에 세운 면은 버린다
+            ln = rw.select { |_, v| v < 0.1 }.map(&:first); fr = rw.select { |_, v| v > 0.9 }.map(&:first)
+            next nil if ln.size != 2 || fr.empty?
+            a, b = ln
+            mid = Geom.linear_combination(0.5, a, 0.5, b)
+            nh = DabinCove.unit(Geom::Vector3d.new(-(b.y - a.y), b.x - a.x, 0))
+            next nil unless nh
+            out = DabinCove.dotv(fr[0] - mid, nh) >= 0 ? nh : nh.reverse
+            rc = DabinCove.ray(model, DabinCove.move(mid, out, 20.0 * MM), up)
+            next :skip unless rc && rc[2] <= 5.0 * MM                  # 입구 안쪽으로 뻗은 면은 버린다 (천장에 붙은 면만 읽는다)
+            { a: a, b: b, o: out, zc: a.z.to_f + 1.5 * MM }
+          else
+            w = f.outer_loop.vertices.map { |v| v.position.transform(tr) }
+            next nil unless w.size == 4
+            a, b = w.sort_by { |q| -q.z.to_f }.first(2)
+            next nil if (a.z.to_f - b.z.to_f).abs > 0.5 * MM
+            nh = DabinCove.unit(Geom::Vector3d.new(-(b.y - a.y), b.x - a.x, 0))
+            next nil unless nh
+            mid = Geom.linear_combination(0.5, a, 0.5, b)
+            # 바깥쪽 = 선 바로 옆 위에 간접등이 놓이는 바닥(턱 위)이 있는 쪽
+            out = [nh, nh.reverse].find { |n| r = DabinCove.ray(model, DabinCove.move(mid, n, 25.0 * MM, up, -1.0 * MM), up); r && r[2] <= 4.0 * MM }
+            next nil unless out
+            rd = DabinCove.ray(model, DabinCove.move(mid, out, 25.0 * MM, up, -1.0 * MM), up.reverse)
+            lh = rd && rd[2] < 600.0 * MM ? rd[2] + 1.0 * MM : 30.0 * MM          # 턱 높이 (선 옆에서 아래로 쏴서 천장 면까지)
+            { a: a, b: b, o: out, zc: a.z.to_f - lh }
+          end
+        end
+        rs = rs.reject { |r| r == :skip }
+        next if rs.empty? || rs.any?(&:nil?)                           # 읽지 못한 묶음은 손대지 않는다
+        segs[g] = [tr, rs]
+        rs.each { |r| nrms[key.call(r[:a])] << r[:o]; nrms[key.call(r[:b])] << r[:o] }
+      end
+      # 꼭짓점에서 번지는 방향: 양옆 두 변의 바깥 방향을 합쳐 모서리에서도 끊기지 않게
+      miter = lambda do |q|
+        ns = nrms[key.call(q)]
+        n1 = ns[0]; n2 = ns.find { |n| DabinCove.dotv(n, n1) < 0.9999 }
+        next n1 unless n2
+        k = 1.0 + DabinCove.dotv(n1, n2)
+        next n1 if k < 0.2
+        Geom::Vector3d.new((n1.x + n2.x) / k, (n1.y + n2.y) / k, 0)
+      end
+      # 둥근 모서리: 안쪽으로는 모서리 반지름보다 넓게 번질 수 없다 (면이 뒤집힌다)
+      win = halo * MM
+      segs.each_value do |_, rs|
+        rs.each do |r|
+          ns = nrms[key.call(r[:b])]
+          n2 = ns.find { |n| DabinCove.dotv(n, r[:o]) < 0.9999 }
+          next unless n2
+          th = Math.acos([[DabinCove.dotv(r[:o], n2), -1.0].max, 1.0].min)
+          next if th > 0.5 || th < 0.01                                # 각진 모서리는 괜찮다
+          rad = r[:a].distance(r[:b]).to_f / th
+          win = [win, rad * 0.9].min
+        end
+      end
+      done = 0
+      segs.each do |g, (tr, rs)|
+        cname = COLORS.keys.find { |c| g.name.to_s.include?(c) } || DabinCove.color_name
+        m = Builder.mat5(model, cname)
+        inv = tr.inverse
+        g.entities.clear!
+        rs.each do |r|
+          z = r[:zc] - 1.5 * MM
+          ma = miter.call(r[:a]); mb = miter.call(r[:b])
+          at = lambda { |q, v, k| Geom::Point3d.new(q.x + v.x * k, q.y + v.y * k, z).transform(inv) }
+          paint(g.entities, [at.call(r[:a], ma, 0), at.call(r[:b], mb, 0), at.call(r[:b], mb, halo * MM), at.call(r[:a], ma, halo * MM)], m, [0.02, 0.975])      # 천장 쪽
+          paint(g.entities, [at.call(r[:a], ma, 0), at.call(r[:b], mb, 0), at.call(r[:b], mb, -win), at.call(r[:a], ma, -win)], m, [0.02, 0.975])                # 입구 안쪽
+          dn = lambda { |q, zz| Geom::Point3d.new(q.x, q.y, zz).transform(inv) }
+          paint(g.entities, [dn.call(r[:a], z), dn.call(r[:b], z), dn.call(r[:b], z - drop * MM), dn.call(r[:a], z - drop * MM)], m, [0.2, 0.975])      # 아래로 (옅게)
+        end
+        finish(g, 6)
+        done += 1
+      end
+      done
     end
   end
 
@@ -394,7 +689,10 @@ module DabinCove
       n = 60
       n.times do |i|
         t0 = i.to_f / n; t1 = (i + 1).to_f / n
-        al = 0.92 * (1.0 - (t0 + t1) / 2.0)**1.8
+        tm = (t0 + t1) / 2.0
+        tl = @plan[:back].to_f / (@plan[:back].to_f + @plan[:fwd].to_f)          # 선이 놓인 자리 (가장 밝다)
+        dd = tm < tl ? (tl - tm) / tl : (tm - tl) / (1.0 - tl)
+        al = 0.92 * (1.0 - dd)**1.8
         view.drawing_color = Sketchup::Color.new(rgb[0], rgb[1], rgb[2], (al * 255).round)
         view.draw(GL_QUADS, [Geom.linear_combination(1 - t0, q[0], t0, q[3]), Geom.linear_combination(1 - t0, q[1], t0, q[2]),
                              Geom.linear_combination(1 - t1, q[1], t1, q[2]), Geom.linear_combination(1 - t1, q[0], t1, q[3])])
