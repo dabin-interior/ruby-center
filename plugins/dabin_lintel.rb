@@ -18,7 +18,7 @@ module DabinLintel
                                 File.join(PLUGIN_ROOT, 'dabin_lintel', 'main.rb'))
     ext.description = '뚫린 인방(문 윗부분)의 안쪽 면을 클릭하면 반대쪽까지 채워서 막는 도구'
     ext.version = '1.0.0'
-    ext.creator = '다빈인테리어'
+    ext.creator = '스케치팩토리'
     Sketchup.register_extension(ext, true)
     @extension_loaded = true
   end
