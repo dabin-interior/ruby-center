@@ -1,5 +1,5 @@
 {
-  "published": "2026-12-31 11:26",
+  "published": "2026-12-31 16:53",
   "plugins": [
     {
       "id": "dabin_appliance",
@@ -813,8 +813,8 @@
         ],
         [
           "dabin_furniture/closet.rb",
-          "ce3fe590ef94e8c90e8720474f3f777822b7b40b",
-          178316
+          "ef7b8c57a2b603e79115ccccaf44e98baaaba93b",
+          186421
         ],
         [
           "dabin_furniture/cursor.png",
@@ -878,23 +878,23 @@
         ],
         [
           "dabin_furniture/istep.rb",
-          "336bd17f600f97a6568a052b7b2000f9f5dab043",
-          83983
+          "b924f87867ebb5ed29c24ec698480fe9a3ef87ed",
+          90314
         ],
         [
           "dabin_furniture/lower.rb",
-          "35b73786ae968e57eb35d2a06585be645392422f",
-          244530
+          "9f33573c6a38ff01aee6d7f7d56140c729242e3e",
+          246631
         ],
         [
           "dabin_furniture/lstep.rb",
-          "bb53d77d6d6aa152e6e8e6d42f005c3d6b124008",
-          123797
+          "91f3df73a116fdc7b42a28a783140c627f5a2d0c",
+          130598
         ],
         [
           "dabin_furniture/main.rb",
-          "7fe7680c129e35f4a3d34dd8bb10f70633b0ff29",
-          103350
+          "1065fe7cc0184a0efb3522d16d9fcbf6b1e28461",
+          104668
         ],
         [
           "dabin_furniture/parts.rb",
@@ -918,7 +918,7 @@
         ],
         [
           "dabin_furniture/sink/_lib.json",
-          "0581535680c64b6e6d84858060660d37088cf38e",
+          "5f016d759bd51b304a8b894d822c8cd6c201100b",
           609
         ],
         [
@@ -998,8 +998,8 @@
         ],
         [
           "dabin_furniture/upper.rb",
-          "9ddb531286e8b17e489ce8c4bff5daa7472b6784",
-          170843
+          "0dd1f6c3f1636262717396d579fe68c283a162ab",
+          180784
         ]
       ],
       "log": [
@@ -3127,7 +3127,7 @@
         ],
         [
           "dabin_library/sources/후드/하츠 주방 레인지후드 아일랜드 스퀘어 SIH-30s 650.json",
-          "9bf0ddfb1f96a57147a001a44c5dd33e8c7ff213",
+          "32e79caaa363481951093b60e15525f529b9d06c",
           33
         ],
         [
