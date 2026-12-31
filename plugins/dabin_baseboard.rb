@@ -17,7 +17,7 @@ module DabinBaseboard
     ext = SketchupExtension.new('걸레받이', 'dabin_baseboard/main')
     ext.description = '벽 아래 가로선에 마우스를 올리면 좌우 끝을 인식해 걸레받이를 미리 보여주고, 클릭하면 넣습니다.'
     ext.version     = '0.1.0'
-    ext.creator     = '다빈인테리어'
+    ext.creator     = '스케치팩토리'
     Sketchup.register_extension(ext, true)
     file_loaded(__FILE__)
   end
