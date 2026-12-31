@@ -8,7 +8,7 @@ module DabinFurniture
   module LStep
     MM = 1.0 / 25.4 unless defined?(MM)
     DICT = 'DabinFurniture' unless defined?(DICT)
-    VER = '2026-12-31w'.freeze unless defined?(VER)
+    VER = '2026-12-31z2'.freeze unless defined?(VER)
     remove_const(:TOPS) if const_defined?(:TOPS)
     TOPS = [12.0, 20.0, 30.0, 40.0].freeze
     remove_const(:ITEMS) if const_defined?(:ITEMS)
@@ -64,7 +64,9 @@ module DabinFurniture
         v = [1, 2].include?(miss) ? rect.call(bx0, by0, r[0], by1, 'e') : rect.call(r[0], by0, bx1, by1, 'w')
         return { kind: :ell, legs: [h, v], corners: [{ a: 0, b: 1, sq: cut.call(h, v) }], box: [bx0, by0, bx1, by1] }
       else
-        return nil unless has.all? && inner.size == 2
+        unless has.all? && inner.size == 2          # 두 다리 길이가 다른 ㄷ자 (한쪽 끝 모서리가 비어 있다): 홈이 열린 쪽을 돌려 가며 맞춰 본다
+          return shape_u2(p, [bx0, by0, bx1, by1])
+        end
         r1, r2 = inner
         if (r1[1] - r2[1]).abs < 0.5                 # 홈이 앞이나 뒤로 열려 있다 (가운데 장이 가로)
           nx0, nx1 = [r1[0], r2[0]].minmax
@@ -83,6 +85,53 @@ module DabinFurniture
         end
         return { kind: :u, legs: [l, m, rr], corners: [{ a: 1, b: 0, sq: cut.call(m, l) }, { a: 1, b: 2, sq: cut.call(m, rr) }], box: [bx0, by0, bx1, by1] }
       end
+    rescue StandardError
+      nil
+    end
+
+    # 두 다리 길이가 다른 ㄷ자. 가운데 장이 놓인 변(뒤 n · 앞 s · 왼쪽 w · 오른쪽 e)을 하나씩 가정해, 꼭짓점 8개가 그 모양과 꼭 맞는지 본다
+    #   기준 모양(가운데 장이 위쪽 변 y = 0 ~ t, 다리 둘이 아래로): (0,0)(W,0)(W,yr)(nx1,yr)(nx1,t)(nx0,t)(nx0,yl)(0,yl)
+    def self.shape_u2(p, bb)
+      bx0, by0, bx1, by1 = bb
+      rect = lambda { |x0, y0, x1, y1, f| { x0: x0, y0: y0, x1: x1, y1: y1, front: f } }
+      cut = lambda { |a, b| { x0: [a[:x0], b[:x0]].max, y0: [a[:y0], b[:y0]].max, x1: [a[:x1], b[:x1]].min, y1: [a[:y1], b[:y1]].min } }
+      %w[n s w e].each do |bar|
+        # 기준 좌표로 옮긴다: 가운데 장이 y = 0 쪽에 오게 (u = 가운데 장을 따라 · v = 다리 쪽으로)
+        to = case bar
+             when 'n' then lambda { |q| [q[0] - bx0, q[1] - by0] }
+             when 's' then lambda { |q| [q[0] - bx0, by1 - q[1]] }
+             when 'w' then lambda { |q| [q[1] - by0, q[0] - bx0] }
+             else lambda { |q| [q[1] - by0, bx1 - q[0]] }
+             end
+        c = p.map { |q| to.call(q) }
+        w = c.map(&:first).max; hh = c.map(&:last).max
+        eq = lambda { |a, b| (a - b).abs < 1.0 }
+        on = lambda { |u, v| c.any? { |q| eq.call(q[0], u) && eq.call(q[1], v) } }
+        next unless on.call(0.0, 0.0) && on.call(w, 0.0)
+        yl = c.select { |q| eq.call(q[0], 0.0) }.map(&:last).max
+        yr = c.select { |q| eq.call(q[0], w) }.map(&:last).max
+        mid = c.select { |q| q[0] > 1.0 && q[0] < w - 1.0 }
+        next unless mid.size == 4
+        us = mid.map(&:first).uniq { |u| u.round }.sort
+        next unless us.size == 2
+        nx0, nx1 = us
+        t = mid.map(&:last).min
+        next unless t > 1.0 && yl > t + 1.0 && yr > t + 1.0 && eq.call([yl, yr].max, hh)
+        next unless on.call(nx0, t) && on.call(nx1, t) && on.call(nx0, yl) && on.call(nx1, yr)
+        # 원래 좌표로 되돌린 네모 셋 (가운데 장 m · 다리 l(u 가 작은 쪽) · rr)
+        back = case bar
+               when 'n' then lambda { |u0, v0, u1, v1| [bx0 + u0, by0 + v0, bx0 + u1, by0 + v1] }
+               when 's' then lambda { |u0, v0, u1, v1| [bx0 + u0, by1 - v1, bx0 + u1, by1 - v0] }
+               when 'w' then lambda { |u0, v0, u1, v1| [bx0 + v0, by0 + u0, bx0 + v1, by0 + u1] }
+               else lambda { |u0, v0, u1, v1| [bx1 - v1, by0 + u0, bx1 - v0, by0 + u1] }
+               end
+        fm, fl, fr = { 'n' => %w[s e w], 's' => %w[n e w], 'w' => %w[e s n], 'e' => %w[w s n] }[bar]
+        m = rect.call(*back.call(0.0, 0.0, w, t), fm)
+        l = rect.call(*back.call(0.0, 0.0, nx0, yl), fl)
+        rr = rect.call(*back.call(nx1, 0.0, w, yr), fr)
+        return { kind: :u, legs: [l, m, rr], corners: [{ a: 1, b: 0, sq: cut.call(m, l) }, { a: 1, b: 2, sq: cut.call(m, rr) }], box: [bx0, by0, bx1, by1] }
+      end
+      nil
     rescue StandardError
       nil
     end
@@ -242,8 +291,27 @@ module DabinFurniture
     end
 
     # 통 목록(문 쪽에서 볼 때 왼쪽부터)의 폭: 싱크볼 · 인덕션 · 식세기 · 로청장은 정해진 폭, 문 통은 남는 길이를 문짝 수대로 똑같이 나눈다 → [폭들, 문짝 폭, 오류 글]
+    # 통을 눌러 폭을 직접 정할 수 있는 종류 (아일랜드와 같다) · 가장 좁게 줄일 수 있는 폭. 문 통은 문짝 폭을 똑같이 맞추므로 따로 정하지 않는다
+    CWT = { 'cook' => 600.0, 'robo' => 600.0, 'rice' => 450.0, 'drawer' => 300.0 }.freeze unless defined?(CWT)
+
+    # 한 통의 폭: 빈 자리 = 뺄 때의 폭 · 직접 정한 폭(cw)이 있으면 그 폭 · 아니면 종류별 기본 폭
+    def self.cell_w(c, wd)
+      return c['w'].to_f if c['t'] == 'void'
+      w = CWT.key?(c['t']) && c['cw'].to_f > 0.0 ? c['cw'].to_f : wd[c['t']].to_f
+      c['t'] == 'robo' ? [w, wd['robo'].to_f].max : w          # 로청장은 고른 로봇청소기의 최소 폭보다 좁아지지 않는다
+    end
+
+    # 로청장의 기본 폭: 600. 고른 로봇청소기가 더 넓은 자리를 요구하면 그 폭(50 단위로 올림)
+    def self.robo_w(id)
+      rf = defined?(::DabinAppliance::Robo) ? ::DabinAppliance::Robo::LIST.find { |f| f[:id] == id.to_s } : nil
+      nd = rf && DabinFurniture::Lower.respond_to?(:robo_need) ? DabinFurniture::Lower.robo_need(rf) : nil
+      nd ? [600.0, (nd[:w] / 50.0).ceil * 50.0].max : 600.0
+    rescue StandardError
+      600.0
+    end
+
     def self.spread_cells(cells, usable, wd)
-      fw = cells.map { |c| c['t'] == 'door' ? nil : (c['t'] == 'void' ? c['w'].to_f : wd[c['t']].to_f) }      # (void = 통을 빼고 남긴 빈 자리: 뺄 때의 폭 그대로)
+      fw = cells.map { |c| c['t'] == 'door' ? nil : cell_w(c, wd) }      # (void = 통을 빼고 남긴 빈 자리: 뺄 때의 폭 그대로)
       nd = cells.select { |c| c['t'] == 'door' }.sum { |c| [c['dn'].to_i, 1].max }
       # 싱크볼 문짝도 다른 문짝과 같은 폭으로 맞춘다 (싱크볼 통 = 문짝 폭 × 2짝 또는 3짝). 볼보다 좁아지면 서랍장을 450 까지 줄여서 맞추고, 그래도 안 되면 싱크볼 통만 볼 폭대로 둔다
       si = cells.index { |c| c['t'] == 'sink' }
@@ -473,7 +541,7 @@ module DabinFurniture
       def widths
         @wd ||= begin
           sw = @ls['sink'] ? LStep.sink_w(@ls['sink']) : 0.0
-          { 'sink' => (sw > 100.0 ? sw + 100.0 : 0.0), 'cook' => 600.0, 'dish' => 600.0, 'robo' => 600.0, 'rice' => 600.0, 'drawer' => 600.0, 'sdn' => (@ls['sdn'].to_i == 3 ? 3 : 2), 'mang' => ([150, 200, 300].include?(@ls['mangw'].to_i) ? @ls['mangw'].to_f : 200.0) }
+          { 'sink' => (sw > 100.0 ? sw + 100.0 : 0.0), 'cook' => 600.0, 'dish' => 600.0, 'robo' => LStep.robo_w(@ls['roboid']), 'rice' => 600.0, 'drawer' => 600.0, 'sdn' => (@ls['sdn'].to_i == 3 ? 3 : 2), 'mang' => ([150, 200, 300].include?(@ls['mangw'].to_i) ? @ls['mangw'].to_f : 200.0) }
         end
       end
 
@@ -507,7 +575,15 @@ module DabinFurniture
           list = cells_of(inf[:i])
           ws, dw, er = LStep.spread_cells(list, inf[:u1] - inf[:u0], widths)
           @cerr[inf[:i]] = er
-          @cells[inf[:i]] = list.each_with_index.map { |c, k| { t: c['t'], w: ws[k], dn: (c['t'] == 'door' ? [c['dn'].to_i, 1].max : 0), dw: dw } }
+          # 최소 규격: 고른 로봇청소기가 이 장의 로청장에 안 들어가면 억지로 넣지 않고, 이유를 이 단계에서 알려 준다
+          if er.nil? && @ls['roboid'].to_s != 'none' && list.any? { |c| c['t'] == 'robo' } && DabinFurniture::Lower.respond_to?(:robo_fit)
+            rf = defined?(::DabinAppliance::Robo) ? ::DabinAppliance::Robo::LIST.find { |f| f[:id] == @ls['roboid'].to_s } : nil
+            rk = list.index { |c| c['t'] == 'robo' }
+            zc0 = @box[:h] - @ls['top_t'].to_f - (%w[knob pull push].include?(@ls['hand'].to_s) ? 4.0 : 30.0)
+            bad = rf ? DabinFurniture::Lower.robo_fit(rf, ws[rk].to_f, zc0, [(q[:x1] - q[:x0]).abs, (q[:y1] - q[:y0]).abs].min) : nil
+            @cerr[inf[:i]] = "이 로봇청소기는 여기에 안 들어갑니다 — #{bad}. 다른 제품을 고르거나 '자리만'을 골라 주세요." if bad
+          end
+          @cells[inf[:i]] = list.each_with_index.map { |c, k| { t: c['t'], w: ws[k], dn: (c['t'] == 'door' ? [c['dn'].to_i, 1].max : 0), dw: dw, cw: (LStep::CWT.key?(c['t']) ? c['cw'].to_f : 0.0) } }
           # 문 통은 폭을 비워 둔다 (만드는 쪽이 문짝 수대로 똑같이 나눈다 — 끝 마감 두께만큼의 차이도 문 통이 받는다)
           mods = list.each_with_index.map { |c, k| { 't' => c['t'], 'w' => (c['t'] == 'door' ? 0.0 : ws[k].round(2)), 'n' => (c['t'] == 'drawer' ? (@ls['drn'].to_i != 3 ? 2 : 3) : (c['t'] == 'cook' && @ls['ckn'].to_i == 2 ? 2 : 3)), 'dn' => (c['t'] == 'door' ? [c['dn'].to_i, 1].max : (c['t'] == 'sink' && @ls['sdn'].to_i == 3 ? 3 : 0)) } }
           its = list.select { |c| c['t'] == 'sink' }
@@ -678,7 +754,7 @@ module DabinFurniture
             r = cell_rect(inf, t0, m[:w]); t0 += m[:w]
             items << { t: m[:t], name: ITEMS[m[:t]], x0: r[0], y0: r[1], x1: r[2], y1: r[3] } unless m[:t] == 'door' || m[:t] == 'void'
           end
-          { i: inf[:i], name: inf[:name], len: (inf[:u1] - inf[:u0]).round, cells: cl.map { |m| { t: m[:t], w: m[:w].round(1), dn: m[:dn] } }, ep: [inf[:eps][inf[:rev] ? 1 : 0] ? 1 : 0, inf[:eps][inf[:rev] ? 0 : 1] ? 1 : 0], cz: (inf[:cz] ? true : false), seat: inf[:seat], back: inf[:back], wall: !inf[:backopen], dep: inf[:dep].round,
+          { i: inf[:i], name: inf[:name], len: (inf[:u1] - inf[:u0]).round, cells: cl.map { |m| { t: m[:t], w: m[:w].round(1), dn: m[:dn], cw: m[:cw].to_f.round } }, ep: [inf[:eps][inf[:rev] ? 1 : 0] ? 1 : 0, inf[:eps][inf[:rev] ? 0 : 1] ? 1 : 0], cz: (inf[:cz] ? true : false), seat: inf[:seat], back: inf[:back], wall: !inf[:backopen], dep: inf[:dep].round,
             err: @cerr[inf[:i]], auto: !(@ls['cells'][inf[:i].to_s].is_a?(Array) && !@ls['cells'][inf[:i].to_s].empty?), dw: (cl.first ? cl.first[:dw].to_f.round(1) : 0) }
         end
         { ver: VER, poly: poly, walls: @walls, kind: @sh[:kind].to_s, w: plan[:w].round, d: @box[:d].round, h: @box[:h].round, zones: zs, extras: ex,
@@ -807,6 +883,15 @@ module DabinFurniture
                 list[j - 1]['w'] = (list[j - 1]['w'].to_f + list[j]['w'].to_f).round(1); list.delete_at(j)
               end
             end
+          elsif s =~ /\Acw:(\d+):(auto|-1|1)\z/           # 누른 통의 폭: 자동(기본 폭) · 50 씩 줄이고 늘리기 — 남는 만큼은 문 통이 받는다
+            k = $1.to_i; how = $2
+            c = list[k]
+            return unless c && LStep::CWT.key?(c['t'])
+            if how == 'auto' then c.delete('cw')
+            else
+              cur = LStep.cell_w(c, widths)
+              c['cw'] = [[cur + 50.0 * how.to_i, [LStep::CWT[c['t']], (c['t'] == 'robo' ? widths['robo'].to_f : 0.0)].max].max, 1200.0].min
+            end
           elsif s =~ /\Amv:(\d+):(\d+)\z/
             a = $1.to_i; b = $2.to_i
             if (gidx(g, list.size) & [a, b]).any?
@@ -827,7 +912,7 @@ module DabinFurniture
             inf = @lay[:info][g]
             _ws, _dw, er = LStep.spread_cells(list, inf[:u1] - inf[:u0], widths)
             if er && list.none? { |c| c['t'] == 'door' }       # 문 통이 하나도 없는데 자리가 남으면 남는 자리를 문 통으로 채운다
-              rest = (inf[:u1] - inf[:u0]) - list.sum { |c| c['t'] == 'void' ? c['w'].to_f : widths[c['t']].to_f }
+              rest = (inf[:u1] - inf[:u0]) - list.sum { |c| LStep.cell_w(c, widths) }
               if rest >= 250.0
                 list << { 't' => 'door', 'dn' => (rest > 600.0 ? 2 : 1) }
                 _ws, _dw, er = LStep.spread_cells(list, inf[:u1] - inf[:u0], widths)
@@ -1397,7 +1482,7 @@ function render(){
     o+='<text x="130" y="150" text-anchor="middle" font-size="9" fill="#7a8494">통 옆판</text><text x="130" y="163" text-anchor="middle" font-size="9" fill="#7a8494">(상판까지 올라감)</text>';
     return o+'</svg>';};
   var hc=function(k,t,d){return '<div class="card'+(L.hand==k?' on':'')+'" style="width:168px;text-align:left" onclick="snd({hand:\''+k+'\'})">'+hv(k)+'<b>'+t+'</b><span>'+d+'</span></div>';};
-  el('hand').innerHTML=hc('chan','목찬넬','ㄴ자 목찬넬 · 문 위 틈 30')+hc('bevel','빗각도어','틈 30 · 틈 뒤는 서라운딩<br>문 윗날을 안쪽으로 깎음')+hc('knob','꼭지 손잡이','화이트 원형 30<br>문이 상판 밑까지')+hc('pull','ㄷ자 손잡이','화이트 96 · 가로로<br>문이 상판 밑까지');
+  el('hand').innerHTML=hc('chan','목찬넬','ㄴ자 목찬넬 · 문 위 틈 30')+hc('bevel','빗각도어','틈 30 · 틈 뒤는 서라운딩<br>문 윗날을 안쪽으로 깎음')+hc('knob','원형 손잡이','화이트 원형 30<br>문이 상판 밑까지')+hc('pull','ㄷ자 손잡이','화이트 96 · 가로로<br>문이 상판 밑까지');
   var F=S.fronts[S.leg]||S.fronts[0],lg='';
   S.fronts.forEach(function(f){lg+=chip(!CZV&&f.i==S.leg,f.name+' '+f.len,"CZV=false;sketchup.step('leg:"+f.i+"')");});
   var hascz=S.fronts.some(function(f){return f.cz;});
@@ -1405,7 +1490,7 @@ function render(){
   el('legs6').innerHTML=lg;el('legrow').style.display=S.fronts.length>1?'':'none';
   var czh=L.czh||'same';
   el('czopt').style.display=CZV?'':'none';
-  el('czopt').innerHTML='<div class="line"><b>넣을 장</b><div class="chips">'+chip(L.czt!='robo','문장',"snd({czt:'door'})")+chip(L.czt=='robo','로청장',"snd({czt:'robo'})")+'</div></div><div class="line"><b>걸레받이</b><div class="chips">'+chip(L.czk==1,'있음',"snd({czk:1})")+chip(L.czk!=1,'없음',"snd({czk:0})")+'</div></div><div class="line"><b>손잡이</b><div class="chips">'+[['same','주방 쪽과 같게'],['chan','목찬넬'],['knob','꼭지'],['pull','ㄷ자'],['push','푸시']].map(function(q){return chip(czh==q[0],q[1],"snd({czh:'"+q[0]+"'})");}).join('')+'</div></div><div class="tip">거실 쪽에서 여는 코너장만 따로 정합니다 (푸시 · 꼭지 · ㄷ자는 문이 상판 밑까지 올라갑니다)</div>'+(L.czt=='robo'?'<div class="tip" style="margin-top:4px">코너장에 넣을 로봇청소기 (다빈 가전의 제품)</div><div class="cards" style="margin-bottom:8px"><div class="card'+(L.roboid=='none'?' on':'')+'" style="width:168px;text-align:left" onclick="snd({roboid:\'none\'})"><b>자리만</b><span>로봇청소기는 넣지 않음</span></div>'+((S.appl||{}).robo||[]).map(function(q){return '<div class="card'+(q.id==L.roboid?' on':'')+'" style="width:168px;text-align:left" onclick="snd({roboid:\''+q.id+'\'})"><b>'+q.name+'</b></div>';}).join('')+'</div>':'')+(function(){
+  el('czopt').innerHTML='<div class="line"><b>넣을 장</b><div class="chips">'+chip(L.czt!='robo','문장',"snd({czt:'door'})")+chip(L.czt=='robo','로청장',"snd({czt:'robo'})")+'</div></div><div class="line"><b>걸레받이</b><div class="chips">'+chip(L.czk==1,'있음',"snd({czk:1})")+chip(L.czk!=1,'없음',"snd({czk:0})")+'</div></div><div class="line"><b>손잡이</b><div class="chips">'+[['same','주방 쪽과 같게'],['chan','목찬넬'],['knob','원형'],['pull','ㄷ자'],['push','푸시']].map(function(q){return chip(czh==q[0],q[1],"snd({czh:'"+q[0]+"'})");}).join('')+'</div></div><div class="tip">거실 쪽에서 여는 코너장만 따로 정합니다 (푸시 · 원형 · ㄷ자는 문이 상판 밑까지 올라갑니다)</div>'+(L.czt=='robo'?'<div class="tip" style="margin-top:4px">코너장에 넣을 로봇청소기 (다빈 가전의 제품)</div><div class="cards" style="margin-bottom:8px"><div class="card'+(L.roboid=='none'?' on':'')+'" style="width:168px;text-align:left" onclick="snd({roboid:\'none\'})"><b>자리만</b><span>로봇청소기는 넣지 않음</span></div>'+((S.appl||{}).robo||[]).map(function(q){return '<div class="card'+(q.id==L.roboid?' on':'')+'" style="width:168px;text-align:left" onclick="snd({roboid:\''+q.id+'\'})"><b>'+q.name+'</b></div>';}).join('')+'</div>':'')+(function(){
     // 코너장을 거실 쪽에서 본 모습 (상부장 통 그림과 같은 색 · 방식)
     var eh=czh=='same'?L.hand:czh,ncz=(eh=='knob'||eh=='pull'||eh=='push'),kz=L.czk==1?100:15,tt2=L.top_t||12,W2=600,H2=850,k2=0.26,ox=(680-W2*k2)/2,oy=20,zt2=H2-tt2,zd2=zt2-(ncz?3:30);
     var PX=function(x){return (ox+x*k2).toFixed(1);},PZ=function(z){return (oy+(H2-z)*k2).toFixed(1);};
@@ -1419,7 +1504,7 @@ function render(){
       if(eh=='knob')g+='<circle cx="'+PX(d[2]?d[1]-40:d[0]+40)+'" cy="'+PZ(zd2-45)+'" r="4" fill="#fff" stroke="#5d6877"/>';
       if(eh=='pull')g+='<rect x="'+PX((d[2]?d[1]-88:d[0]+88)-48)+'" y="'+(parseFloat(PZ(zd2-45))-3).toFixed(1)+'" width="'+(96*k2).toFixed(1)+'" height="6" rx="3" fill="#fff" stroke="#5d6877"/>';
       if(eh=='push')g+='<circle cx="'+PX(d[2]?d[1]-45:d[0]+45)+'" cy="'+PZ(zt2-17)+'" r="3" fill="#59616c"/>';});
-    g+='<text x="340" y="'+(oy+H2*k2+22).toFixed(1)+'" font-size="11.5" fill="#7a8494" text-anchor="middle">코너장을 거실 쪽에서 본 모습 — '+(czr?'로청장 ('+(rb2?rb2.name:'자리만')+') · 아래 빈칸 '+Math.round(bz)+'':'걸레받이 '+(L.czk==1?'있음':'없음'))+' · 손잡이 '+({chan:'목찬넬 (위 틈 30)',bevel:'빗각도어 (위 틈 30)',knob:'꼭지',pull:'ㄷ자',push:'푸시 (위 틈 없음)'}[eh]||eh)+'</text></svg>';
+    g+='<text x="340" y="'+(oy+H2*k2+22).toFixed(1)+'" font-size="11.5" fill="#7a8494" text-anchor="middle">코너장을 거실 쪽에서 본 모습 — '+(czr?'로청장 ('+(rb2?rb2.name:'자리만')+') · 아래 빈칸 '+Math.round(bz)+'':'걸레받이 '+(L.czk==1?'있음':'없음'))+' · 손잡이 '+({chan:'목찬넬 (위 틈 30)',bevel:'빗각도어 (위 틈 30)',knob:'원형',pull:'ㄷ자',push:'푸시 (위 틈 없음)'}[eh]||eh)+'</text></svg>';
     return g;})();
   el('pic6').style.display=CZV?'none':'';el('ibs').parentNode.style.display=CZV?'none':'';
   if(SELL!=S.leg){SEL=-1;SELL=S.leg;}
@@ -1494,20 +1579,25 @@ function render(){
   sv.onmousemove=function(e){var mk=el('mk6');if(!mk)return;if(DRAG<0||Math.abs(e.clientX-DX)<=8){mk.style.display='none';return;}var t=hit(e);if(t==DRAG){mk.style.display='none';return;}mk.setAttribute('x',((t>DRAG?CX[t][1]:CX[t][0])-2).toFixed(1));mk.style.display='';};      // 끌어 옮길 때 들어갈 자리를 주황 선으로
   sv.onmouseleave=function(){DRAG=-1;var mk=el('mk6');if(mk)mk.style.display='none';};
   var has=function(t){return F.cells.some(function(m){return m.t==t;});};      // 지금 만지는 장에 들어 있는 것만 (다른 장에서 고른 것은 그 장에서 보인다)
+  var sm0=(SEL>=0&&F.cells[SEL])?F.cells[SEL]:null,st=sm0?sm0.t:'';      // 누른 통 — 그 통의 설정만 보인다 (다른 통의 것은 그 통을 눌렀을 때)
   var ib=chip(false,'한통 추가',"sketchup.step('add:full:'+SEL)")+chip(false,'반통 추가',"sketchup.step('add:half:'+SEL)");
   ['sink','cook','dish','drawer','robo','mang','rice'].forEach(function(t){var h=has(t);
     ib+=chip(h,S.names[t],"SHOW='"+t+"';sketchup.step('add:"+t+":'+SEL)");});
-  if(has('sink')){ib+='<span style="font-size:12px;color:#4a5564;margin-left:4px">싱크볼 문</span>'+chip(L.sdn!=3,'2짝','snd({sdn:2})')+chip(L.sdn==3,'3짝','snd({sdn:3})');}
-  if(has('cook')){ib+='<span style="font-size:12px;color:#4a5564;margin-left:4px">인덕션장 서랍</span>'+chip(L.ckn==2,'2단','snd({ckn:2})')+chip(L.ckn!=2,'3단','snd({ckn:3})');}
-  if(has('drawer')){ib+='<span style="font-size:12px;color:#4a5564;margin-left:4px">서랍장</span>'+chip(L.drn!=3,'2단','snd({drn:2})')+chip(L.drn==3,'3단','snd({drn:3})');}
-  if(has('mang')){ib+='<span style="font-size:12px;color:#4a5564;margin-left:4px">망장 폭</span>';[150,200,300].forEach(function(w){ib+=chip((L.mangw||200)==w,''+w,'snd({mangw:'+w+'})');});}
+  if(sm0)ib+='<span style="font-size:12.5px;font-weight:bold;color:#1f64d6;margin-left:8px">'+(SEL+1)+'번 '+(S.names[st]||'문장')+'</span>';
+  if(st=='sink'){ib+='<span style="font-size:12px;color:#4a5564;margin-left:4px">싱크볼 문</span>'+chip(L.sdn!=3,'2짝','snd({sdn:2})')+chip(L.sdn==3,'3짝','snd({sdn:3})');}
+  if(st=='cook'){ib+='<span style="font-size:12px;color:#4a5564;margin-left:4px">인덕션장 서랍</span>'+chip(L.ckn==2,'2단','snd({ckn:2})')+chip(L.ckn!=2,'3단','snd({ckn:3})');}
+  if(st=='drawer'){ib+='<span style="font-size:12px;color:#4a5564;margin-left:4px">서랍장</span>'+chip(L.drn!=3,'2단','snd({drn:2})')+chip(L.drn==3,'3단','snd({drn:3})');}
+  if(st=='mang'){ib+='<span style="font-size:12px;color:#4a5564;margin-left:4px">망장 폭</span>';[150,200,300].forEach(function(w){ib+=chip((L.mangw||200)==w,''+w,'snd({mangw:'+w+'})');});}
+  (function(){var m=SEL>=0?F.cells[SEL]:null;if(!m||'cook drawer rice robo'.indexOf(m.t)<0||m.t=='door')return;          // 누른 통의 폭 (아일랜드와 같다)
+    ib+='<span style="font-size:12px;color:#4a5564;margin-left:4px">'+S.names[m.t]+' 폭</span>'+chip(!m.cw,'자동',"sketchup.step('cw:'+SEL+':auto')")+chip(false,'−50',"sketchup.step('cw:'+SEL+':-1')")+'<span style="font-size:13px;font-weight:bold;color:#1f64d6;margin:0 2px">'+Math.round(m.w)+'</span>'+chip(false,'+50',"sketchup.step('cw:'+SEL+':1')");})();
   ib+=chip(false,'초기화',"sketchup.step('reset')")+'<span style="font-size:12px;color:#4a5564;margin-left:6px">'+(F.dw?'문짝 폭 '+F.dw:'')+'</span>';
   el('ibs').innerHTML=ib;
   // 넣은 것(싱크볼 · 인덕션 · 식세기 · 로청장)을 누르면 그 제품을 고르는 카드가 아래에 뜬다
   var op='',A=S.appl||{cook:[],dish:[],robo:[]},esc=function(v){return (''+v).replace(/'/g,"\\'");};
   if(SHOW&&!has(SHOW))SHOW='';
-  if(!SHOW)['sink','cook','dish','robo'].forEach(function(t){if(!SHOW&&has(t))SHOW=t;});
-  var tabs='';['sink','cook','dish','robo'].forEach(function(t){if(has(t))tabs+=chip(SHOW==t,S.names[t]+' 고르기',"SHOW='"+t+"';render()");});
+  if(sm0)SHOW=(st=='sink'||st=='cook'||st=='dish'||st=='robo')?st:'';      // 통을 눌렀으면 그 통의 제품 고르기만
+  if(!SHOW&&!sm0)['sink','cook','dish','robo'].forEach(function(t){if(!SHOW&&has(t))SHOW=t;});
+  var tabs='';if(!sm0)['sink','cook','dish','robo'].forEach(function(t){if(has(t))tabs+=chip(SHOW==t,S.names[t]+' 고르기',"SHOW='"+t+"';render()");});
   if(tabs)op+='<div class="line" style="margin-top:8px"><div class="chips">'+tabs+'</div></div>';
   if(SHOW=='sink'){
     op+='<div class="tip" style="margin-top:6px">싱크볼 고르기 (소스 보관함 · 싱크볼 탭)</div><div class="cards">';
@@ -1527,7 +1617,7 @@ function render(){
   }
   el('opt6').innerHTML=op;el('opt6').style.display=CZV?'none':'';
   var sm=['',S.corners.length?S.corners.map(function(q,i){return '코너 '+(i+1)+': '+(q.type=='one'?{rear:'멍장을 뒤에서 열기',seat:'식탁으로 쓰기',block:'막기',front:'코너장 (앞에서 쓰기)'}[q.cur]:(q.cur=='use'?'코너 활용':(q.cur=='long'?q.ln:q.sn)+'이 구석까지'));}).join(' · '):'일자 장',
-    L.top_t+' T',{epb:'EP · 문 뒤',epf:'EP · 문짝과 맞춤',sur:'서라운딩',wf:'상판 내림',none:'없음'}[L.fin]+(L.fin!='none'&&(S.rl||S.rr)?' · 끝 라운드 R'+S.rad:''),(L.kick==1?'있음':'없음')+(S.hascz&&L.kick==1&&L.czk!=1?' · 뒤 멍장은 없음':''),{chan:'목찬넬',bevel:'빗각도어',knob:'꼭지 손잡이',pull:'ㄷ자 손잡이'}[L.hand]||'목찬넬',
+    L.top_t+' T',{epb:'EP · 문 뒤',epf:'EP · 문짝과 맞춤',sur:'서라운딩',wf:'상판 내림',none:'없음'}[L.fin]+(L.fin!='none'&&(S.rl||S.rr)?' · 끝 라운드 R'+S.rad:''),(L.kick==1?'있음':'없음')+(S.hascz&&L.kick==1&&L.czk!=1?' · 뒤 멍장은 없음':''),{chan:'목찬넬',bevel:'빗각도어',knob:'원형 손잡이',pull:'ㄷ자 손잡이'}[L.hand]||'목찬넬',
     S.fronts.map(function(f){var n=0,x=[];f.cells.forEach(function(m){if(m.t=='door')n+=m.dn||1;else x.push(S.names[m.t]);});return f.name+' 문 '+n+'짝'+(x.length?' + '+x.join(' · '):'');}).join(' / ')];
   for(var i=1;i<=6;i++){el('b'+i).style.display=i==OPEN?'':'none';el('s'+i).textContent=i==OPEN?'':sm[i];el('st'+i).className='step'+(i==OPEN?' open':'');}
 }
