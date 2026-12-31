@@ -17,7 +17,7 @@ module DabinFurniture
     ext = SketchupExtension.new('가구', 'dabin_furniture/main')
     ext.description = '통·문·옆 마감(EP)·몰딩·목대·선반을 칸마다 골라 가구를 만듭니다. 첫 버전은 상부장입니다.'
     ext.version     = '0.1.0'
-    ext.creator     = '다빈인테리어'
+    ext.creator     = '스케치팩토리'
     Sketchup.register_extension(ext, true)
     file_loaded(__FILE__)
   end
