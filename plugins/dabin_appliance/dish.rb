@@ -35,8 +35,8 @@ module DabinAppliance
 
     COL = { lg_beige: [232, 228, 218], lg_black: [34, 35, 38], ss_white: [240, 240, 238], ss_cream: [236, 232, 222], steel: [168, 170, 174], letter: [128, 130, 134], scoop: [198, 200, 204], scoop_d: [150, 152, 156],
             toe: [58, 59, 62], seam: [52, 54, 58], grip: [150, 153, 158], lg_frame: [206, 202, 192], ss_frame: [222, 223, 224], metal: [196, 198, 201], shadow: [22, 23, 25], slot: [52, 53, 56], digit: [250, 250, 250], foot: [28, 29, 31] }.freeze
-    NAMES = { lg_beige: 'LG 네이처 베이지', lg_black: 'LG 검은 몸통', ss_white: '삼성 화이트', ss_cream: '삼성 크림 유리', steel: '스테인리스 몸통', scoop: '손잡이 홈', scoop_d: '손잡이 홈 (그늘)',
-              letter: '회사 이름 글씨', toe: '걸레받이부', seam: '패널 틈', grip: '손잡이 홈 안쪽', lg_frame: 'LG 문틀', ss_frame: '삼성 문틀', metal: '아래 철판', shadow: '틈', slot: '손잡이 틈', digit: '남은 시간 표시', foot: '다리' }.freeze
+    NAMES = { lg_beige: 'LG 네이처 베이지', lg_black: 'LG 검은 몸통', ss_white: '삼성 화이트', ss_cream: '삼성 크림 유리', steel: '스테인리스 몸통 Steel', scoop: '손잡이 홈', scoop_d: '손잡이 홈 (그늘)',
+              letter: '회사 이름 글씨', toe: '걸레받이부', seam: '패널 틈', grip: '손잡이 홈 안쪽', lg_frame: 'LG 문틀', ss_frame: '삼성 문틀', metal: '아래 철판 Steel', shadow: '틈', slot: '손잡이 틈', digit: '남은 시간 표시', foot: '다리' }.freeze
 
     def self.find(id)
       LIST.find { |f| f[:id] == id.to_s } || LIST[0]
