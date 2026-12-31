@@ -386,7 +386,7 @@ module DabinAppliance
     # ================= 스케치업 소스 만들기 =================
     module Build
       NAMES = { ss: '삼성 몸통', ss_dark: '삼성 짙은 부분', ss_panel: '삼성 뒤판', ss_glass: '센서 유리', lg_white: 'LG 흰색', lg_beige: 'LG 베이지',
-                lg_graphite: 'LG 그라파이트', lg_graphite2: 'LG 그라파이트 (짙은)', lg_dark: 'LG 짙은 부분', lg_metal: '금속', lg_cap: 'LG 센서 뚜껑',
+                lg_graphite: 'LG 그라파이트', lg_graphite2: 'LG 그라파이트 (짙은)', lg_dark: 'LG 짙은 부분', lg_metal: '금속 Steel', lg_cap: 'LG 센서 뚜껑',
                 rr_white: '로보락 흰색', rr_silver: '로보락 은색', dark: '짙은 회색', inner: '안쪽', window: '검은 창', pad: '물걸레', seam: '이음선',
                 rib: '골 무늬', lens: '렌즈', lens_g: '렌즈 (초록)', lens_l: '밝은 표시', brush: '브러시' }.freeze
       VER = 1
