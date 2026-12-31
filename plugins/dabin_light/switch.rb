@@ -642,6 +642,8 @@ module DabinLight
 
     def self.cove(model, on)
       ly = model.layers[COVE_TAG]
+      # 스위치로 하나씩 꺼 둔 간접등이 있으면 숨김을 푼다 (전체 켜기 · 끄기는 전부를 켜고 끈다)
+      SwLink.coves(model).each { |g| g.hidden = false if g.hidden? } if defined?(SwLink) && SwLink.respond_to?(:coves)
       ly.visible = on if ly && ly.visible? != on
     end
 
@@ -725,9 +727,13 @@ module DabinLight
     # 모델 안의 조명을 모두 켠다 → 켠 개수
     def self.light_up(model)
       legacy(model).each(&:erase!)
+      kindle(model, lights(model.entities, Geom::Transformation.new, []))
+    end
+
+    # 주어진 조명들([[등기구, 종류, 자리]…])만 켠다 → 켠 개수 (스위치의 구를 눌렀을 때도 이것을 쓴다)
+    def self.kindle(model, list)
       vars = {}
       n = 0
-      list = lights(model.entities, Geom::Transformation.new, [])
       spots = list.map { |e, kind, t| e.is_a?(Sketchup::Group) ? probe(model, kind, e.definition, t) : probe(model, kind, orig_def(model, e), t) }      # 빛을 넣기 전에 자리부터 모두 잰다
       list.each_with_index do |(e, kind, _t), li|
         hc, walls = spots[li]
@@ -757,6 +763,41 @@ module DabinLight
       end
       n
     end
+
+    # 그 등기구가 지금 켜져 있는가
+    def self.lit?(e)
+      if e.is_a?(Sketchup::Group)
+        e.entities.grep(Sketchup::Group).any? { |x| x.valid? && x.get_attribute(DICT, 'glow') }
+      else
+        e.definition.get_attribute(DICT, 'lit') ? true : false
+      end
+    end
+
+    # 주어진 조명들만 끈다: 등기구를 원래 소스로 되돌리고, 아무도 안 쓰게 된 켜진 소스는 지운다
+    def self.douse(model, list)
+      list.each do |e, _kind, _t|
+        next unless e.valid?
+        if e.is_a?(Sketchup::Group)
+          e.entities.grep(Sketchup::Group).each { |g| g.erase! if g.valid? && g.get_attribute(DICT, 'glow') }
+        else
+          v = e.definition
+          next unless v.get_attribute(DICT, 'lit')
+          e.definition = orig_def(model, e)
+          begin
+            model.definitions.remove(v) if v.valid? && v.instances.empty?
+          rescue StandardError
+            nil
+          end
+        end
+      end
+    end
+
+    # 빛 재질을 제 밝기로 (천천히 밝아지는 효과 없이 바로 켤 때)
+    def self.solid
+      (@mats || {}).each_value { |m| m.alpha = full(m) if m.valid? }
+    end
+
+    def self.busy?; @busy ? true : false; end
 
     # 켜 둔 빛을 모두 거둔다: 등기구를 원래 소스로 되돌리고, 켜진 소스는 지운다. 묶음 안에 넣은 빛도 지운다
     def self.lights_off(model)
