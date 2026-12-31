@@ -17,7 +17,7 @@ module DabinAppliance
     ext = SketchupExtension.new('가전', 'dabin_appliance/main')
     ext.description = '가전 품번을 고르면 그 품번의 실제 치수와 문 구성대로 가전을 넣습니다. (첫 버전: 삼성 키친핏 냉장고)'
     ext.version     = '0.1.0'
-    ext.creator     = '다빈인테리어'
+    ext.creator     = '스케치팩토리'
     Sketchup.register_extension(ext, true)
     file_loaded(__FILE__)
   end
