@@ -1,5 +1,5 @@
 {
-  "published": "2026-12-31 09:54",
+  "published": "2026-12-31 10:05",
   "plugins": [
     {
       "id": "dabin_appliance",
@@ -8,7 +8,7 @@
       "files": [
         [
           "dabin_appliance.rb",
-          "1f92ff8f8590b36a53cb59743a601ce5ce02f090",
+          "e95dded05aecfd89a3324a5f49e808c4691f2013",
           1007
         ],
         [
@@ -81,7 +81,7 @@
       "files": [
         [
           "dabin_arch.rb",
-          "39361ac04014f6cc0ae458e7a45d6f0e26485e15",
+          "149a126667cffa6feed979234abd3bc5a0803711",
           996
         ],
         [
@@ -127,7 +127,7 @@
       "files": [
         [
           "dabin_baseboard.rb",
-          "e63c858c904444f1a448d20f702088585060d7fe",
+          "d3f82b68fd14e4339dd4f9bb9306e9b810f3949a",
           1014
         ],
         [
@@ -338,7 +338,7 @@
       "files": [
         [
           "dabin_cove.rb",
-          "f04717f544f7124ac7a31a17d49c4f5bc3afd3f8",
+          "9b07409f4a08b473a524c71acf1447c15c07b13c",
           1001
         ],
         [
@@ -450,7 +450,7 @@
       "files": [
         [
           "dabin_curtain.rb",
-          "2d1e024f11652d456b7bba63417c2be632244f33",
+          "f6d8c7c21bf64bf461e2295186af683689e8839b",
           1026
         ],
         [
@@ -498,7 +498,7 @@
       "files": [
         [
           "dabin_doorfit.rb",
-          "4d3ffb9b3865d4d59966593563287632e54451a2",
+          "b891a8830a7553024677e28b0bb71d4e1b1f9354",
           997
         ],
         [
@@ -651,7 +651,7 @@
       "files": [
         [
           "dabin_finish.rb",
-          "63bed9ecfcb9caab33fe26ceed7ce80b145d858b",
+          "3488f9c4179ce9ea98e8ce568ae713a95feacc9c",
           907
         ],
         [
@@ -808,7 +808,7 @@
       "files": [
         [
           "dabin_furniture.rb",
-          "1dc543ee9e0022993c50ce0cb9fd33b94794280e",
+          "7c164ea14a8d19274dc3f48d83a5fced801fefca",
           994
         ],
         [
@@ -1032,7 +1032,7 @@
       "files": [
         [
           "dabin_hinge.rb",
-          "5e8701c6f24bbf4341c42ecd4634b706e09d6526",
+          "f104b821d78de85157512c5fe5791fd5acb2ebc4",
           1005
         ],
         [
@@ -1069,7 +1069,7 @@
       "files": [
         [
           "dabin_jungmun.rb",
-          "16075b5225b9f1e690026873a64b1ead5cdbf83d",
+          "24d13083aa5bbb12574222dd8f3302c5936e5343",
           970
         ],
         [
@@ -1137,7 +1137,7 @@
       "files": [
         [
           "dabin_library.rb",
-          "7ef0b633f79f80cdba1e66c7081e69331d8ba7d5",
+          "be91b7e4fbb261e62208420def868ccee407edfc",
           987
         ],
         [
@@ -3215,7 +3215,7 @@
       "files": [
         [
           "dabin_light.rb",
-          "07c6ee30b1ec6d3fd5171559524d200c935d0434",
+          "5c950f1238b42e60468fdbdd31514588898da1f7",
           971
         ],
         [
@@ -3593,7 +3593,7 @@
       "files": [
         [
           "dabin_lintel.rb",
-          "bacab4c396ecb1638ee06488c136c7941f8012c6",
+          "1b17e2acf39132a651779951fbfd65643dc5e81c",
           1043
         ],
         [
@@ -3636,7 +3636,7 @@
       "files": [
         [
           "dabin_mirror.rb",
-          "474aaa44ac35636af8ab74fb927a626793b71f0c",
+          "fba2795ca768b4419b4deae81b6b0d4cc54bf3b4",
           1011
         ],
         [
@@ -3668,7 +3668,7 @@
       "files": [
         [
           "dabin_partition.rb",
-          "58640a88979de74beb99d3c11cd373f919173442",
+          "68322aaa626ee1646c8f753beedd61836400b0da",
           1037
         ],
         [
@@ -3700,7 +3700,7 @@
       "files": [
         [
           "dabin_people.rb",
-          "e5666ec665ea51cba1873beffd8ddc5746ae9a0d",
+          "0096ccc080ff6776e14595cf2100bcd9a3df7bcc",
           998
         ],
         [
@@ -3752,7 +3752,7 @@
       "files": [
         [
           "dabin_proposal.rb",
-          "e7e2ac63dc9a56e29b91eade21bef13be009f07e",
+          "1d060be9352c86a23c5e7fca6e36ba2176e43774",
           1064
         ],
         [
@@ -3826,7 +3826,7 @@
       "files": [
         [
           "dabin_sash.rb",
-          "18087c868a33e7aecc1e00cfd3898df1119e2d58",
+          "d594bbd728169d6b0dcd4ae6f641487fca814c74",
           1022
         ],
         [
@@ -3863,7 +3863,7 @@
       "files": [
         [
           "dabin_slab.rb",
-          "c93d0ff35f29befb68c8a1e982e466be651aa143",
+          "ef86651cc3a2fb1f4c0471d775486aa00f2ac9c0",
           1000
         ],
         [
@@ -3972,8 +3972,8 @@
       "files": [
         [
           "dabin_tile_finish.rb",
-          "48ce495c4b16b88973fcee07dcf30bb8b3adbec4",
-          1028
+          "453d37ac08653703c73d60c58ca766e884e67e78",
+          1022
         ],
         [
           "dabin_tile_finish/bar_keep.rb",
@@ -4320,7 +4320,7 @@
       "files": [
         [
           "dabin_wall_tracer.rb",
-          "64e83e1204ee848f858a9aab67d43d117ca520e7",
+          "1ed5d2c5f02f1d351ae3432437bf38145735a3a3",
           1079
         ],
         [
@@ -4382,7 +4382,7 @@
       "files": [
         [
           "dabin_well.rb",
-          "e683c3e1c8f0d9851683d148bb84172c883b0928",
+          "ed7e513560414c44706e9f35812f17530c4290f0",
           984
         ],
         [
@@ -4415,7 +4415,7 @@
       "files": [
         [
           "dabin_woodwork.rb",
-          "54e551dfb0c752273bc8f4f20763c76bfb0e5eb2",
+          "34dadca4757ba2b4bc2e4cef4f35b7f3027e5f56",
           1051
         ],
         [
