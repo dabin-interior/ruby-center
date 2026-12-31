@@ -4395,6 +4395,13 @@ booted=true;
     puts "소스넣기: 조명 켜기/끄기를 읽지 못했습니다 — #{e.class}: #{e.message}"
   end
 
+  begin
+    swf = File.join(File.dirname(__FILE__), 'swlink.rb')         # 스위치: 구마다 조명을 묶어 켜고 끄기 (이 파일이 있을 때만 — 시험 중이라 아직 내보내지 않는다)
+    load swf if File.exist?(swf)
+  rescue StandardError, ScriptError => e
+    puts "소스넣기: 스위치를 읽지 못했습니다 — #{e.class}: #{e.message}"
+  end
+
   unless file_loaded?(__FILE__)
     file_loaded(__FILE__)
     menu = UI.menu('Extensions').add_submenu('소스넣기')
@@ -4431,6 +4438,19 @@ booted=true;
     cmds.status_bar_text = '넣어 둔 다운라이트를 켜진 것처럼 보여 줍니다. 한 번 더 누르면 꺼집니다.'
     menu.add_item(cmds)
     tb.add_item(cmds)
+    # 스위치: 벽의 스위치를 누르면 스위치 모양 창이 뜨고, 구마다 묶은 조명만 켜고 끈다
+    if defined?(DabinLight::SwLink)
+      cmdw = UI::Command.new('스위치') { DabinLight::SwLink.start }
+      iconw = File.join(File.dirname(__FILE__), 'icon_swlink.png')
+      if File.exist?(iconw)
+        cmdw.small_icon = iconw
+        cmdw.large_icon = iconw
+      end
+      cmdw.tooltip = '스위치'
+      cmdw.status_bar_text = '벽에 넣어 둔 스위치를 누르면 스위치 창이 뜹니다. 구를 누르면 그 구에 묶은 조명만 켜지고 꺼집니다.'
+      menu.add_item(cmdw)
+      tb.add_item(cmdw)
+    end
     tb.add_item(cmd2)
     cmd3 = UI::Command.new('천장 보기') { DabinLight::CeilView.toggle }
     icon3 = File.join(File.dirname(__FILE__), 'icon_flip.png')
