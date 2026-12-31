@@ -4375,6 +4375,12 @@ booted=true;
     end
   end
 
+  begin
+    load File.join(File.dirname(__FILE__), 'switch.rb')          # 조명 켜기/끄기
+  rescue StandardError, ScriptError => e
+    puts "소스넣기: 조명 켜기/끄기를 읽지 못했습니다 — #{e.class}: #{e.message}"
+  end
+
   unless file_loaded?(__FILE__)
     file_loaded(__FILE__)
     menu = UI.menu('Extensions').add_submenu('소스넣기')
@@ -4400,6 +4406,17 @@ booted=true;
     menu.add_item('실링팬 모두 멈추기') { DabinLight::Spin.stop_all }
     tb = UI::Toolbar.new('소스넣기')
     tb.add_item(cmd)
+    # 조명 켜기/끄기 (다운라이트에 빛 무늬를 얹는다) — 도구모음의 두 번째 자리
+    cmds = UI::Command.new('조명 켜기/끄기') { DabinLight::Switch.toggle }
+    icons = File.join(File.dirname(__FILE__), 'icon_switch.png')
+    if File.exist?(icons)
+      cmds.small_icon = icons
+      cmds.large_icon = icons
+    end
+    cmds.tooltip = '조명 켜기/끄기'
+    cmds.status_bar_text = '넣어 둔 다운라이트를 켜진 것처럼 보여 줍니다. 한 번 더 누르면 꺼집니다.'
+    menu.add_item(cmds)
+    tb.add_item(cmds)
     tb.add_item(cmd2)
     cmd3 = UI::Command.new('천장 보기') { DabinLight::CeilView.toggle }
     icon3 = File.join(File.dirname(__FILE__), 'icon_flip.png')
