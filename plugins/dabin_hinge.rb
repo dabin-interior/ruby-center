@@ -17,7 +17,7 @@ module DabinHinge
     ext = SketchupExtension.new('경첩자리', 'dabin_hinge/main')
     ext.description = '벽 끝 면을 클릭하면 맞은편 벽에서 경첩자리(기본 30)가 튀어나옵니다. 방향키로 치수, 탭으로 나오는 쪽을 바꿉니다.'
     ext.version = '1.0.0'
-    ext.creator = '다빈인테리어'
+    ext.creator = '스케치팩토리'
     Sketchup.register_extension(ext, true)
     file_loaded(__FILE__)
   end
