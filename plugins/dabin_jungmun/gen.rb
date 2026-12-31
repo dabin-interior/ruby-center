@@ -141,7 +141,7 @@ module DabinJungmun
         w0: fit[:w].to_f * 25.4, h0: fit[:h].to_f * 25.4, inset: inset, pm0: pm0, bx0: bx0,
         sw: sw, trh: sw, brh: [sw + 20.0, 45.0].max,
         rb: Kit.mat(model, 'DB 고무 가스켓', [8, 8, 8]),
-        st: Kit.mat(model, 'DB 헤어라인 스틸', [172, 172, 176]),
+        st: Kit.mat(model, 'DB 헤어라인 스틸 Steel', [172, 172, 176]),
         wh: Kit.mat(model, 'DB 호차', [60, 60, 64])
       }
     end
@@ -772,7 +772,7 @@ module DabinJungmun
       rail = ents.add_group
       rail.name = '레일'
       re = rail.entities
-      al = Kit.mat(model, 'DB 알루미늄 실버', [196, 197, 201])
+      al = Kit.mat(model, 'DB 알루미늄 실버 Steel', [196, 197, 201])
       cap = Kit.mat(model, 'DB 마감캡', [46, 46, 50])
       pm = c[:pm]
       # 상부 레일: 아래가 트인 ㄷ자 알루미늄 압출 단면 (벽 쪽 등판 + 윗판 + 앞 커버 + 아래 턱 2개)
