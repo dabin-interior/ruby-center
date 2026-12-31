@@ -17,7 +17,7 @@ module DabinLibrary
     ext = SketchupExtension.new('소스 보관함', 'dabin_library/main')
     ext.description = '자주 쓰는 소스를 탭(폴더)별로 모아 두고, 다른 작업에서 바로 불러와 넣습니다.'
     ext.version     = '0.1.0'
-    ext.creator     = '다빈인테리어'
+    ext.creator     = '스케치팩토리'
     Sketchup.register_extension(ext, true)
     file_loaded(__FILE__)
   end
