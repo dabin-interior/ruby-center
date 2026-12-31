@@ -551,7 +551,7 @@ module DabinFurniture
           return m
         end
         return Lower::Build.mat2(model, '다빈_가구_레일 (안쪽)', [222, 224, 227]) if kind == :rail2
-        Lower::Build.mat2(model, '다빈_가구_레일', [196, 198, 202])
+        Lower::Build.mat2(model, '다빈_가구_레일 Steel', [196, 198, 202])
       end
 
       # 코너 콘센트 (2구): 구석에 세로로 선 세모기둥. 벽에 닿는 두 모서리는 6mm 접혀 있고, 비스듬한 면에 둥글게 파인 꽂는 자리 2개 (핀 구멍 2 + 접지 쇠)
