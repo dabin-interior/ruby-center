@@ -17,7 +17,7 @@ module DabinJungmun
     ext = SketchupExtension.new('중문', 'dabin_jungmun/main')
     ext.description = '개구부 옆면을 클릭하면 옵션에 맞춰 중문(3연동 등)을 치수에 맞게 그려 넣습니다.'
     ext.version     = '1.1.0'
-    ext.creator     = '다빈인테리어'
+    ext.creator     = '스케치팩토리'
     Sketchup.register_extension(ext, true)
     file_loaded(__FILE__)
   end
