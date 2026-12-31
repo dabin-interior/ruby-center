@@ -110,7 +110,7 @@ module DabinMirror
 
     # 거울 면 재질: 소스 보관함 욕실장(플랩장 · 슬라이드장)의 거울과 같은 것 — 밝은 은회색에 비스듬한 빛 번짐 무늬 (tex/mirror.png)
     def self.glass(model)
-      m = model.materials['DB 거울'] || model.materials.add('DB 거울')
+      m = model.materials['DB 거울 Mirror'] || model.materials.add('DB 거울 Mirror')
       f = File.join(File.dirname(__FILE__), 'tex', 'mirror.png')
       if m.texture.nil? && File.exist?(f)
         m.color = Sketchup::Color.new(230, 230, 230)
@@ -121,7 +121,7 @@ module DabinMirror
       end
       m
     rescue StandardError
-      mat(model, 'DB 거울', [203, 218, 226])
+      mat(model, 'DB 거울 Mirror', [203, 218, 226])
     end
 
     # fr = { o: 네모의 왼쪽 아래 구석, right: 가로 방향, out: 방 쪽으로 나오는 방향 } (모두 모델 좌표)
