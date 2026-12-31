@@ -17,7 +17,7 @@ module DabinMirror
     ext = SketchupExtension.new('거울', 'dabin_mirror/main')
     ext.description = '벽에 그려 둔 네모를 클릭하면 그 크기대로 거울을 만듭니다. 직각 · 아치 · 비정형(물결 · 조약돌 · 구름), 두께 8mm.'
     ext.version     = '0.1.0'
-    ext.creator     = '다빈인테리어'
+    ext.creator     = '스케치팩토리'
     Sketchup.register_extension(ext, true)
     file_loaded(__FILE__)
   end
