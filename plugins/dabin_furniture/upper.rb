@@ -12,7 +12,7 @@ module DabinFurniture
     MM = 1.0 / 25.4 unless defined?(MM)
     DICT = 'DabinFurniture' unless defined?(DICT)
     T = 18.0; DT = 18.0; BUMP = 2.0; BACK = 9.0; GAP = 4.0; ET = 18.0
-    HANDLES = { 'drop' => '손잡이 없음', 'knob' => '화이트 원형 꼭지 손잡이 30', 'pull' => '화이트 ㄷ자 손잡이 96' }.freeze unless const_defined?(:HANDLES)      # 여는 방법: 문이 내려와 밑을 잡는다 · 꼭지 · ㄷ자
+    HANDLES = { 'drop' => '손잡이 없음', 'knob' => '화이트 원형 꼭지 손잡이 30', 'pull' => '화이트 ㄷ자 손잡이 96' }.freeze unless const_defined?(:HANDLES)      # 여는 방법: 문이 내려와 밑을 잡는다 · 원형 · ㄷ자
     DROP = 20.0        # 문이 통 밑으로 내려오는 길이 (손 거는 자리)
     MH = 60.0          # 위 몰딩 높이 (예전 값 · 지금은 calc 의 mh 를 쓴다: 속몰딩 30 · 몰딩 40)
     FIL = 18.0         # 코너 휠라 (ㄱ자·ㄷ자로 만나는 자리에서 문끼리 안 부딪히게 띄우는 막음판)
@@ -179,6 +179,7 @@ module DabinFurniture
       nf = count(o.merge(half: half.to_s), x1 - x0)
       hx2 = (half ? 0.5 : 0.0) + (both ? 0.5 : 0.0)
       nf -= 1 while (fl || fr) && o[:n].to_i < 1 && nf > 1 && (x1 - x0) / (nf + hx2) <= 620.0      # (자동일 때) 코너 쪽 문 한 짝이 너무 좁아지지 않게: 통 수를 줄여 문 폭을 맞춘다
+      nf += 1 while (fl || fr) && (x1 - x0) / (nf + hx2) / 2.0 > 600.0      # 코너 활용: 코너 쪽 통은 문 한 짝(600 까지)이어야 한다 → 통 수가 너무 적으면 맞는 수까지 늘린다
       unit = (x1 - x0) / (nf + hx2)
       ws = Array.new(nf, unit)
       ws.unshift(unit / 2.0) if half == 'l' || both
@@ -226,6 +227,7 @@ module DabinFurniture
         (0..nmax).each do |dl|                                      # 후드 통 왼쪽의 문 수
           (0..nmax).each do |dr|                                    # 후드 통 오른쪽의 문 수
             next if want && dl + dr + 2 != want
+            next if (fl && dl.even?) || (fr && dr.even?)            # 코너 활용: 코너 쪽 끝은 늘 문 한 짝짜리 통 (두 장의 코너 문 두 짝이 한 통을 연다)
             next if (dl + dr + 2) * 310.0 > x1 - x0 + 1.0 || (dl + dr + 2) * 560.0 < x1 - x0 - 1.0
             # 후드 통의 문 폭 hh 를 정하면 왼쪽·오른쪽 문 폭이 정해진다. 세 폭이 가장 고른 hh 를 찾는다
             cands = [(ga + gb) / (dl + dr + 2.0)]
@@ -265,6 +267,7 @@ module DabinFurniture
                  pl = [u] + Array.new(nf0, 2.0 * u); pr = Array.new(nf0, 2.0 * u) + [u]
                  half0 == 'l' ? [pl, pr] : [pr, pl]
                end
+        pats = pats.select { |q| (!fl || q.first < 1.5 * u) && (!fr || q.last < 1.5 * u) }      # 코너 활용: 코너 쪽 끝이 문 한 짝짜리인 나눔만
         grid = pats.find do |wsq|
           k = (0...wsq.size).find { |q| a = x0 + wsq[0, q].sum; ck >= a && ck < a + wsq[q] }
           next false unless k && wsq[k] > 1.5 * u
@@ -304,6 +307,59 @@ module DabinFurniture
         if cw.size == nf                                            # 통 수는 정한 그대로일 때만 (못 맞추는 좁은 박스는 똑같은 폭으로 나누고, 후드만 통 안에서 인덕션 쪽으로 옮긴다)
           ws = cw
           mwi = ws.min
+        end
+      end
+      # 그래도 후드가 인덕션 가운데에 못 오는 나눔이면 (후드 통이 인덕션에서 치우쳐 있어 통 안에서 다 못 옮길 때) 어떻게든 가운데에 오게 다시 나눈다:
+      #   후드 통을 인덕션에 맞춰 놓고, 끝까지 남는 자리가 좁으면 후드 통이 끝까지 가거나 (후드는 통 안에서 인덕션 위로) 그 옆에 문 한 짝짜리 작은 장(250 ~)을 둔다.
+      #   인덕션이 끝에서 320 보다 가까우면 후드(598)가 장 밖으로 나가므로 맞출 수 없다 → 그때는 위에서 나눈 그대로 둔다.
+      if ck && o[:hk].to_i <= 1
+        kx = (0...ws.size).find { |k| a = x0 + ws[0, k].sum; ck >= a && ck < a + ws[k] }
+        fit = kx && ws[kx] > 600.0 && begin
+          lm = [(((ws[kx] - 2 * T - 598.0) / 2.0 - 2.0) / 10.0).floor * 10.0, 0.0].max
+          (ck - (x0 + ws[0, kx].sum + ws[kx] / 2.0)).abs <= lm + 0.5
+        end
+        unless fit
+          ga = ck - x0; gb = x1 - ck
+          dn0 = 2 * nf0 + (half0 ? 1 : 0)
+          wt = (x1 - x0) / dn0.to_f                                  # 고른 통 수대로일 때의 문 폭
+          side = lambda do |r, cor = false|                                       # 인덕션에서 한쪽 끝까지(r)의 가능한 나눔: [후드 통이 그쪽으로 차지하는 길이, 문 수, 문 폭]
+            list = []
+            list << [r, 0, nil] if r >= 320.0 && r <= 800.0          # 후드 통이 끝까지
+            (1..[(r / 250.0).floor, 16].min).each do |d|
+              lo = d == 1 ? 250.0 : (cor ? 280.0 : 310.0)            # 좁은 문(250 ~ 310)은 작은 장 하나일 때만
+              hi = cor && d == 1 ? 600.0 : 560.0                     # 코너 활용의 코너 통(문 한 짝)은 600 까지 — 그 사이 폭에서도 후드가 인덕션 위에 오게
+              l = 320.0
+              while l <= 560.01
+                wq = (r - l) / d
+                list << [l, d, wq] if wq >= lo - 0.01 && wq <= hi + 0.01
+                l += 10.0
+              end
+            end
+            list
+          end
+          best = nil
+          rs = side.call(gb, fr ? true : false)
+          side.call(ga, fl ? true : false).each do |la, dl, wl|
+            rs.each do |lb, dr, wr|
+              next if (fl && dl.even?) || (fr && dr.even?)          # 코너 활용: 코너 쪽 끝은 늘 문 한 짝짜리 통
+              u = la + lb
+              next if u < 640.0 || u > 1120.0
+              hl = [(((u - 2 * T - 598.0) / 2.0 - 2.0) / 10.0).floor * 10.0, 0.0].max
+              next if ((la - lb) / 2.0).abs > hl + 0.01
+              ds = [u / 2.0]; ds << wl if wl; ds << wr if wr
+              sc = (ds.max - ds.min) + (u / 2.0 - wt).abs * 0.25 + (dl + dr + 2 - dn0).abs * 15.0      # 문 폭이 고를수록 · 보통 문 폭에 가까울수록 · 고른 문 수에 가까울수록 좋다
+              best = [sc, la, dl, wl, lb, dr, wr] if best.nil? || sc < best[0] - 0.001
+            end
+          end
+          if best
+            _sc, la, dl, wl, lb, dr, wr = best
+            ws = (dl.odd? ? [wl] : []) + Array.new(dl / 2) { wl * 2.0 } + [la + lb] + Array.new(dr / 2) { wr * 2.0 } + (dr.odd? ? [wr] : [])
+            nf = ws.size
+            mwi = ws.select { |v| v > 600.0 }.min || ws.min
+            half = nil
+            doors_n = nil
+            out[:notes] << '후드를 인덕션 가운데에 맞추려고 통을 다시 나눴습니다 (후드 통을 인덕션 위에 두고 나머지 문 폭을 가장 고르게).'
+          end
         end
       end
       # 침니 후드: 후드 폭(600·900)만큼 비우고, 그 왼쪽·오른쪽을 통이 나눠 채운다. 비운 자리 옆에 통이 있으면 그 사이에 EP 한 장씩
@@ -619,7 +675,8 @@ module DabinFurniture
             c = { t: :butt, x: [b, 0.0].max.round(1) }
           end
           next unless c
-          res[side] ||= c
+          # 같은 자리에 아직 안 지운 빈 박스와 이미 만든 장이 겹쳐 있으면, 치수 기록(ㄱ자 판이 뻗을 길이)이 있는 만든 장 쪽을 쓴다
+          res[side] = c if res[side].nil? || (c[:ext] && !res[side][:ext] && res[side][:t] == c[:t])
           res[:nb] << g unless !made || res[:nb].include?(g)
         end
       end
@@ -1354,7 +1411,7 @@ module DabinFurniture
         else
           tw = twin_of(g, door, sw)
           if tw && tw.get_attribute(DICT, 'open').to_f > 1.0                 # 옆 문이 열려 있다 → 두 문을 같은 각도로 (손잡이가 서로 안 닿게)
-            hd = [door, tw].any? { |d| mates(g, d).any? { |e| e.name.to_s.end_with?('손잡이') } }      # 손잡이(꼭지 · ㄷ자)가 달린 문만 서로 안 닿게 85° — 손잡이가 없으면 둘 다 90°
+            hd = [door, tw].any? { |d| mates(g, d).any? { |e| e.name.to_s.end_with?('손잡이') } }      # 손잡이(원형 · ㄷ자)가 달린 문만 서로 안 닿게 85° — 손잡이가 없으면 둘 다 90°
             both = hd ? BOTH : 90.0
             jobs << job(g, door, both)
             jobs << job(g, tw, both) if tw.get_attribute(DICT, 'open').to_f > both + 0.5
@@ -1419,6 +1476,33 @@ module DabinFurniture
         @m3 = box[:mates3]                              # ㄷ자 박스의 나머지 두 장 (ㄱ자와 같은 방식: 장을 골라 가며 정하고, 만들 때 세 장 다 만든다)
         @box = box.reject { |k, _| k == :mates || k == :mates3 }
         @lo = {}
+        rearm_hood
+      end
+
+      # 후드는 기본으로 넣지 않는다. ⑤에서 후드를 고르면 그때 넣고, 아래에 인덕션이 있으면 그 가운데 위에 맞춘다.
+      #   새 박스 = 후드 없음에서 시작 (앞 가구의 후드 설정을 이어 쓰지 않는다) · 만들어 둔 상부장 고치기 = 그 상부장의 후드 그대로
+      def rearm_hood
+        x = Upper.sense_cook(Sketchup.active_model, @box[:plan], @box[:d])
+        @cook = [x]
+        mods = begin
+          JSON.parse(Sketchup.read_default(DICT, 'up_mods', '[]').to_s.tr("'", '"'))
+        rescue StandardError
+          []
+        end
+        mods = [] unless mods.is_a?(Array)
+        if @box[:edit]
+          hk = mods.map { |m| m.is_a?(Hash) ? m['hood'].to_i : 0 }.max.to_i
+          hk = Sketchup.read_default(DICT, 'up_hood_kind', 1).to_i if hk.zero? && Sketchup.read_default(DICT, 'up_hood_auto', 0).to_i == 1 && x
+          Sketchup.write_default(DICT, 'up_hood_want', [[hk, 0].max, 3].min)
+        else
+          mods.each { |m| (m['hood'] = 0; m['hx'] = 0) if m.is_a?(Hash) }
+          Sketchup.write_default(DICT, 'up_mods', mods.to_json.tr('"', "'"))
+          Sketchup.write_default(DICT, 'up_hood_auto', 0)
+          Sketchup.write_default(DICT, 'up_hood_want', 0)
+        end
+        DabinFurniture.log("상부장: 아래 인덕션 #{x ? "#{x.round} (왼쪽 끝에서)" : '없음'} · #{@box[:edit] ? '고치기' : '새 박스 (후드 없음에서 시작)'}")
+      rescue StandardError => e
+        DabinFurniture.log("상부장 후드 설정 오류: #{e.class}: #{e.message}")
       end
 
       # ㄷ자: 나머지 두 장을, 지금 고른 코너 조합에 맞는 길이로
@@ -1475,7 +1559,44 @@ module DabinFurniture
       end
 
       def leg_saved(b)
-        @lo[leg_key(b)] || { n: 0, mods: '[]', half: 'none', hauto: 1 }
+        @lo[leg_key(b)] || { n: 0, mods: '[]', half: 'none', hauto: (Sketchup.read_default(DICT, 'up_hood_want', 0).to_i > 0 ? 1 : 0) }      # 후드를 안 골랐으면 어느 장에도 후드 없음
+      end
+
+      # ㄱ자 · ㄷ자의 나머지 장들
+      def other_legs
+        l = []
+        mb = mate_box
+        l << mb if mb
+        l.concat(mates3)
+        l.select { |b| b.is_a?(Hash) && b[:plan] }
+      rescue StandardError
+        []
+      end
+
+      # 지금 만지는 장 말고 다른 장 아래에 인덕션이 있는가 (있으면 후드는 그 장에 들어간다)
+      def cook_else?
+        m = Sketchup.active_model
+        other_legs.any? { |b| Upper.sense_cook(m, b[:plan], b[:d]) }
+      rescue StandardError
+        false
+      end
+
+      # ⑤에서 후드를 고르거나 뺐다: 후드는 인덕션 위에만 한 대. 나머지 장들에 적어 둔 후드를 지우고, 인덕션이 있는 장만 그 위에 맞추게 해 둔다
+      def hood_legs(want)
+        m = Sketchup.active_model
+        other_legs.each do |b|
+          lv = leg_saved(b)
+          mods = begin
+            JSON.parse(lv[:mods].to_s.tr("'", '"'))
+          rescue StandardError
+            []
+          end
+          mods = [] unless mods.is_a?(Array)
+          mods.each { |q| (q['hood'] = 0; q['hx'] = 0) if q.is_a?(Hash) }
+          @lo[leg_key(b)] = lv.merge(mods: mods.to_json.tr('"', "'"), hauto: (want.to_i > 0 && Upper.sense_cook(m, b[:plan], b[:d]) ? 1 : 0))
+        end
+      rescue StandardError => e
+        DabinFurniture.log("상부장 옆 장 후드 맞추기 오류: #{e.class}: #{e.message}")
       end
 
       # 설정창 '통 선택': 지금 만지는 장을 옆 장으로 바꾼다
@@ -1637,6 +1758,7 @@ module DabinFurniture
       def stage(json)
         v = JSON.parse(json.to_s)
         @stage = (v['stage'].to_i == 7 ? 2 : v['stage'].to_i) if v.is_a?(Hash) && v['stage'].to_i.positive?      # (7 = 손잡이 칸: 코너 · 몰딩 칸처럼 통 미리보기 없이)
+        hood_legs(v['hw']) if v.is_a?(Hash) && v.key?('hw')
         pick_leg if v.is_a?(Hash) && v['pickleg'].to_i == 1
         pick_leg3(v['pickleg3'].to_s) if v.is_a?(Hash) && LEG3.key?(v['pickleg3'].to_s)
       rescue StandardError
@@ -1870,6 +1992,7 @@ module DabinFurniture
         { w: w.round(1), h: h.round(1), d: d.round(1), ghost: tool.ghost?, n: n, nf: res[:info][:nf].to_i, nfull: res[:info][:nfull].to_i, fc: res[:info][:fc].to_s, ah: res[:info][:ah].to_i, auto: o[:n].zero?, half: o[:half], mould: o[:mould],
           ep_l: o[:ep_l], ep_r: o[:ep_r], cno: o[:cno], handle: o[:handle].to_s, wall: Sketchup.read_default(DICT, 'up_wall', 'long').to_s == 'short' ? 'short' : 'long', wall3: (%w[mm ss sm ms].include?(Sketchup.read_default(DICT, 'up_wall3', 'mm').to_s) ? Sketchup.read_default(DICT, 'up_wall3', 'mm').to_s : 'mm'), side: o[:side], epb: (DabinFurniture.ep_back? ? 1 : 0), legs: (tool.respond_to?(:legs_info) ? tool.legs_info : nil), one: (tool.respond_to?(:straight?) && tool.straight? ? 1 : 0), rnd_l: DabinFurniture.round?(:l), rnd_r: DabinFurniture.round?(:r), rad: DabinFurniture.round_r.round, hood_file: File.exist?(o[:hood_path]) ? File.basename(o[:hood_path]) : '',
           hauto: (o[:hauto] && res[:info][:mods].any? { |q| q[:hood] } && res[:notes].any? { |t| t.include?('인덕션') }) ? 1 : 0,
+          want: [[Sketchup.read_default(DICT, 'up_hood_want', 0).to_i, 0].max, 3].min, cook: ((tool.respond_to?(:cook_x) && tool.cook_x) ? 1 : 0), cookelse: ((tool.respond_to?(:cook_else?) && !(tool.respond_to?(:cook_x) && tool.cook_x) && tool.cook_else?) ? 1 : 0),
           # 후드가 인덕션에 자동으로 맞춰져 있을 때는 그 자리(통·좌우)를 통 구성에도 그대로 실어 보낸다 → 그 상태에서 손으로 옮기면 거기서부터 움직인다
           mods: (0...n).map { |k| mm = o[:mods][k] || Upper.fix({}); im = res[:info][:mods][k]; o[:hauto] && im ? mm.merge('hood' => (im[:hood] ? (im[:chim] || 1) : 0), 'hx' => im[:hoff].to_i) : mm }, info: res[:info],
           parts: res[:parts].map { |q| [q[1].to_s] + q[2, 6].map { |v| v.round(1) } }, notes: DabinFurniture::Hub.door_notes(res[:parts]) + res[:notes], error: res[:error] }
@@ -1995,9 +2118,9 @@ function fold(){if(!S)return;var T3=S.legs&&S.legs.three,W3={mm:'가운데 장�
     (!S.ep_l&&!S.ep_r?'없음':(S.side=='sur'?'서라운딩':(S.epb?'EP · 문 뒤':'EP · 문짝과 맞춤'))+(S.ep_l&&S.ep_r?' · 양쪽':S.ep_l?' · 왼쪽':' · 오른쪽'))+(S.side!='sur'&&((S.rnd_l&&S.ep_l)||(S.rnd_r&&S.ep_r))?' · 끝 라운드 R'+S.rad:''),
     (function(){var t=[];(S.info.mods||[]).forEach(function(m,i){if(m.hood)t.push((i+1)+'통 '+HN[m.chim||1]);});return t.length?t.join(' · '):'없음';})(),
     (S.legs?(T3?S.legs.curname:legname(true))+' '+S.legs.lens[0]+' · ':'')+S.nf+'통'+(S.half!='none'?' + 반통':'')];
-  sm[7]=S.handle=='knob'?'꼭지 손잡이':(S.handle=='pull'?'ㄷ자 손잡이':'없음 (문 밑을 잡고 엽니다)');
+  sm[7]=S.handle=='knob'?'원형 손잡이':(S.handle=='pull'?'ㄷ자 손잡이':'없음 (문 밑을 잡고 엽니다)');
   for(var q7=0,i;q7<6;q7++){i=[1,2,3,7,4,5][q7];el('b'+i).style.display=i==OPEN?'':'none';el('s'+i).textContent=i==OPEN?'':sm[i];el('st'+i).className='step'+(i==OPEN?' open':'');}
-  var PIC=OPEN==4||OPEN==5,pw=el('picwrap'),hb=PIC?el('picslot'+OPEN):null;if(hb&&hb.appendChild&&pw.parentNode!==hb)hb.appendChild(pw);      // 통 그림은 펼친 칸(후드 · 통 선택) 안에 넣는다
+  var PIC=OPEN==5,pw=el('picwrap'),hb=PIC?el('picslot'+OPEN):null;if(hb&&hb.appendChild&&pw.parentNode!==hb)hb.appendChild(pw);      // 통 그림은 펼친 칸(후드 · 통 선택) 안에 넣는다
   pw.style.display=PIC?'':'none';}
 function cards(){
   var mk=function(k){var ty=k=='none'?12:(k=='in'?21:23),dy=k=='none'?12:(k=='in'?17:25);      // 옆에서 본 모습: 왼쪽 벽 · 위 천장 · 통 · 문(오른쪽) · 몰딩(주황)
@@ -2074,7 +2197,7 @@ function cards(){
     if(k=='knob')o+='<circle cx="68" cy="66" r="5" fill="#fff" stroke="#8a8f98"/><circle cx="92" cy="66" r="5" fill="#fff" stroke="#8a8f98"/>';
     if(k=='pull')o+='<rect x="44" y="63" width="28" height="5" rx="2.5" fill="#fff" stroke="#8a8f98"/><rect x="88" y="63" width="28" height="5" rx="2.5" fill="#fff" stroke="#8a8f98"/>';
     return '<svg width="160" height="92" viewBox="0 0 160 92">'+o+'</svg>';};
-  el('handcards').innerHTML=card(S.handle=='drop',hv('drop'),'손잡이 없음','문이 통보다 20 내려와 밑을 잡고 엽니다',"pk({handle:'drop'},4)")+card(S.handle=='knob',hv('knob'),'꼭지 손잡이','화이트 원형 30',"pk({handle:'knob'},4)")+card(S.handle=='pull',hv('pull'),'ㄷ자 손잡이','화이트 96 · 가로로',"pk({handle:'pull'},4)");
+  el('handcards').innerHTML=card(S.handle=='drop',hv('drop'),'손잡이 없음','문이 통보다 20 내려와 밑을 잡고 엽니다',"pk({handle:'drop'},4)")+card(S.handle=='knob',hv('knob'),'원형 손잡이','화이트 원형 30',"pk({handle:'knob'},4)")+card(S.handle=='pull',hv('pull'),'ㄷ자 손잡이','화이트 96 · 가로로',"pk({handle:'pull'},4)");
   legsdraw();
   var nx={100:150,150:200,200:300,300:100}[S.rad]||150;
   el('rnd').innerHTML='<button class="'+(S.rnd_l?'on':'')+'" onclick="rt(1)">왼쪽</button><button class="'+(S.rnd_r?'on':'')+'" onclick="rt(2)">오른쪽</button><button onclick="send({rad:'+nx+'})" title="반지름 (누를 때마다 100 → 150 → 200 → 300)">R'+S.rad+'</button><span style="font-size:12px;color:#7a8494">EP 끝의 앞 모서리를 둥글게</span>';
@@ -2116,15 +2239,27 @@ function hoods(m,im,s){
     if(v>=2)c='<rect x="46" y="6" width="20" height="34" fill="#f4f4f2" stroke="#6a6f77"/><polygon points="'+x+',54 '+(x+w)+',54 66,40 46,40" fill="#f4f4f2" stroke="#6a6f77"/><rect x="'+x+'" y="54" width="'+w+'" height="6" fill="#e3e5e8" stroke="#6a6f77"/>';
     return '<svg width="112" height="66" viewBox="0 0 112 66">'+c+'</svg>';};
   var sub=['후드를 넣지 않음','통 밑에 숨는 후드','연통이 보이는 후드','연통이 보이는 후드'],h='';
-  for(var v=0;v<4;v++)h+=card((m.hood||0)==v,hv(v),['없음','하이드 600','침니 600','침니 900'][v],sub[v],'hpick('+v+')',1);
+  var W=s.want||0,hi=-1;(s.info.mods||[]).forEach(function(q,i){if(q.hood&&hi<0)hi=i;});
+  for(var v=0;v<4;v++)h+=card(W==v,hv(v),['없음','하이드 600','침니 600','침니 900'][v],sub[v],'hpick('+v+')',1);
   el('hoodcards').innerHTML=h;
-  el('hname').innerHTML='<b style="color:#1f64d6">'+(SEL+1)+'통</b> : '+HN[m.hood||0]+(s.hauto?' (인덕션 위에 자동)':'')+' <span style="font-size:12px;color:#7a8494">— 다른 통에 넣으려면 그림에서 그 통을 누르세요</span>';
+  el('hname').innerHTML=!W?'<span style="font-size:12px;color:#7a8494">후드를 고르면 '+(s.cook?'아래 인덕션 가운데 위에':'가운데 통에')+' 들어갑니다</span>'
+    :'<b style="color:#1f64d6">'+HN[W]+'</b>'+(hi>=0?' : '+(hi+1)+'통'+(s.hauto?' · 인덕션 가운데 위에 맞춤':(s.cook?' · 손으로 옮긴 자리 (⑥의 초기화를 누르면 다시 인덕션 위로)':' · 아래에 인덕션이 없어 가운데 통에 넣음 (⑥에서 통을 끌어 옮깁니다)')):(s.cookelse?' <span style="font-size:12px;color:#7a8494">— 인덕션이 있는 옆 장에 들어갑니다 (이 장에는 넣지 않음)</span>':' <span style="font-size:12px;color:#d03a2e">— 넣을 자리가 없습니다</span>'));
+  // 초기화한 뒤: 인덕션이 없는 곳은 고른 후드를 가운데 통에 다시 넣는다 (한 번만)
+  if(W>0&&!s.cook&&!s.cookelse&&hi<0&&!REPUT&&S.mods.length){REPUT=true;var mid=Math.floor(S.mods.length/2);S.mods[mid].hood=W;S.mods[mid].hx=0;send({hman:1,hk:W});}
+  if(hi>=0||!W)REPUT=false;
 }
-function hpick(v){var m=cur(),im=(S.info.mods||[])[SEL]||{};
-  if(v>0&&(m.hood||0)==v)v=0;          // 들어 있는 후드를 한 번 더 누르면 뺀다
-  if(v>=2)S.mods.forEach(function(q){if(q!==m&&q.hood>=2)q.hood=0;});          // 침니 후드는 한 대만
-  var auto=S.hauto&&im.hood&&v>0;m.hood=v;HOPEN=false;send(auto?{hk:v}:(v>0?{hman:1,hk:v}:{hman:1}));}          // 인덕션에 맞춰진 후드의 종류만 바꾸면 자동 맞춤은 그대로 둔다
-function setState(s){S=s;if(SEL>=s.mods.length)SEL=s.mods.length-1;if(SEL<0)SEL=0;var m=cur();
+var REPUT=false;
+function hpick(v){
+  if(v>0&&(S.want||0)==v)v=0;          // 고른 후드를 한 번 더 누르면 뺀다
+  S.mods.forEach(function(q){q.hood=0;q.hx=0;});          // 후드는 한 대만 · 자리는 다시 잡는다
+  HOPEN=false;REPUT=false;
+  if(v==0){send({hw:0,hman:1});return;}
+  if(S.cook){send({hw:v,hk:v,hon:1});return;}          // 아래에 인덕션이 있다: 인덕션 가운데 위에 맞춘다
+  if(S.cookelse){send({hw:v,hk:v,hman:1});return;}          // 인덕션이 옆 장 아래에 있다: 후드는 그 장에만 들어간다 (이 장에는 넣지 않는다)
+  var mid=Math.floor(S.mods.length/2);S.mods[mid].hood=v;send({hw:v,hk:v,hman:1});}          // 인덕션이 없다: 가운데 통에          // 인덕션에 맞춰진 후드의 종류만 바꾸면 자동 맞춤은 그대로 둔다
+function setState(s){S=s;if(SEL>=s.mods.length)SEL=s.mods.length-1;if(SEL<0)SEL=0;
+  if(OPEN==4){var hq=-1;(s.info.mods||[]).forEach(function(q,i){if(q.hood&&hq<0)hq=i;});if(hq>=0)SEL=hq;}          // ⑤ 후드: 후드가 든 통을 잡아 둔다 (후드 위치 ◀ ▶ 가 그 통을 옮긴다)
+  var m=cur();
   el('size').textContent=s.ghost?'예시 크기 — 박스 윗면을 클릭하면 그 자리에 만듭니다':'박스 '+Math.round(s.w)+' × '+Math.round(s.h)+' × '+Math.round(s.d);
   var im=(s.info.mods||[])[SEL]||{};
   el('hxrow').style.display=im.hood?'flex':'none';el('hx').textContent=s.hauto?'인덕션에 맞춤':!im.hoff?'가운데':(im.hoff<0?'왼쪽으로 ':'오른쪽으로 ')+Math.abs(im.hoff);
@@ -2145,7 +2280,8 @@ setState(#{state(tool).to_json});
           {}
         end
         if v['reset'].to_i == 1                                     # 초기화: 통 구성만 처음으로 (통 수 자동 · 반통 없음 · 통마다의 선반·후드 구성 기본). 몰딩·EP 는 그대로
-          Sketchup.write_default(DICT, 'up_mods', '[]'); Sketchup.write_default(DICT, 'up_n', 0); Sketchup.write_default(DICT, 'up_half', 'none'); Sketchup.write_default(DICT, 'up_hood_auto', 1)
+          Sketchup.write_default(DICT, 'up_mods', '[]'); Sketchup.write_default(DICT, 'up_n', 0); Sketchup.write_default(DICT, 'up_half', 'none')
+          Sketchup.write_default(DICT, 'up_hood_auto', Sketchup.read_default(DICT, 'up_hood_want', 0).to_i > 0 ? 1 : 0)      # 후드를 골라 두었으면 다시 인덕션 위로 (안 골랐으면 후드 없음)
           return
         end
         Sketchup.write_default(DICT, 'up_mods', v['mods'].map { |m| Upper.fix(m) }.to_json.gsub('"', "'")) if v['mods'].is_a?(Array)
@@ -2153,6 +2289,8 @@ setState(#{state(tool).to_json});
         Sketchup.write_default(DICT, 'up_half', v['half'].to_s) if HALVES.key?(v['half'].to_s)
         Sketchup.write_default(DICT, 'up_n', [[v['n'].to_i, 1].max, 12].min) if v.key?('n')
         Sketchup.write_default(DICT, 'up_hood_kind', v['hk'].to_i) if (1..3).include?(v['hk'].to_i)          # 마지막에 고른 후드 종류 (인덕션에 자동으로 맞출 때 이 종류로 넣는다)
+        Sketchup.write_default(DICT, 'up_hood_want', v['hw'].to_i) if v.key?('hw') && (0..3).include?(v['hw'].to_i)      # ⑤에서 고른 후드 (0 = 없음)
+        Sketchup.write_default(DICT, 'up_hood_auto', 1) if v['hon'].to_i == 1       # 후드를 골랐고 아래에 인덕션이 있다: 인덕션 가운데 위에 맞춘다
         Sketchup.write_default(DICT, 'up_hood_auto', 0) if v['hman'].to_i == 1      # 후드를 손으로 켜고 끄거나 옮겼다: 그때부터는 손으로 정한 대로      # 통을 Delete 로 뺐을 때: 남은 통 수로
         %w[ep_l ep_r cno].each { |k| Sketchup.write_default(DICT, "up_#{k}", v[k].to_s) if %w[0 1].include?(v[k].to_s) }
         Sketchup.write_default(DICT, 'up_handle', v['handle'].to_s) if HANDLES.key?(v['handle'].to_s)      # 여는 방법 (손잡이)
@@ -2176,7 +2314,7 @@ setState(#{state(tool).to_json});
               r0 = tool.result
               unless r0[:error]
                 hs = r0[:info][:mods].select { |q| q[:hood] }.map { |q| [(q[:x][0] + q[:x][1]) / 2.0, (q[:chim] || 1).to_i] }
-                keep = [hs, Sketchup.read_default(DICT, 'up_hood_auto', 1).to_i] unless hs.empty?
+                keep = [hs, Sketchup.read_default(DICT, 'up_hood_auto', 1).to_i] unless hs.empty? || (tool.respond_to?(:cook_x) && tool.cook_x)      # 아래에 인덕션이 있으면 초기화 때 다시 인덕션 위로 간다 (자리를 지킬 필요가 없다)
               end
             rescue StandardError
               keep = nil
