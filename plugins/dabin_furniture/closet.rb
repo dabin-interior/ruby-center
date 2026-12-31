@@ -2152,7 +2152,7 @@ module DabinFurniture
         res = tool.result
         w, h, d = tool.size
         n = res[:info][:n].to_i
-        { scope: tool.scope, w: w.round(1), h: h.round(1), d: d.round(1), ghost: tool.ghost?, n: n, auto: o[:n].zero?, handle: o[:handle], half: o[:half], nf: res[:info][:nf].to_i, mould: o[:mould], doors_on: Closet.doors_on?, ep_l: o[:ep_l], ep_r: o[:ep_r],
+        { scope: tool.scope, w: w.round(1), h: h.round(1), d: d.round(1), ghost: tool.ghost?, n: n, auto: o[:n].zero?, handle: o[:handle], half: o[:half], nf: res[:info][:nf].to_i, mould: o[:mould], doors_on: Closet.doors_on?, ep_l: o[:ep_l], ep_r: o[:ep_r], epb: (DabinFurniture.respond_to?(:ep_back?) && DabinFurniture.ep_back? ? true : false),
           mods: (0...n).map { |k| tool.scope == 'shoe' ? Closet.shoe_fix(o[:mods][k]) : (o[:mods][k] || Closet.fix(DEF_MOD)) }, info: res[:info],
           shoe: (tool.scope == 'shoe' ? { sn: o[:sn].to_i, sna: (res[:info][:sn] || 0), ch: o[:ch] ? 1 : 0, float: o[:float] ? 1 : 0, fh: o[:fh].to_f.round, lf: o[:lf] ? 1 : 0, lo: o[:lo] ? 1 : 0, oz: o[:oz].to_f.round, oh: o[:oh].to_f.round, cove: defined?(DabinCove::Builder) ? 1 : 0 } : nil),
           parts: res[:parts].map { |q| [q[1].to_s] + q[2, 6].map { |v| v.round(1) } }, fronts: res[:polys].reject { |q| q[1] == :hwhite || q[1] == :kick }.map { |q| [q[2][0][0].round(1), q[2][1][0].round(1)] + q[5].map { |v| v.round(1) } },
@@ -2191,12 +2191,41 @@ label{display:inline-flex;align-items:center;gap:5px;margin-right:12px}
 .foot{display:flex;justify-content:flex-end;gap:8px;padding:10px 12px 12px}
 .foot button{border:1px solid #cfd6e0;background:#fff;border-radius:9px;padding:9px 24px;font-size:14px;font-family:inherit;cursor:pointer}
 .foot button.ok{background:#1f64d6;border-color:#1f64d6;color:#fff;font-weight:bold}
+#epat{display:flex;gap:8px;margin-top:8px}#epat .epc{border:1px solid #cfd6e0;background:#fff;border-radius:10px;padding:6px 8px;cursor:pointer;text-align:center;font-size:12px;color:#4a5564;width:150px}
+#epat .epc.on{border-color:#1f64d6;box-shadow:0 0 0 2px rgba(31,100,214,.25);color:#1f64d6;font-weight:bold}#epat .epc small{display:block;font-weight:normal;color:#7a8494;font-size:11px}
+.epside:not(.rndside){display:none !important}
+.step{border:1px solid #d6dae0;border-radius:10px;padding:8px 12px;margin:8px 12px 0;background:#fff}
+.sth{font-weight:bold;font-size:14px;cursor:pointer}.sth i{display:inline-block;width:22px;height:22px;line-height:22px;border-radius:11px;background:#1f64d6;color:#fff;text-align:center;font-style:normal;margin-right:8px}
+.sth .sum{font-weight:normal;font-size:12.5px;color:#1857c2;margin-left:10px}
+.step .bd{display:none}.step.open .bd{display:block;margin-top:8px}.step:not(.open){background:#f6f8fb}.step:not(.open) .sth i{background:#9aa6b8}
+.step h4{margin:0 0 8px;font-size:12px;color:#5d6877}
+.step .pic{margin:0 0 10px}
+.tip{font-size:12px;color:#7a8494;margin:0 0 8px}
+.nxl{margin-top:10px}.nx{border:1px solid #1f64d6;background:#fff;color:#1f64d6;border-radius:16px;padding:6px 16px;font-family:inherit;font-size:13px;cursor:pointer}
+.cards{display:flex;gap:8px;flex-wrap:wrap}.card{border:1px solid #cfd6e0;background:#fff;border-radius:10px;padding:6px 8px;cursor:pointer;text-align:center;font-size:12px;color:#4a5564;width:150px}
+.card.on{border-color:#1f64d6;box-shadow:0 0 0 2px rgba(31,100,214,.25)}.card b{display:block;font-size:13px;color:#1f2733}.card.on b{color:#1f64d6}.card span{display:block;color:#7a8494;font-size:11px}
 </style></head><body>
 #{DabinFurniture::Hub.tabs_html(tool.scope)}
 <div class="head">#{{ 'vanity' => '화장대', 'shoe' => '신발장' }[tool.scope] || '붙박이장'}<span id="size"></span></div>
-<div class="pic"><svg id="pic" viewBox="0 0 680 330" style="display:block;width:100%;height:auto;max-height:68vh"></svg></div>
-<div class="row">
-  <div class="box" style="flex:1.25" id="modbox"><h4 id="selttl"></h4>
+<div class="pic" id="picwrap" style="display:none"><svg id="pic" viewBox="0 0 680 330" style="display:block;width:100%;height:auto;max-height:68vh"></svg></div>
+<div class="step open" id="cs1"><div class="sth" onclick="go(1)"><i>1</i>위 몰딩<span class="sum" id="cu1"></span></div><div class="bd"><div class="tip">옆에서 본 모습 (왼쪽이 벽 · 위가 천장 · 오른쪽이 문)</div><div class="cards" id="mould"></div><div class="line nxl"><button class="nx" onclick="go(2)">다음 ▼</button></div></div></div>
+<div class="step" id="cs2"><div class="sth" onclick="go(2)"><i>2</i>양쪽 마감<span class="sum" id="cu2"></span></div><div class="bd"><div class="tip">EP 를 세울 끝을 고릅니다 · 아래 그림은 위에서 본 끝 모습 (아래쪽이 문)</div><label><input type="checkbox" id="ep_l"> 왼쪽 EP</label><label><input type="checkbox" id="ep_r"> 오른쪽 EP</label>
+    <div id="epat"></div><div class="line nxl"><button class="nx" onclick="go(3)">다음 ▼</button></div></div></div>
+<div class="step" id="cs3"><div class="sth" onclick="go(3)"><i>3</i>손잡이<span class="sum" id="cu3"></span></div><div class="bd"><div class="tip">문 두 짝이 만나는 자리를 앞에서 본 모습</div><div class="cards" id="handle"></div><div class="line nxl"><button class="nx" onclick="go(4)">다음 ▼</button></div></div></div>
+<div class="step" id="cs4"><div class="sth" onclick="go(4)"><i>4</i>바닥 띄움<span class="sum" id="cu4"></span></div><div class="bd">
+    <div id="shoeall" style="display:none">
+      <div class="line"><div class="chips" id="s_float"></div></div>
+      <div id="s_flset">
+        <div class="line"><b>띄움 높이</b><div class="chips"><button onclick="sg('fh',-10)">−</button><span class="num" id="s_fh"></span><button onclick="sg('fh',10)">+</button></div></div>
+        <div class="line"><div class="chips" id="s_lf"></div></div>
+      </div>
+    </div>
+<div class="line nxl"><button class="nx" onclick="go(5)">다음 ▼</button></div></div></div>
+<div class="step" id="cs5"><div class="sth" onclick="go(5)"><i>5</i>통 수 · 반통<span class="sum" id="cu5"></span></div><div class="bd"><div id="cntbox"><h4>통 수</h4>
+    <div class="chips"><button onclick="sketchup.step(-1)" title="통 하나 빼기 (← 키)">−</button><b id="cn" style="min-width:130px;text-align:center;font-size:14px"></b><button onclick="sketchup.step(1)" title="통 하나 추가 (→ 키)">+</button><button id="cauto" onclick="sketchup.auto()" title="가로에 맞춰 자동으로 채우기">자동</button></div>
+    <div class="line" style="margin-top:8px"><b>반통</b><div class="chips"><button id="hadd" onclick="send({half:(S.half=='none'?'r':'none')})" title="문 한 짝짜리 반통을 넣습니다. 그림에서 반통을 끌어 원하는 자리로 옮깁니다"></button></div></div></div>
+<div class="line nxl"><button class="nx" onclick="go(6)">다음 ▼</button></div></div></div>
+<div class="step" id="cs6"><div class="sth" onclick="go(6)"><i>6</i>통 안쪽 구성<span class="sum" id="cu6"></span></div><div class="bd" id="modbox"><h4 id="selttl"></h4>
     <div id="shoebox" style="display:none">
       <div class="line"><div class="chips" id="s_tg"></div></div>
       <div id="s_opset">
@@ -2235,22 +2264,7 @@ label{display:inline-flex;align-items:center;gap:5px;margin-right:12px}
     <h4 style="margin-top:12px"></h4>
     <div class="line"><b>노출 서랍</b><div class="chips"><button onclick="bump('xd',-1)">−</button><span class="num" id="xd"></span><button onclick="bump('xd',1)">+</button><span style="color:#7a8494;font-size:12px">문 밑에 밖으로 보이는 서랍</span></div></div></div>
     <div class="line" id="copyrow"><b></b><div class="chips"><button onclick="copyAll()">이 구성을 모든 통에</button></div></div>
-  </div>
-  <div class="box"><div id="cntbox"><h4>통 수</h4>
-    <div class="chips"><button onclick="sketchup.step(-1)" title="통 하나 빼기 (← 키)">−</button><b id="cn" style="min-width:130px;text-align:center;font-size:14px"></b><button onclick="sketchup.step(1)" title="통 하나 추가 (→ 키)">+</button><button id="cauto" onclick="sketchup.auto()" title="가로에 맞춰 자동으로 채우기">자동</button></div>
-    <div class="line" style="margin-top:8px"><b>반통</b><div class="chips"><button id="hadd" onclick="send({half:(S.half=='none'?'r':'none')})" title="문 한 짝짜리 반통을 넣습니다. 그림에서 반통을 끌어 원하는 자리로 옮깁니다"></button></div></div></div>
-    <h4 style="margin-top:12px">손잡이</h4><div class="chips" id="handle"></div>
-    <h4 style="margin-top:12px">위 몰딩</h4><div class="chips" id="mould"></div>
-    <h4 style="margin-top:12px">옆 마감</h4><label><input type="checkbox" id="ep_l"> 왼쪽 EP</label><label><input type="checkbox" id="ep_r"> 오른쪽 EP</label>
-    <div id="shoeall" style="display:none">
-      <div class="line" style="margin-top:12px"><div class="chips" id="s_float"></div></div>
-      <div id="s_flset">
-        <div class="line"><b>띄움 높이</b><div class="chips"><button onclick="sg('fh',-10)">−</button><span class="num" id="s_fh"></span><button onclick="sg('fh',10)">+</button></div></div>
-        <div class="line"><div class="chips" id="s_lf"></div></div>
-      </div>
-    </div>
-  </div>
-</div>
+  </div></div>
 <div class="row"><div class="box"><div id="notes"></div></div></div>
 <div class="foot"><button onclick="sketchup.change(JSON.stringify({reset:1}))" title="통 구성을 처음 상태로 되돌립니다 (손잡이·몰딩·EP 같은 설정은 그대로)">초기화</button><button id="dtog" style="margin-right:auto" onclick="sketchup.doors()"></button><button onclick="sketchup.cancel()">취소</button><button class="ok" onclick="mk()">만들기</button></div>
 <script>
@@ -2377,13 +2391,52 @@ function setState(s){S=s;if(SEL>=s.mods.length)SEL=s.mods.length-1;if(SEL<0)SEL=
   el('sh').textContent=c.sh+(ns!=c.sh?' → '+ns:'');el('dr').textContent=(c.dr||0)+(nd!=(c.dr||0)?' → '+nd:'');el('xd').textContent=(m.xd||0)+((im.xd||[]).length!=(m.xd||0)?' → '+(im.xd||[]).length:'');
   el('cn').textContent=s.nf+'통'+(s.half!='none'?' + 반통':'')+' · 한 통 '+Math.round(s.info.mw);
   el('hadd').textContent=(s.half=='none')?'+ 반통 추가':'− 반통 빼기';el('hadd').className=(s.half=='none')?'':'on';el('cauto').className=s.auto?'on':'';
-  var hl=[];for(var k in HANDLES)hl.push([k,HANDLES[k]]);chips('handle',hl,s.handle,function(v){send({handle:v});});
-  var ml=[];for(var k2 in MOULDS)ml.push([k2,MOULDS[k2]]);chips('mould',ml,s.mould,function(v){send({mould:v});});
+  var cardsOf=function(id,map,cur,key,picf,subs){var h='';for(var k in map)h+='<div class="card'+(k==cur?' on':'')+'" data-k="'+k+'">'+picf(k)+'<b>'+map[k]+'</b><span>'+(subs[k]||'')+'</span></div>';el(id).innerHTML=h;
+    [].forEach.call(el(id).querySelectorAll('.card'),function(c){c.onclick=function(){var v={};v[key]=c.getAttribute('data-k');send(v);};});};
+  cardsOf('handle',HANDLES,s.handle,'handle',handPic,{ikea:'문 끝에 붙는 짧은 손잡이 120',f7717:'문 끝에 붙는 플랩 손잡이 140',none:'눌러서 여는 문 (푸시)'});
+  cardsOf('mould',MOULDS,s.mould,'mould',mouldPic,{none:'문이 맨 위까지',in:'문 뒤에 서고 문 위로 20 보임',surround:'문과 같은 면으로 60'});
   el('dtog').textContent=s.doors_on?'모델의 붙박이장 문 숨기기 (안쪽 보기)':'모델의 붙박이장 문 다시 보이기';
   el('ep_l').checked=s.ep_l;el('ep_r').checked=s.ep_r;
+  (function(){          // EP 자리: 문 뒤 / 문짝과 맞춤 — 위에서 본 끝 모습 그림으로 고른다 (탭 줄에 있던 버튼을 여기로 옮겼다)
+    var pic=function(b){var q='<svg viewBox="0 0 150 84" width="134" height="75"><rect x="46" y="12" width="96" height="46" fill="#fbfbf9" stroke="#5d6877"/>';
+      q+='<rect x="34" y="12" width="12" height="'+(b?46:58)+'" fill="#c9ccd2" stroke="#5d6877"/>';
+      q+='<rect x="'+(b?34:48)+'" y="60" width="'+(b?108:94)+'" height="10" fill="#1f64d6" fill-opacity="0.25" stroke="#1f64d6"/>';
+      q+='<text x="90" y="82" font-size="10" fill="#1f64d6" text-anchor="middle">문</text><text x="40" y="9" font-size="10" fill="#4a5564" text-anchor="middle">EP</text></svg>';return q;};
+    var box=el('epat');if(!box)return;
+    box.style.display=(s.ep_l||s.ep_r)?'flex':'none';
+    box.innerHTML='<div class="epc'+(s.epb?' on':'')+'" data-e="back">'+pic(true)+'EP · 문 뒤<small>문이 EP 앞날을 덮음</small></div><div class="epc'+(s.epb?'':' on')+'" data-e="front">'+pic(false)+'EP · 문짝과 맞춤<small>EP 가 앞에서 보임</small></div>';
+    [].forEach.call(box.querySelectorAll('.epc'),function(c){c.onclick=function(){send({eps:c.getAttribute('data-e')});};});})();
   var n='';if(s.error)n+='<div class="err">'+s.error+'</div>';(s.notes||[]).forEach(function(t){n+='<div>· '+t+'</div>';});
   if(!SS&&(ns!=c.sh||(SELC!='u'&&nd!=(c.dr||0))))n+='<div>· '+(SEL+1)+'통: 자리가 모자라 선반·속서랍 수를 줄여서 만들었습니다 (→ 뒤의 숫자).</div>';
-  el('notes').innerHTML=n;pic();}
+  el('notes').innerHTML=n;pic();
+  // 단계 요약 · 보이는 단계 (신발장만 '바닥 띄움' · 화장대는 '통 수' 없음)
+  el('cu1').textContent=MOULDS[s.mould]||'';
+  el('cu2').textContent=(!s.ep_l&&!s.ep_r)?'EP 없음':((s.ep_l&&s.ep_r)?'양쪽 EP':(s.ep_l?'왼쪽 EP':'오른쪽 EP'))+' · '+(s.epb?'문 뒤':'문짝과 맞춤');
+  el('cu3').textContent=HANDLES[s.handle]||'';
+  el('cu4').textContent=SS?(((s.shoe||{}).float)?'띄움 '+(s.shoe||{}).fh:'바닥까지'):'';
+  el('cu5').textContent=el('cn').textContent;
+  el('cu6').textContent=VS?'화장대':(SEL+1)+'통을 고르는 중';
+  el('cs4').setAttribute('data-off',SS?'0':'1');el('cs5').setAttribute('data-off',VS?'1':'0');steps();}
+var OPEN=1;
+function steps(){var i,e;for(i=OPEN;i<=6;i++){e=el('cs'+i);if(e&&e.getAttribute('data-off')!='1'){OPEN=i;break;}}
+  var k=0;for(i=1;i<=6;i++){e=el('cs'+i);if(!e)continue;var vis=e.getAttribute('data-off')!='1';e.style.display=vis?'':'none';if(vis){k++;e.querySelector('.sth i').textContent=k;}e.className='step'+(i==OPEN&&vis?' open':'');}
+  // 통 그림은 통을 만지는 단계(통 수 · 통 안쪽 구성)를 펼쳤을 때만, 그 단계 안에 보인다 (상부장 · 하부장과 같다)
+  var pw=el('picwrap'),show=(OPEN==5||OPEN==6);
+  if(show){var bd=el('cs'+OPEN).querySelector('.bd');if(pw.parentNode!==bd)bd.insertBefore(pw,bd.firstChild);}
+  pw.style.display=show?'':'none';}
+function go(n){OPEN=n;steps();}
+function mouldPic(k){var o='<svg viewBox="0 0 150 90" width="134" height="80"><rect x="6" y="4" width="8" height="84" fill="#c9ccd2"/><rect x="6" y="4" width="138" height="6" fill="#c9ccd2"/>';
+  var top=k=='none'?13:(k=='in'?24:30);
+  o+='<rect x="14" y="'+top+'" width="92" height="'+(88-top)+'" fill="#fbfbf9" stroke="#5d6877"/>';
+  if(k=='in')o+='<rect x="86" y="11" width="16" height="13" fill="#e1dfd8" stroke="#5d6877"/>';
+  if(k=='surround')o+='<rect x="92" y="11" width="22" height="19" fill="#e1dfd8" stroke="#5d6877"/>';
+  var dt=k=='none'?12:(k=='in'?18:31);
+  o+='<rect x="108" y="'+dt+'" width="6" height="'+(88-dt)+'" fill="#1f64d6" fill-opacity="0.25" stroke="#1f64d6"/><text x="128" y="56" font-size="10" fill="#1f64d6" text-anchor="middle">문</text></svg>';return o;}
+function handPic(k){var o='<svg viewBox="0 0 150 90" width="134" height="80"><rect x="8" y="6" width="66" height="80" fill="#fbfbf9" stroke="#5d6877"/><rect x="76" y="6" width="66" height="80" fill="#fbfbf9" stroke="#5d6877"/>';
+  if(k=='ikea')o+='<rect x="66" y="34" width="7" height="20" rx="3.5" fill="#fff" stroke="#3a3f47" stroke-width="1.3"/><rect x="77" y="34" width="7" height="20" rx="3.5" fill="#fff" stroke="#3a3f47" stroke-width="1.3"/>';
+  else if(k=='f7717')o+='<rect x="64" y="31" width="9" height="26" rx="2.5" fill="#fff" stroke="#3a3f47" stroke-width="1.3"/><rect x="77" y="31" width="9" height="26" rx="2.5" fill="#fff" stroke="#3a3f47" stroke-width="1.3"/>';
+  else o+='<text x="75" y="50" font-size="11" fill="#7a8494" text-anchor="middle">손잡이 없이</text>';
+  return o+'</svg>';}
 var SENT=false;function mk(){if(SENT)return;SENT=true;sketchup.apply();setTimeout(function(){SENT=false;},1500);}
 document.addEventListener('keydown',function(e){if(e.target.tagName=='INPUT')return;if(e.key=='ArrowLeft'){sketchup.step(-1);e.preventDefault();}if(e.key=='ArrowRight'){sketchup.step(1);e.preventDefault();}if(e.key=='Enter'){e.preventDefault();if(!e.repeat)mk();}});
 el('ep_l').onchange=function(){send({ep_l:el('ep_l').checked?'1':'0'});};el('ep_r').onchange=function(){send({ep_r:el('ep_r').checked?'1':'0'});};
@@ -2398,6 +2451,7 @@ setState(#{state(tool).to_json});
         rescue StandardError
           {}
         end
+        Sketchup.write_default(DICT, 'ep_side', v['eps'].to_s) if %w[front back].include?(v['eps'].to_s)      # EP 를 문 뒤에 / 문짝과 맞춤 (모든 가구 공통 설정)
         if v['reset'].to_i == 1                                     # 초기화: 통 구성만 처음으로 (통 수 자동 · 반통 없음 · 통마다의 안쪽 구성 기본). 손잡이·몰딩·EP·띄움 같은 설정은 그대로
           if scope == 'vanity'
             Sketchup.write_default(DICT, 'vanity_mod', '{}')
