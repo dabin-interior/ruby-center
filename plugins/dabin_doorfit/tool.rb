@@ -778,9 +778,9 @@ module DabinDoorFit
     # 색이 없는 철물(도어클로저·경첩 등)에는 철물 색을 입혀 둔다 → 문 묶음에 색을 칠해도 철물은 그대로
     def self.lock_hardware(e)
       return if e.material
-      m = e.model.materials['다빈 문 철물']
+      m = e.model.materials['다빈 문 철물 Steel']
       unless m
-        m = e.model.materials.add('다빈 문 철물')
+        m = e.model.materials.add('다빈 문 철물 Steel')
         m.color = Sketchup::Color.new(206, 208, 211)
       end
       e.material = m
