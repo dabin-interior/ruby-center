@@ -311,6 +311,18 @@ module DabinProposal
     FURN_KIND = { 'lower' => '하부장', 'island' => '아일랜드', 'set' => '하부장', 'shoeset' => '붙박이장', 'closetset' => '붙박이장', 'vanityset' => '붙박이장', 'tallset' => '키큰장', 'upperset' => '상부장', 'upper' => '상부장', 'tall' => '키큰장', 'closet' => '붙박이장' }.freeze
 
     # 재질 → [이름, [r, g, b]] (가구 루비의 기본 재질이면 "기본색"이라고 적는다)
+    # 필름을 입힌 가구인가: 겉(문) 색이 필름 재질이면 업체가 새로 짠 가구가 아니라 있던 가구에 필름을 바르는 것 → 가구 쪽을 만들지 않고, 장면의 마감재(필름)에 적는다
+    def self.film_furn?(fu)
+      d = fu[:door]
+      d && other_finish?(d[0]) ? true : false
+    end
+
+    # 가구 마감재가 아닌 다른 마감재(필름 · 도배 · 페인트 · 타일)인가 — 이름이 "가구"로 시작하는 재질은 가구 마감재다
+    def self.other_finish?(name)
+      n = name.to_s.strip
+      !n.start_with?('가구') && %w[필름 도배 페인트 타일].include?(DabinProposal.finish(n)[0].to_s)
+    end
+
     def self.mat_info(m)
       return nil unless m
       nm = m.display_name.to_s
@@ -433,6 +445,40 @@ module DabinProposal
         lx = Geom::Vector3d.new(lx.x, lx.y, 0); ly = Geom::Vector3d.new(ly.x, ly.y, 0)
         next if lx.length.to_f < 1.0e-6 || ly.length.to_f < 1.0e-6
         lx.normalize!; ly.normalize!
+        # 보는 방향은 그 가전이 들어 있는 장(다리)의 앞→뒤 방향을 쓴다 (가전 묶음 자체의 방향을 쓰면 장을 옆에서 본 사진이 찍힐 수 있다)
+        own = legs.find do |g, ft|
+          begin
+            l = ft.inverse * pos
+            bb = g.definition.bounds
+            tol = 80.0 * MM
+            l.x >= bb.min.x - tol && l.x <= bb.max.x + tol && l.y >= bb.min.y - tol && l.y <= bb.max.y + tol
+          rescue StandardError
+            false
+          end
+        end
+        # 다리별 기록(legs)이 있는 장은 그 기록의 방향이 진짜 앞뒤다 (가구 사진을 찍을 때 쓰는 것과 같은 기준)
+        la = (JSON.parse(e.get_attribute('DabinFurniture', 'legs').to_s) rescue nil)
+        cand = (la.is_a?(Array) ? la : []).map do |lg|
+          next nil unless lg.is_a?(Hash) && lg['t'].is_a?(Array) && lg['t'].size == 16
+          tw = wt * Geom::Transformation.new(lg['t'])
+          l = (tw.inverse * pos rescue nil)
+          next nil unless l
+          len = lg['dim'].is_a?(Array) ? lg['dim'][0].to_f * MM : nil
+          [tw, l, len]
+        end.compact
+        unless cand.empty?
+          inside = cand.select { |_tw, l, len| len && len > 0 && l.x >= -100.0 * MM && l.x <= len + 100.0 * MM }
+          pick = (inside.empty? ? cand : inside).min_by { |_tw, l, _len| l.y.to_f.abs }
+          own = [nil, pick[0]]
+        end
+        if own
+          fy = own[1].yaxis; fy = Geom::Vector3d.new(fy.x, fy.y, 0)
+          if fy.length.to_f > 1.0e-6
+            fy.normalize!
+            ly = fy
+            lx = ly * Z_AXIS; lx.normalize!
+          end
+        end
         hw = 320.0 * MM
         b = Geom::Point3d.new(pos.x, pos.y, pos.z - 420.0 * MM)
         pts = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map { |i, j| Geom::Point3d.new(b.x + (lx.x * i + ly.x * j) * hw, b.y + (lx.y * i + ly.y * j) * hw, b.z) }
@@ -714,6 +760,13 @@ module DabinProposal
         nm ||= pr[0].to_s if pr && !pr[0].to_s.empty?
         plain = nm.to_s =~ /\A(바닥|벽|벽체|천장|천정|floor|wall|ceiling)[\s_\-\d]*\z/i      # 이름이 그냥 '바닥'·'벽'인 묶음은 물건이 아니라 면으로 적는다
         if !plain && (nm || big <= 4000.0)          # 물건(문·장·기구 등): 이름으로 한 줄
+          # 이름 없는 묶음: 무엇인지 알 수 있으면 그 이름으로 적는다 ('기존 그대로'만 두 번 적히지 않게) — 목공 벽은 '가벽', 얇고 높은 것은 '벽'
+          unless nm
+            thin = [b.width.to_f, b.depth.to_f].min / MM
+            nm = if e.attribute_dictionary('DabinWoodwork') || (e.layer && e.layer.name.to_s == '목공') then '가벽'
+                 elsif thin <= 400.0 && b.height.to_f / MM >= 1500.0 then '벽'
+                 end
+          end
           key = nm || '기존 그대로'
           extra[key] += 1
           epts[key] << (wt * b.center)
@@ -1119,7 +1172,11 @@ module DabinProposal
         title = FURN_KIND[k] if title.empty?
         out << { reuse: furn_reuse?(e), both: furn_both?(e), e: e, wt: wt, pid: e.persistent_id, kind: FURN_KIND[k], name: title,
                  door: mat_info(e.material || part_mat(e.definition.entities, /\A(?!.*(옆판|틈|찬넬|따냄|뒷판|선반)).*(문|서랍|도어)/, nil)),      # 겉에서 보이는 색 = 가구에 칠한 색 (속·목대 색은 적지 않는다)
-                 top: mat_info(part_mat(e.definition.entities, TOP_PART, e.material) || set_top_mat(e)), niche: (nc = niche_mat(e)), wood: (xm = extra_mats(e, e.material).reject { |q| nc && q[0] == nc[0] })[0], wood2: xm[1], items: items, specials: furn_specials(e, wt, items) }
+                 top: mat_info(part_mat(e.definition.entities, TOP_PART, e.material) || set_top_mat(e)), niche: (nc = niche_mat(e)), wood: nil, wood2: nil, items: items, specials: furn_specials(e, wt, items) }
+        # 포인트 색상: 오픈장 색 · 상판 색과 같은 재질은 다시 적지 않는다 (상판 색이 '상판 색상'과 '포인트 색상'에 두 번 적히지 않게)
+        lastf = out.last
+        xm = extra_mats(e, e.material).reject { |q| (nc && q[0] == nc[0]) || (lastf[:top] && q[0] == lastf[:top][0]) }
+        lastf[:wood] = xm[0]; lastf[:wood2] = xm[1]
         :stop
       end
       # 가구 안(오픈장·상부장 밑 등)에 넣은 간접등: 그 가구 쪽의 "들어가는 것"에도 적는다 (번호는 조명 배치도의 간접등 번호)
@@ -1153,11 +1210,34 @@ module DabinProposal
         end
       end
       # 가구에 직접 단 설명(설정창의 "이 가구에 설명 달기")도 특이사항으로: 단 자리 + 달 때 보던 방향
-      mine = Tags.list(model).select { |t| t['furn'] }
       fpids = out.map { |fu| fu[:pid] }
+      # 장면에서 단 설명도, 단 곳이 가구이면 그 가구의 특이사항으로 같이 넣는다 (가구 줄의 버튼으로 달지 않아도 정면 확대 사진이 붙게):
+      #   클릭한 것이 그 가구이거나, 단 자리가 그 가구 안(겉에서 30mm 안쪽까지)이면 그 가구 것으로 본다
+      on_furn = lambda do |t|
+        next nil if reuse_word?(t['text'].to_s) || skip_word?(t['text'].to_s)          # 재사용 · 미시공 표시는 가구 특이사항이 아니다
+        next t['pid'] if t['pid'] && fpids.include?(t['pid'])
+        q = Tags.pt(t['p'])
+        tol = 30.0 * MM
+        hit = out.find do |fu|
+          begin
+            l = fu[:wt].inverse * q
+            bb = fu[:e].definition.bounds
+            l.x >= bb.min.x - tol && l.x <= bb.max.x + tol && l.y >= bb.min.y - tol && l.y <= bb.max.y + tol && l.z >= bb.min.z - tol && l.z <= bb.max.z + tol
+          rescue StandardError
+            false
+          end
+        end
+        hit ? hit[:pid] : nil
+      end
+      own_of = {}
+      mine = Tags.list(model).select do |t|
+        o = t['furn'] ? Tags.owner(model, t, fpids) : on_furn.call(t)
+        own_of[t.object_id] = o
+        !o.nil?
+      end
       out.each do |fu|
         # 설명은 실제로 클릭한 가구의 것이다 (같은 이름의 가구가 둘일 때 다른 줄의 버튼으로 달았어도). 클릭한 것이 가구가 아니면 버튼을 누른 그 가구 것
-        mine.select { |t| Tags.owner(model, t, fpids) == fu[:pid] }.each do |t|
+        mine.select { |t| own_of[t.object_id] == fu[:pid] }.each do |t|
           break if fu[:specials].size >= 6
           q = Tags.pt(t['p'])
           # 핀을 붙인 쪽 면을 정면에서 똑바로 확대해서 본다: 가구의 앞·뒤·옆 네 방향 가운데, 붙일 때 보던 쪽에 가장 가까운 방향
@@ -1450,6 +1530,124 @@ module DabinProposal
         end
         it
       end
+    end
+
+    # 스위치 · 콘센트: 소스 보관함의 '스위치' 탭과 이름에 '콘센트'가 들어간 탭에서 넣은 것 → [[:sw/:oc, 제품 이름, 자리(모델 좌표), 구 수, []], …]
+    def self.elec(model)
+      out = []
+      walk(model.entities, Geom::Transformation.new, 0) do |e, wt|
+        src = (e.get_attribute('DabinLibrary', 'src') || e.definition.get_attribute('DabinLibrary', 'src')).to_s
+        next if src.empty?
+        tab, nm = src.split('/', 2)
+        kind = tab == '스위치' ? :sw : (tab.to_s.include?('콘센트') ? :oc : nil)
+        next :stop if kind.nil? || nm.to_s.empty?
+        g = nm[/(\d+)\s*구/, 1].to_i
+        names = []
+        if kind == :sw
+          g = [[g, 1].max, 6].min
+        end
+        out << [kind, nm.to_s, wt * e.definition.bounds.center, g, names]
+        :stop
+      end
+      return out if out.empty?
+      hb = Make.visible_bounds(model)          # 집 밖 멀리 떨어져 있는 것은 뺀다 (조명과 같은 기준)
+      pad = 1000.0 * MM
+      out.select do |l|
+        q = l[2]
+        q.x >= hb.min.x - pad && q.x <= hb.max.x + pad && q.y >= hb.min.y - pad && q.y <= hb.max.y + pad && q.z >= hb.min.z - pad && q.z <= hb.max.z + pad
+      end
+    rescue StandardError => e
+      DabinProposal.log("스위치·콘센트 읽기 오류: #{e.class}: #{e.message}")
+      []
+    end
+
+    # 글자 폭 어림(mm): 한글은 글자 크기만큼, 영문·숫자는 그 절반쯤
+    def self.text_mm(t, fs)
+      t.to_s.each_char.sum { |c| c == ' ' ? fs * 0.3 : (c.ord > 0x2e80 ? fs * 0.97 : fs * 0.58) }
+    end
+
+    ELEC_W = 255.0 unless const_defined?(:ELEC_W)          # 스위치·콘센트 쪽의 평면도 그림 너비(mm)
+
+    # 스위치 쪽·콘센트 쪽에 찍을 표시와 그 옆 글 자리 (평면도 그림 안의 자리 0..1, 글은 서로 겹치지 않게 비켜 놓는다)
+    #   → { 'sw' => [{x,y,g,names,side,lx,ly,ln}], 'oc' => [{x,y,text,side,lx,ly,ln}], 'sum' => {'sw','oc'}, 'prod' => {'sw','oc'} }
+    def self.elec_marks(list, geo)
+      ctr, right, upv, gw, gh = geo
+      fxy = lambda { |q| v = q - ctr; [(v % right) / gw + 0.5, 0.5 - (v % upv) / gh] }
+      mw = ELEC_W
+      mh = ELEC_W * gh / gw
+      sw = list.select { |l| l[0] == :sw }.map do |l|
+        x, y = fxy.call(l[2])
+        txt = "#{l[3]}구 스위치"
+        { 'x' => x, 'y' => y, 'g' => l[3], 'text' => txt, :w => text_mm(txt, 2.9) + 4.2, :h => 5.4, :mw => 2.5, :mh => 2.5 }
+      end
+      ocs = []
+      list.select { |l| l[0] == :oc }.each do |l|          # 평면도에서 같은 자리(위아래로 겹치거나 바로 옆)는 한 표시로 모은다
+        c = ocs.find { |o| o.any? { |m| Math.hypot(m[2].x - l[2].x, m[2].y - l[2].y) < 200.0 * MM } }
+        c ? c << l : ocs << [l]
+      end
+      oc = ocs.map do |grp|
+        x, y = fxy.call(Geom::Point3d.new(grp.sum { |m| m[2].x } / grp.size, grp.sum { |m| m[2].y } / grp.size, grp[0][2].z))
+        cnt = Hash.new(0)
+        grp.each { |m| cnt[m[3]] += 1 }
+        txt = cnt.keys.sort.reverse.map { |g| (g > 0 ? "#{g}구 콘센트" : '콘센트') + (cnt[g] > 1 ? " ×#{cnt[g]}" : '') }.join(' + ')
+        zs = grp.map { |m| m[2].z }
+        txt += ' (위·아래)' if grp.size > 1 && (zs.max - zs.min) > 150.0 * MM
+        { 'x' => x, 'y' => y, 'text' => txt, :w => text_mm(txt, 2.9) + 4.2, :h => 5.4, :mw => 2.5, :mh => 2.5 }
+      end
+      [sw, oc].each { |its| elec_place(its, mw, mh) }
+      gs = Hash.new(0)
+      list.select { |l| l[0] == :sw }.each { |l| gs[l[3]] += 1 }
+      og = Hash.new(0)
+      list.select { |l| l[0] == :oc }.each { |l| og[l[3]] += 1 }
+      prod = lambda { |k| list.select { |l| l[0] == k }.map { |l| l[1].sub(/\s*\d+\s*구/, '').gsub(/\s+/, ' ').strip }.uniq.first(4) }
+      { 'sw' => sw.map { |h| h.reject { |k, _| k.is_a?(Symbol) } }, 'oc' => oc.map { |h| h.reject { |k, _| k.is_a?(Symbol) } },
+        'sum' => { 'sw' => "스위치 #{gs.values.sum}개 (#{gs.keys.sort.map { |g| "#{g}구 #{gs[g]}" }.join(' · ')})",
+                   'oc' => "콘센트 #{og.keys.sort_by { |g| g > 0 ? g : 99 }.map { |g| "#{g > 0 ? "#{g}구" : '기타'} #{og[g]}개" }.join(' · ')}" },
+        'prod' => { 'sw' => prod.call(:sw), 'oc' => prod.call(:oc) } }
+    rescue StandardError => e
+      DabinProposal.log("스위치·콘센트 자리 오류: #{e.class}: #{e.message}")
+      { 'sw' => [], 'oc' => [], 'sum' => {}, 'prod' => {} }
+    end
+
+    # 표시 옆에 글 상자를 놓는다: 바로 옆(오른쪽 → 왼쪽)부터 보고, 다른 글·표시와 겹치면 위아래·바깥으로 조금씩 비켜 놓는다. 비켜 놓은 글은 가는 선으로 표시와 잇는다
+    def self.elec_place(its, mw, mh)
+      hit = lambda { |a, b| a[0] < b[2] && b[0] < a[2] && a[1] < b[3] && b[1] < a[3] }
+      mk = its.map { |h| mx = h['x'] * mw; my = h['y'] * mh; [mx - h[:mw], my - h[:mh], mx + h[:mw], my + h[:mh]] }
+      placed = []
+      order = (0...its.size).sort_by { |i| [its[i]['y'], its[i]['x']] }
+      order.each do |i|
+        h = its[i]
+        next if h[:w] <= 0.0
+        mx = h['x'] * mw; my = h['y'] * mh
+        best = nil
+        catch(:done) do
+          [0.0, 5.0, 10.0, 16.0].each do |out|
+            (0..10).each do |k|
+              (k.zero? ? [0.0] : [k * 3.2, -k * 3.2]).each do |dy|
+                %w[r l].each do |sd|
+                  lx = sd == 'r' ? mx + h[:mw] + 1.2 + out : mx - h[:mw] - 1.2 - out - h[:w]
+                  ly = my - h[:h] / 2.0 + dy
+                  r = [lx, ly, lx + h[:w], ly + h[:h]]
+                  next if r[0] < 0.5 || r[1] < 0.5 || r[2] > mw - 0.5 || r[3] > mh - 0.5
+                  bad = placed.count { |q| hit.call(r, [q[0] - 0.6, q[1] - 0.6, q[2] + 0.6, q[3] + 0.6]) } + mk.each_with_index.count { |q, j| j != i && hit.call(r, q) }
+                  best = [bad, sd, r] if best.nil? || bad < best[0]
+                  throw :done if bad.zero?
+                end
+              end
+            end
+          end
+        end
+        best ||= [0, 'r', [mx + h[:mw] + 1.2, my - h[:h] / 2.0, mx + h[:mw] + 1.2 + h[:w], my + h[:h] / 2.0]]
+        _, sd, r = best
+        placed << r
+        px = [[mx, r[0]].max, r[2]].min
+        py = [[my, r[1]].max, r[3]].min
+        h['side'] = sd
+        h['lx'] = ((sd == 'r' ? r[0] : r[2]) / mw).round(4)          # 오른쪽 글은 왼쪽 끝, 왼쪽 글은 오른쪽 끝 자리
+        h['ly'] = (r[1] / mh).round(4)
+        h['ln'] = [h['x'], h['y'], px / mw, py / mh].map { |v| v.round(4) }
+      end
+      its.each { |h| h['x'] = h['x'].round(4); h['y'] = h['y'].round(4) }
     end
 
     # 조명 수량표: [[종류, 이름, 개수, 색 이름, rgb, 길이 합(mm, 간접등만), 색온도], …] — 같은 제품이라도 색온도가 다르면 줄을 나눈다
@@ -1968,9 +2166,23 @@ module DabinProposal
             fin_rgb[key] ||= [203, 218, 226]
             next
           end
+          film = lambda { |m| m && other_finish?(m.display_name.to_s) }
+          if owner && owner[1][0] == '가구' && !film.call(mat) && owner[0].respond_to?(:material) && film.call(owner[0].material)
+            next          # 필름을 입힌 가구의 속(선반 · 통 안쪽 색): 제품으로도 마감재로도 적지 않는다
+          end
+          if owner && owner[1][0] == '가구' && film.call(mat)          # 필름을 입힌 가구: 제품(가구)이 아니라 필름 마감으로 적는다
+            fn = owner[1][1].to_s.sub(/\s*#\d+\z/, '').sub(/\s*(?:\d+(?:\.\d+)?(?:\s*[×xX+]\s*\d+(?:\.\d+)?)+|\d{3,}(?:\.\d+)?)\s*(?:mm)?\s*\z/, '').strip
+            fn = '가구' if fn.empty? || fn =~ NO_NAME
+            key = [fn, mat.display_name.to_s]
+            fin[key] += 1
+            c = mat.color
+            fin_rgb[key] ||= [c.red, c.green, c.blue]
+            next
+          end
           if owner
             prod[owner[0].entityID] = owner[1]
-            if mat && %w[문 몰딩].include?(owner[1][0]) && mat.alpha.to_f > 0.98 && mat.display_name.to_s !~ /glass|유리|mirror|거울/i
+            if mat && %w[문 몰딩].include?(owner[1][0]) && mat.alpha.to_f > 0.98 && mat.display_name.to_s !~ /glass|유리|mirror|거울/i &&
+               mat.display_name.to_s !~ /가스켓|gasket|고무|모헤어|rubber/i          # 문 · 중문의 가스켓(고무 패킹) 색은 마감재가 아니다 → 적지 않는다
               jm = [owner[0], (owner[0].respond_to?(:definition) ? owner[0].definition : nil)].compact.any? { |x| x.attribute_dictionary('DabinJungmun') } ||
                    (owner[0].respond_to?(:name) && owner[0].name.to_s.include?('중문'))
               bb = !jm && owner[1][0] == '몰딩' && path[0...-1].any? { |x| x.respond_to?(:get_attribute) && (x.get_attribute('DabinBaseboard', 'base') || x.get_attribute('DabinBaseboard', 'run').to_s == 'base' || x.name.to_s.include?('걸레받이')) }
@@ -2028,6 +2240,20 @@ module DabinProposal
           surf = if z.abs < 0.5 then '벽'
                  else ray[1].z < 0 ? '바닥' : '천장'
                  end
+          # 타일 루비가 만든 인조대리석: 젠다이 위 상판('인조대리석 상판 | 20T' 묶음)은 '젠다이', 욕실 문턱('욕실 문턱' 묶음)은 '욕실 문턱' 한 줄로 적는다 (윗면 · 앞면을 바닥 · 벽으로 나눠 적지 않는다)
+          path[0...-1].each do |e|
+            next unless e.is_a?(Sketchup::Group)
+            gnm = e.name.to_s
+            if gnm.include?('인조대리석 상판') then surf = '젠다이'
+            elsif gnm.include?('욕실 문턱') then surf = '욕실 문턱'
+            end
+          end
+          # 목공으로 세운 벽(가벽 · 반매립 벽)의 윗면 · 밑면은 바닥 · 천장이 아니라 그 벽의 일부다 → '벽'으로 적는다 (낮은 가벽의 윗면이 '바닥'으로 적히지 않게)
+          if surf == '바닥' || surf == '천장'
+            wood = (face.layer && face.layer.name.to_s == '목공') ||
+                   path[0...-1].any? { |e| (e.is_a?(Sketchup::Group) || e.is_a?(Sketchup::ComponentInstance)) && (e.attribute_dictionary('DabinWoodwork') || (e.layer && e.layer.name.to_s == '목공')) }
+            surf = '벽' if wood
+          end
           key = [surf, mat.display_name.to_s]
           fin[key] += 1
           pos[[:f, key[0], key[1]]] << uv if reuse_mat?(mat) || skip_mat?(mat) || work_mat?(mat)
@@ -2089,6 +2315,17 @@ module DabinProposal
       t['furn']
     end
 
+    # 가구 쪽에만 넣을 설명인가: 가구 줄의 버튼으로 단 설명이라도, 그 가구가 필름 등을 입힌 기존 가구라서 가구 쪽이 없으면 장면 쪽에 적는다
+    def self.furn_only?(model, t)
+      return false unless t['furn']
+      e = model.find_entity_by_persistent_id(owner(model, t).to_i)
+      return true unless e && e.valid? && e.respond_to?(:definition)
+      m = e.material || Read.part_mat(e.definition.entities, /\A(?!.*(옆판|틈|찬넬|따냄|뒷판|선반)).*(문|서랍|도어)/, nil)
+      !(m && Read.other_finish?(m.display_name.to_s))
+    rescue StandardError
+      true
+    end
+
     # 지금 화면(16:9 로 찍을 때)에서 이 설명 자리가 보이는가 → 보이면 [가로 0..1, 세로 0..1]
     def self.seen(model, view, tag)
       cam = view.camera
@@ -2131,7 +2368,7 @@ module DabinProposal
       list(model).map do |t|
         at = []
         own = t['zone'].to_s.empty? ? nil : model.pages.find { |pg| pg.name.to_s == t['zone'].to_s }
-        if t['furn']          # 가구에 단 설명: 그 가구 쪽에만 들어간다
+        if furn_only?(model, t)          # 가구에 단 설명: 그 가구 쪽에만 들어간다
           at = []
         elsif own          # 장면을 골라서 단 설명은 그 장면에만 붙는다 (사진에 안 보이면 번호만 안 찍힌다)
           xy = own.use_camera? ? seen_from(model, own.camera, t) : nil
@@ -2145,7 +2382,7 @@ module DabinProposal
         end
         f = t['id'] ? shot_path(t) : nil
         img = f && File.exist?(f) ? 'file:///' + f.tr('\\', '/').gsub('%', '%25').gsub(' ', '%20').gsub('#', '%23') + "?#{File.mtime(f).to_i}" : nil
-        { 'text' => t['text'].to_s, 'at' => at, 'img' => img, 'furn' => owner(model, t) }
+        { 'text' => t['text'].to_s, 'at' => at, 'img' => img, 'furn' => (furn_only?(model, t) ? owner(model, t) : nil) }
       end
     rescue StandardError => e
       DabinProposal.log("설명 미리보기 오류: #{e.class}: #{e.message}")
@@ -2310,6 +2547,29 @@ module DabinProposal
           view.camera = back
         rescue StandardError => er
           DabinProposal.log("장면 저장 뒤 화면 되돌리기 오류: #{er.class}: #{er.message}")
+        end
+        # 저장 직후 스케치업이 화면을 방금 저장한 장면(넓은 시야각)으로 다시 넘겨 버리는 경우가 있어, 잠깐 뒤에 한 번 더 본다:
+        #   화면이 저장한 장면에 가 있거나 시야각만 장면 것으로 남아 있으면 저장 전 화면으로 되돌린다 (그사이 직접 화면을 움직였으면 건드리지 않는다)
+        if ok
+          snames = ["#{name} #{n}", "#{name} #{n}-2"]
+          UI.start_timer(0.6, false) do
+            begin
+              e0, t0, u0, per, fov0, hgt0 = keep
+              c = view.camera
+              at_scene = snames.map { |q| view.model.pages[q] }.compact.any? { |pg| pg.camera.eye.distance(c.eye).to_f < 1.0 * MM }
+              fov_left = per && c.perspective? && fov0 && (c.fov.to_f - fov0.to_f).abs > 0.2 && c.eye.distance(e0).to_f < 1.0 * MM
+              DabinProposal.log("장면 저장 뒤 화면: 시야각 #{c.perspective? ? c.fov.round(1) : '-'} (저장 전 #{fov0 ? fov0.round(1) : '-'})#{at_scene ? ' · 장면에 가 있음' : ''}#{fov_left ? ' · 시야각만 남음' : ''}")
+              if at_scene || fov_left
+                back = Sketchup::Camera.new(e0, t0, u0)
+                back.perspective = per
+                per ? (back.fov = fov0 if fov0) : (back.height = hgt0 if hgt0)
+                view.camera = back
+                view.invalidate
+              end
+            rescue StandardError => er
+              DabinProposal.log("장면 저장 뒤 화면 다시 보기 오류: #{er.class}: #{er.message}")
+            end
+          end
         end
         @pts = []
         say
@@ -2772,7 +3032,8 @@ module DabinProposal
         "#{File.basename(model.path.to_s)}|#{pg.name}|#{(c.eye.to_a + c.target.to_a).map { |v| v.round(1) }.join(',')}|#{c.perspective? ? c.fov.round(1) : c.height.round(1)}".unpack('U*').inject(7) { |h, ch| (h * 131 + ch) % 2_147_483_647 }.to_s(36)
       end
       # 지난번에 찍은 뒤로 모델이 그대로면(장면 · 태그 켜짐도 그대로) 다시 찍지 않고 그때 것을 그대로 쓴다
-      state = [pages.map { |pg| zkey.call(pg) }, state_sig(model)]
+      # 루비 코드가 바뀌었으면(읽는 방식이 달라졌을 수 있으니) 그때 것을 쓰지 않고 다시 읽는다
+      state = [pages.map { |pg| zkey.call(pg) }, state_sig(model), (File.mtime(__FILE__).to_i rescue 0)]
       ready = @zq_ready
       @zq_ready = false
       if (fresh || ready) && !force && @zq_keep && @zq_keep[0] == state && @zq_keep[1].values.all? { |f| File.exist?(f) }
@@ -3008,8 +3269,16 @@ module DabinProposal
         v = (sp[:c] + shift) - ctr
         { 'ix' => ((v % right) / gw + 0.5).round(4), 'iy' => (0.5 - (v % upv) / gh).round(4) }
       else
-        { 'poly' => sp[:pts].map { |q| topxy.call(q) }, 'to' => topxy.call(sp[:c].offset(sp[:dir].reverse, sp[:dep] / 2.0 + 50.0 * MM)),
-          'from' => topxy.call(sp[:c].offset(sp[:dir].reverse, sp[:dep] / 2.0 + 420.0 * MM)) }
+        h = { 'poly' => sp[:pts].map { |q| topxy.call(q) }, 'to' => topxy.call(sp[:c].offset(sp[:dir].reverse, sp[:dep] / 2.0 + 50.0 * MM)),
+              'from' => topxy.call(sp[:c].offset(sp[:dir].reverse, sp[:dep] / 2.0 + 420.0 * MM)) }
+        # '위에서 본 모습'을 넣지 않으므로, 자동으로 찾은 특이사항(식기세척기 자리 등)도 사선 사진 위에 글자를 찍는다: 그 자리의 앞면 가운데
+        if isogeo.is_a?(Array) && isogeo[0]
+          ctr, right, upv, gw, gh = isogeo
+          v = (sp[:c].offset(sp[:dir].reverse, sp[:dep] / 2.0) + shift) - ctr
+          h['ix'] = ((v % right) / gw + 0.5).round(4)
+          h['iy'] = (0.5 - (v % upv) / gh).round(4)
+        end
+        h
       end
     end
 
@@ -3047,7 +3316,7 @@ module DabinProposal
           tops = Read.set_top(fu[:e])
           inner = inner?(model, fu)
           glassy = fu[:kind] == '중문' && fu[:glass] ? true : false
-          sig = "v18#{fu[:both] ? 'b' : ''}#{inner ? 'i' : ''}#{glassy ? 'g' : ''}#{fu[:jdir] ? 'j' : ''}#{look.call(fu[:e])}|#{look.call(tops)}|#{(fu[:mates] || []).map { |mt| look.call(mt[:e]) }.join(',')}|#{[fu[:door], fu[:top], fu[:niche], fu[:wood], fu[:wood2]].map { |q| q ? "#{q[0]}#{q[1].join('.')}" : '' }.join('/')}|#{fu[:both] ? 'b' : ''}|#{(fu[:mates] || []).map { |mt| "#{mt[:e].persistent_id}:#{mt[:e].definition.guid}" }.join(',')}|#{File.basename(model.path.to_s)}|#{fu[:pid]}|#{fu[:e].definition.guid}|#{fu[:items].size}|#{(fu[:specials] || []).size}|#{fu[:back] ? fu[:back].to_a.map { |v| v.round(1) }.join(',') : ''}|#{(fu[:specials] || []).map { |sp| (sp[:c].to_a + sp[:dir].to_a).map { |v| v.round(1) }.join(',') }.join(';')}|v8"
+          sig = "v24#{fu[:both] ? 'b' : ''}#{inner ? 'i' : ''}#{glassy ? 'g' : ''}#{fu[:jdir] ? 'j' : ''}#{look.call(fu[:e])}|#{look.call(tops)}|#{(fu[:mates] || []).map { |mt| look.call(mt[:e]) }.join(',')}|#{[fu[:door], fu[:top], fu[:niche], fu[:wood], fu[:wood2]].map { |q| q ? "#{q[0]}#{q[1].join('.')}" : '' }.join('/')}|#{fu[:both] ? 'b' : ''}|#{(fu[:mates] || []).map { |mt| "#{mt[:e].persistent_id}:#{mt[:e].definition.guid}" }.join(',')}|#{File.basename(model.path.to_s)}|#{fu[:pid]}|#{fu[:e].definition.guid}|#{fu[:items].size}|#{(fu[:specials] || []).size}|#{fu[:back] ? fu[:back].to_a.map { |v| v.round(1) }.join(',') : ''}|#{(fu[:specials] || []).map { |sp| (sp[:c].to_a + sp[:dir].to_a).map { |v| v.round(1) }.join(',') }.join(';')}|v8"
           key = sig.unpack('U*').inject(7) { |h, c| (h * 131 + c) % 2_147_483_647 }.to_s(36)
           fa = File.join(dir, "#{key}_a.png"); fb = File.join(dir, "#{key}_b.png"); fj = File.join(dir, "#{key}.json")
           fa2 = File.join(dir, "#{key}_a2.png")
@@ -3284,9 +3553,10 @@ module DabinProposal
       data = { 'company' => DabinProposal.company, 'client' => info['client'].to_s, 'addr' => info['addr'].to_s, 'period' => info['period'].to_s,
                'date' => Time.now.strftime('%Y-%m-%d'), 'zones' => [] }
       all_lights = []
+      all_elec = []
       geo = nil
       idx = 0
-      tags = Tags.list(model).reject { |t| t['furn'] }
+      tags = Tags.list(model).reject { |t| Tags.furn_only?(model, t) }
       used = {}
       tno = 0
       temps = []
@@ -3314,6 +3584,7 @@ module DabinProposal
       steps << ['조명 읽기 · 천장 끄기', lambda do
         model.options['PageOptions']['TransitionTime'] = 0.0
         all_lights = Read.lights(model)
+        all_elec = Read.elec(model)
         model.layers.each { |l| l.visible = false if l.visible? && l.name.to_s.include?('천장') }     # 천장만 끈다 (조명은 그대로 보인다)
         bb = visible_bounds(model)
         cam, ctr, right, upv, gw, gh = fit_tight(model, bb, Geom::Vector3d.new(0, 0, -1), Geom::Vector3d.new(0, 1, 0), ASP)
@@ -3330,6 +3601,7 @@ module DabinProposal
         data['iso'] = 'iso.png'
         items = Read.light_marks(all_lights, geo)
         data['reusef'] = Read.reuse_marks(reusef, geo, model)
+        data['elec'] = Read.elec_marks(all_elec, geo)
         data['lights'] = { 'items' => items, 'table' => Read.light_table(all_lights) }
         data['lights']['shots'] = []
         st[:layers].each { |l, v| l.visible = v if l.valid? && l.visible? != v }      # 태그를 원래대로
@@ -3439,9 +3711,11 @@ module DabinProposal
       # 가구마다 한 쪽: 그 가구만 집 위 허공에 잠깐 복사해 놓고 ① 비스듬히 본 모습 ② 위에서 본 모습(들어간 것의 자리에 번호)을 찍는다
       data['furn'] = []
       codes = info['codes'].is_a?(Hash) ? info['codes'] : {}
+      DabinProposal.log('제안서 만들기: 가구 읽기')          # (점검용 기록)
       allf = info['furn'] == false ? [] : Read.furniture(model)
+      DabinProposal.log("제안서 만들기: 가구 #{allf.size}개")          # (점검용 기록)
       allf.each { |fu| reusef << fu if fu[:reuse] }
-      allf.reject { |fu| fu[:reuse] }.each_with_index do |fu, fi|
+      allf.reject { |fu| fu[:reuse] || Read.film_furn?(fu) }.each_with_index do |fu, fi|
         fd = { 'pid' => fu[:pid], 'note' => ((JSON.parse(model.get_attribute(DICT, 'fnotes', '{}').to_s) rescue {})[fu[:pid].to_s]).to_s, 'kind' => fu[:kind], 'name' => fu[:name], 'door' => fu[:door], 'top' => fu[:top], 'glass' => fu[:glass], 'niche' => fu[:niche], 'wood' => fu[:wood], 'wood2' => fu[:wood2], 'finx' => fu[:finx], 'items' => [] }
         shift = nil; topgeo = nil; isogeo = nil          # (isogeo 도 여기서 먼저 만들어 둬야 '따로 놓기'에서 넣은 값이 '캡처'까지 이어진다)
         insitu = false
@@ -3704,6 +3978,10 @@ module DabinProposal
           fins << { 'surf' => surf, 'kind' => '', 'name' => mname, 'rgb' => vis[:rgb][[surf, mname]] }
         end
       end
+      # 표의 순서: 종류별로 모아서(타일 → 석재 → 도배 → 마루 · 장판 → 페인트 → 필름 → 나머지), 같은 종류 안에서는 벽 → 바닥 → 천장 → 나머지. 같은 자리끼리는 많이 보이는 것부터 (원래 순서)
+      ko = %w[타일 석재 도배 마루 장판 페인트 필름 목재 유리 거울]
+      so = %w[벽 바닥 천장]
+      fins = fins.each_with_index.sort_by { |f, i| [ko.index(f['kind'].to_s) || ko.size, so.index(f['surf'].to_s) || so.size, i] }.map(&:first)
       [fins, reuse]
     end
 
@@ -3875,7 +4153,9 @@ module DabinProposal
       pmw = sps.empty? ? 100 : (sps.size <= 2 ? 72 : 52)          # 오른쪽 칸에 다른 것이 많으면 작게
       # 오른쪽 칸(높이 160)이 넘칠 때만: 특이사항을 왼쪽 아래로 옮긴다 — 사진이 두 장(앞·뒤)인 쪽은 '위에서 본 모습' 밑에 한 줄로,
       #   사진이 한 장인 쪽은 '위에서 본 모습'을 줄이고 그 옆에. 그래도 넘치면 위치 그림을 줄이고, 그래도 안 되면 위치를 뺀다
-      has_pm = pm.is_a?(Hash) && pm['polys'].is_a?(Array) && !d['plan'].to_s.empty?
+      pm_ok = pm.is_a?(Hash) && pm['polys'].is_a?(Array) && !d['plan'].to_s.empty?
+      left_pm = pm_ok && !(f['kind'] == '중문' || f['iso2cap'])          # 위치 그림은 왼쪽 아래(사선 사진 밑)에 넣는다. 붙박이장(내부 구성)·중문은 오른쪽 칸 그대로
+      has_pm = pm_ok && !left_pm
       spmode = nil
       lay = Html.furn_layout(fin.scan('<tr>').size, sps.size, (f['fxs'] || []).size, f['note'].to_s, has_pm, pmw,
                              f['kind'] == '중문' || f['iso2cap'] ? nil : (f['iso2'] ? :pair : :single))
@@ -3895,11 +4175,17 @@ module DabinProposal
              else
                ''
              end
+      pml = if left_pm
+              polys = pm['polys'].map { |poly| %(<polygon points="#{poly.map { |x, y| "#{(x.to_f * 100).round(2)},#{(y.to_f * 100).round(2)}" }.join(' ')}" class="pmk"/>) }.join
+              %(<div style="#{spmode == :single ? 'width:96mm;flex:none' : 'width:112mm;margin-top:3mm'}"><h2 class="pmh" style="margin-top:0">위치 <small>평면도에서 이 가구의 자리</small></h2><div class="pm"><img src="#{e(d['plan'])}"><svg viewBox="0 0 100 100" preserveAspectRatio="none">#{polys}</svg><i class="pmr" style="left:#{(pm['x'].to_f * 100).round(2)}%;top:#{(pm['y'].to_f * 100).round(2)}%"></i></div></div>)
+            else
+              ''
+            end
       rows = its.map { |t| %(<tr><td class="g"><b class="nb">#{t['no']}</b>#{e(t['type'])}</td><td>#{e(t['name'])}</td><td>#{t['code'].to_s.strip.empty? ? '<span class="un">—</span>' : e(t['code'])}</td></tr>) }.join
       <<-PAGE
 <div class="page">#{head(d, "가구 · #{f['name']}", no, total)}
 <div class="body"><div class="left">#{f['iso2'] && !f['iso2cap'] ? %(<div class="fa2"><div class="fa"><span class="cap2">#{f['iso2cap'] ? '문을 닫은 모습' : '앞에서 본 모습'}</span><img src="#{e(f['iso'])}">#{iletters}</div><div class="fa"><span class="cap2">#{e(f['iso2cap'] || '뒤에서 본 모습')}</span><img src="#{e(f['iso2'])}"></div></div>) : %(<div class="fa"><img src="#{e(f['iso'])}">#{iletters}</div>)}
-#{f['iso2cap'] ? %(<div class="fa" style="width:118mm;margin-top:3mm"><span class="cap2">#{e(f['iso2cap'])}</span><img src="#{e(f['iso2'])}"></div>) : (f['kind'] == '중문' ? '' : %(#{spmode == :single ? '<div style="display:flex;gap:3mm;margin-top:4mm;align-items:flex-start">' : ''}<div class="fb"#{spmode == :single ? ' style="width:96mm;margin:0;flex:none"' : ''}><span class="cap2">위에서 본 모습#{(f['rearz'] || []).empty? ? '' : ' · 빗금 = 뒤쪽(거실 쪽)에서 쓰는 자리'}</span><img src="#{e(f['topimg'])}">#{svg}#{letters}</div>#{spmode == :single ? "#{spl}</div>" : (spmode == :pair ? spl : '')}))}</div>
+#{f['iso2cap'] ? %(<div class="fa" style="width:118mm;margin-top:3mm"><span class="cap2">#{e(f['iso2cap'])}</span><img src="#{e(f['iso2'])}"></div>) : (f['kind'] == '중문' ? '' : %(#{spmode == :single ? '<div style="display:flex;gap:3mm;margin-top:4mm;align-items:flex-start">' : ''}#{pml}#{spmode == :single ? "#{spl}</div>" : (spmode == :pair ? spl : '')}))}</div>
 <div class="right">
 #{fin.empty? ? '' : %(<h2>마감</h2><table><tr><th>구분</th><th>자재명</th><th>색</th></tr>#{fin}</table>)}
 #{spc.empty? ? '' : %(<h2 class="sp2">특이사항 <small>사진의 같은 글자 자리를 가까이서 본 모습</small></h2><div class="sps">#{spc}</div>)}
@@ -4005,6 +4291,28 @@ module DabinProposal
       zones
     end
 
+    # 스위치 쪽 · 콘센트 쪽: 평면도를 한 장 가득 키우고, 표시 바로 옆에 글을 붙인다 (스위치 = 구마다 켜는 조명, 콘센트 = 몇 구)
+    def self.elec_page(d, title, its, el, no, total)
+      sw = title == '스위치'
+      col = sw ? '#1f66d1' : '#e8862b'
+      pc = lambda { |v| (v.to_f * 100).round(2) }
+      lines = its.select { |h| h['ln'] }.map { |h| a = h['ln']; %(<line x1="#{pc.call(a[0])}" y1="#{pc.call(a[1])}" x2="#{pc.call(a[2])}" y2="#{pc.call(a[3])}" stroke="#{col}" style="stroke-width:.3mm"/>) }.join
+      marks = its.map do |h|
+        m = %(<b style="position:absolute;left:#{pc.call(h['x'])}%;top:#{pc.call(h['y'])}%;width:4.6mm;height:4.6mm;margin:-2.3mm 0 0 -2.3mm;border-radius:50%;background:#{col};box-shadow:0 0 0 .3mm #fff"></b>)
+        next m unless h['lx']
+        body = %(<b>#{e(h['text'])}</b>)
+        pos = h['side'] == 'l' ? "right:#{(100 - pc.call(h['lx'])).round(2)}%" : "left:#{pc.call(h['lx'])}%"
+        m + %(<span style="position:absolute;#{pos};top:#{pc.call(h['ly'])}%;white-space:nowrap;background:#fff;border:.3mm solid #{col};border-radius:1.2mm;padding:.25mm 1.6mm;font-size:2.9mm;line-height:4.35mm;color:#{sw ? '#173f85' : '#7a4a12'}">#{body}</span>)
+      end.join
+      prod = ((el['prod'] || {})[sw ? 'sw' : 'oc'] || []).map { |t| e(t) }.join(' · ')
+      leg = (sw ? '파란 원 = 스위치' : '주황 원 = 콘센트 · 한 자리에 여러 개면 한 줄에 같이 적음') + ' &nbsp;|&nbsp; ' + e((el['sum'] || {})[sw ? 'sw' : 'oc'].to_s) + (prod.empty? ? '' : ' &nbsp;|&nbsp; ' + prod)
+      <<-PAGE
+<div class="page">#{head(d, title, no, total)}
+<div class="lmap" style="width:#{Read::ELEC_W.round}mm;margin:4mm auto 0;border:none"><img src="#{e(d['plan'])}" style="opacity:.45"><svg class="cv2" viewBox="0 0 100 100" preserveAspectRatio="none">#{lines}</svg>#{marks}</div>
+<p style="position:absolute;left:11mm;right:11mm;bottom:12.5mm;margin:0;font-size:3mm;color:#4c5562;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">#{leg}</p>#{foot(d, no, total)}</div>
+      PAGE
+    end
+
     def self.build(d)
       zones = fold_zones(d['zones'] || [])
       furns = d['furn'] || []
@@ -4012,7 +4320,10 @@ module DabinProposal
       rfs = d['reusef'] || []
       woods = d['wood'] || []
       wn = woods.empty? ? 0 : wood_count(woods)          # 목공 쪽 수 (작업마다 한 쪽 + 단열 한 쪽)
-      total = 4 + zones.size + furns.size + wn + (rfs.empty? ? 0 : 1) + (appls.empty? ? 0 : 1)
+      el = d['elec'].is_a?(Hash) ? d['elec'] : {}
+      esw = el['sw'] || []
+      eoc = el['oc'] || []
+      total = 4 + zones.size + furns.size + wn + (rfs.empty? ? 0 : 1) + (esw.empty? ? 0 : 1) + (eoc.empty? ? 0 : 1) + (appls.empty? ? 0 : 1)
       lt = d['lights'] || { 'items' => [], 'table' => [] }
       dots = lt['items'].reject { |it| it['x1'] }.map do |it|
         col = (LIGHT[it['kind']] || ['조명', '#e8532b'])[1]
@@ -4064,6 +4375,9 @@ module DabinProposal
 <div class="right slim"><h2 class="re" style="margin-top:0">재사용 항목</h2><table><tr><th class="re">번호</th><th class="re">항목</th><th class="re">내용</th><th class="re">비고</th></tr>#{rows}</table></div></div>#{foot(d, rno, total)}</div>
         PAGE
       end
+      eno = 5 + zones.size + furns.size + wn + (rfs.empty? ? 0 : 1)
+      pages << elec_page(d, '스위치', esw, el, eno, total) unless esw.empty?
+      pages << elec_page(d, '콘센트', eoc, el, eno + (esw.empty? ? 0 : 1), total) unless eoc.empty?
       pages << appl(d, appls, total, total) unless appls.empty?
       # 미리보기에서 뺀 쪽은 넣지 않고, 쪽 번호를 다시 매긴다
       hide = begin
@@ -4238,7 +4552,9 @@ dabinFit();window.addEventListener('load',dabinFit);
       @dlg.close if @dlg && @dlg.visible?
       @dlg = UI::HtmlDialog.new(dialog_title: '제안서', preferences_key: 'DabinProposal3', width: 1180, height: 780, resizable: false, style: UI::HtmlDialog::STYLE_DIALOG)
       dlg = @dlg
+      (dlg.set_on_closed { DabinProposal.log("제안서 창 닫힘 (#{Panel.doing})") }) rescue nil          # (점검용 기록) 창이 언제 닫혔는지
       dlg.add_action_callback('make') do |_ctx, json|
+        DabinProposal.log('제안서 만들기 누름')          # (점검용 기록)
         v = begin
           JSON.parse(json.to_s)
         rescue StandardError
@@ -4255,6 +4571,7 @@ dabinFit();window.addEventListener('load',dabinFit);
         # 버튼을 누른 그 자리에서 바로 하지 않고, 한 박자 뒤에 단계별로 시작한다 (스케치업이 꺼지는 것을 막는다)
         UI.start_timer(0.2, false) do
           begin
+            DabinProposal.log('제안서 만들기: 준비 시작')          # (점검용 기록)
             Make.zone_cancel; @building = false          # 미리보기 사진을 찍던 중이면 그만두고 만든다
             # 천장 묶음 안에 들어가 고치는 중이면 스케치업이 천장 태그를 끄지 못하게 해서 평면도를 못 찍는다 → 묶음 편집을 닫고 만든다
             ceil_open = lambda { (model.active_path || []).any? { |x| x.layer && x.layer.name.to_s.include?('천장') } }
@@ -4395,6 +4712,7 @@ dabinFit();window.addEventListener('load',dabinFit);
       end
       dlg.add_action_callback('fxoff') { |_ctx, json| Panel.quiet; model.set_attribute(DICT, 'fxoff', ((JSON.parse(json.to_s) rescue {}).to_json)) }
       dlg.add_action_callback('hide') { |_ctx, json| Panel.quiet; model.set_attribute(DICT, 'hide', (JSON.parse(json.to_s) rescue []).to_json) }
+      dlg.add_action_callback('openfolder') { |_ctx, client| DabinProposal.open_folder(client) }          # 창 아래 '폴더 열기': 제안서가 저장되는 폴더
       dlg.add_action_callback('folder') { |_ctx, dir| UI.openURL('file:///' + dir.to_s.tr('\\', '/').gsub(' ', '%20')) }
       Tags.ensure_shots(model)
       dlg.set_html(WAIT_HTML)                 # 창부터 띄우고, 사진은 장면 하나씩 찍은 뒤 내용을 채운다 (찍는 동안 스케치업이 멈춘 것처럼 보이지 않게)
@@ -4532,6 +4850,13 @@ dabinFit();window.addEventListener('load',dabinFit);
       end
       shots = { plan: url.call('plan.png'), iso: url.call('iso.png'), zones: {} }
       fresh = (@dirty == false)          # 지난번에 창을 그린 뒤로 모델이 안 바뀌었다
+      begin          # (점검용 기록) 지금 스타일의 선 설정 — 읽기만 한다
+        ro = model.rendering_options
+        fc = ro['ForegroundColor']
+        DabinProposal.log("스타일 선 설정: EdgeColorMode=#{ro['EdgeColorMode'].inspect} 선색=#{fc.respond_to?(:to_a) ? fc.to_a.inspect : fc.inspect} 윤곽선=#{ro['DrawSilhouettes'].inspect}/#{ro['SilhouetteWidth'].inspect} 안개=#{ro['DisplayFog'].inspect} 선보임=#{ro['EdgeDisplayMode'].inspect} 스타일=#{model.styles.selected_style ? model.styles.selected_style.name : '-'}#{model.styles.respond_to?(:active_style_changed) && model.styles.active_style_changed ? ' (바뀐 채 저장 안 됨)' : ''}")
+      rescue StandardError => e
+        DabinProposal.log("스타일 기록 오류: #{e.class}: #{e.message}")
+      end
       qv = Make.quick_views(model, fresh)          # 평면도·아이소는 지금 모델 그대로 새로 찍어 보여 준다
       lap('평면도')
       fq = lambda { |f| f && File.exist?(f) ? 'file:///' + f.tr('\\', '/').gsub('%', '%25').gsub(' ', '%20').gsub('#', '%23') + "?#{Time.now.to_i}" : nil }
@@ -4573,7 +4898,7 @@ dabinFit();window.addEventListener('load',dabinFit);
       lap('가구 읽기')
       reuse_pv = qv[2] ? Read.reuse_marks(furn_all.select { |f| f[:reuse] }, qv[2], model) : []
       lap('재사용 자리')
-      furn_list = furn_all.reject { |f| f[:reuse] }          # 재사용 가구는 한 쪽으로 모은다 (가구마다 한 쪽씩 만들지 않는다)
+      furn_list = furn_all.reject { |f| f[:reuse] || Read.film_furn?(f) }          # 재사용 가구는 한 쪽으로 모은다 (가구마다 한 쪽씩 만들지 않는다)
       fq2 = Make.furn_quick(model, furn_list)
       lap('가구 사진')
       ffq = Make.furn_fx_quick(model, furn_list)
@@ -4597,7 +4922,9 @@ dabinFit();window.addEventListener('load',dabinFit);
         DabinProposal.log("목공 미리보기 준비 오류: #{e.class}: #{e.message}")
         []
       end
-      init = { logo: DabinProposal.file_url(DabinProposal.logo), company: DabinProposal.company, furn: furn_pv, wood: wood_pv, reusef: reuse_pv, appl: appl_pv, codes: codes, client: model.get_attribute(DICT, 'client', '').to_s, addr: model.get_attribute(DICT, 'addr', '').to_s,
+      elec_pv = qv[2] ? Read.elec_marks(Read.elec(model), qv[2]) : nil
+      lap('스위치·콘센트')
+      init = { elec: elec_pv, logo: DabinProposal.file_url(DabinProposal.logo), company: DabinProposal.company, furn: furn_pv, wood: wood_pv, reusef: reuse_pv, appl: appl_pv, codes: codes, client: model.get_attribute(DICT, 'client', '').to_s, addr: model.get_attribute(DICT, 'addr', '').to_s,
                period: model.get_attribute(DICT, 'period', '').to_s, zones: zones, lights: lights_pv, marks: lmarks, tags: Tags.for_preview(model), shots: shots, fxoff: Read.fx_off(model), hasReal: (Panel.real_preview(model) ? true : false), hide: (JSON.parse(model.get_attribute(DICT, 'hide', '[]').to_s) rescue []), zd: zd_pv, zfx: zfx, date: Time.now.strftime('%Y-%m-%d') }
       <<-HTML
 <!DOCTYPE html><html><head><meta charset="UTF-8"><style>
@@ -4662,7 +4989,7 @@ html,body{height:100%}.wrap{display:flex;height:100%}.colL{width:520px;flex:none
 <div class="box"><h4>포인트 설명 (그곳이 보이는 장면 쪽에, 사진 아래 작은 확대 사진과 함께 들어갑니다)</h4>
   <div class="tip">위 구역에서 <b>＋ 이 장면에 설명 달기</b> 를 누르면 그 장면으로 바뀌고, 클릭해서 단 설명이 그 장면 밑에 붙습니다. 아래 버튼으로 달면 그곳이 보이는 첫 장면에 자동으로 붙습니다.</div>
   <div id="tags"></div><button class="sub" onclick="sketchup.tag()">＋ 설명 달기 (모델에서 클릭)</button></div>
-</div><div class="foot"><span id="msg"></span><button class="sub" style="margin:0 8px 0 0" onclick="refresh()">새로고침</button><button id="go" onclick="go()">제안서 만들기</button></div>
+</div><div class="foot"><span id="msg"></span><button class="sub" style="margin:0 8px 0 0;white-space:nowrap" onclick="openFolder()">폴더 열기</button><button class="sub" style="margin:0 8px 0 0;white-space:nowrap" onclick="refresh()">새로고침</button><button id="go" onclick="go()">제안서 만들기</button></div>
 </div><div class="colR"><div class="ph">미리보기<span id="pn"></span></div><div id="pv"></div></div></div>
 <script>
 var S=#{init.to_json};
@@ -4736,7 +5063,7 @@ function showPg(k){S.hide=(S.hide||[]).filter(function(t){return t!=PT[k];});ske
 function pv(){
   if(S.hasReal){if(noReq){drawReal();return;}reqReal();if(REAL!==null)return;}
   var co=el('company').value.replace(/^ +| +$/g,'')||'다빈인테리어',c=el('client').value,a=el('addr').value,p=el('period').value,zs=onZones();
-  var total=4+zs.length+(S.furn||[]).length+(S.wood||[]).filter(function(w){return w.img&&['insul','base','mould'].indexOf(w.kind)<0;}).length+['insul','base','mould'].filter(function(k){return (S.wood||[]).some(function(w){return w.kind==k;});}).length+((S.reusef||[]).length?1:0)+((S.appl||[]).length?1:0),out=[],no=0;
+  var total=4+zs.length+(S.furn||[]).length+(S.wood||[]).filter(function(w){return w.img&&['insul','base','mould'].indexOf(w.kind)<0;}).length+['insul','base','mould'].filter(function(k){return (S.wood||[]).some(function(w){return w.kind==k;});}).length+((S.reusef||[]).length?1:0)+(((S.elec||{}).sw||[]).length?1:0)+(((S.elec||{}).oc||[]).length?1:0)+((S.appl||[]).length?1:0),out=[],no=0;
   function top(t){no++;return '<div class="pt"><b>인테리어 제안서</b><small>'+esc(t)+'</small><div class="mt">'+esc(c)+(a?' · '+esc(a):'')+'<br>공사기간: '+(p?esc(p):'—')+' · '+no+' / '+total+' 쪽</div></div>';}
   function ft(){return '<div class="pf"><span>'+esc(co)+' · 작성일 '+S.date+'</span><i>※ 본 제안서의 내용은 현장 상황에 따라 변경될 수 있습니다.</i><b>'+no+' / '+total+'</b></div>';}
   no=1;
@@ -4810,17 +5137,18 @@ function pv(){
       mk+='<i class="tm" style="border-radius:3px;background:#d9641a;left:'+cl(g.from[0])*100+'%;top:'+Math.max(6,Math.min(94,g.from[1]*100))+'%">'+sp[0]+'</i>';});
     var rz='';(f.rearz||[]).forEach(function(p){rz+='<polygon points="'+p.map(function(q){return (q[0]*260).toFixed(1)+','+(q[1]*100).toFixed(1);}).join(' ')+'" fill="url(#rzp)" stroke="#1f66d1" stroke-width=".5"/>';});
     if(rz)sv='<defs><pattern id="rzp" width="3.2" height="3.2" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="3.2" stroke="#1f66d1" stroke-width=".9"/></pattern></defs>'+rz+sv;
-    var tv='<div class="im fit" style="flex:none;aspect-ratio:2.6;overflow:hidden"><span style="position:absolute;left:6px;top:4px;font-size:10px;color:#6a7380;z-index:3">위에서 본 모습'+(rz?' · 빗금 = 뒤쪽(거실 쪽)에서 쓰는 자리':'')+'</span>'+(f.topimg?'<img src="'+esc(f.topimg)+'" onerror="this.remove()">'+(sv?'<svg style="position:absolute;left:0;top:0;width:100%;height:100%;z-index:2" viewBox="0 0 260 100" preserveAspectRatio="none">'+sv+'</svg>':'')+mk:'<span>위에서 본 모습 · 들어간 것의 자리에 번호가 찍힙니다</span>')+'</div>';
+    var tv='';
     f.items.forEach(function(t){rows+='<div><span><b class="tm" style="position:static;display:inline-block;margin:0 3px 0 0">'+t.no+'</b>'+esc(t.type)+'</span><span>'+esc(t.name)+'</span><span>'+(esc(CODES[t.key]||'')||'—')+'</span></div>';});
-    var fxh=ffx(f);var nfx=(fxh.match(/class="tc/g)||[]).length,nsp=(f.specials||[]).length,hasPm=!!(f.pmark&&f.pmark.polys&&S.shots.plan);
+    var fxh=ffx(f);var nfx=(fxh.match(/class="tc/g)||[]).length,nsp=(f.specials||[]).length,pmOk=!!(f.pmark&&f.pmark.polys&&S.shots.plan),leftPm=pmOk&&!(f.kind=='중문'||f.iso2cap),hasPm=pmOk&&!leftPm;          // 위치 그림은 왼쪽 아래에 (붙박이장·중문은 오른쪽 칸 그대로)
+    if(leftPm)tv='<div style="flex:none;width:70%;align-self:flex-start">'+pmap(f,100).replace('margin-top:8px','margin-top:0')+'</div>';
     var spcard=function(sp,w,ar){return '<div class="tc" style="width:'+w+'%"><div class="tb2" style="aspect-ratio:'+ar+';border-color:#e7c3ad;background:#fffaf6"><b style="background:#d9641a;border-radius:3px">'+sp[0]+'</b>그 방향에서 본 사진'+(sp[3]?'<img style="object-fit:contain;background:#fffaf6" src="'+esc(sp[3])+'" onerror="this.remove()">':'')+'</div><p>'+esc(sp[1])+'</p></div>';};
     ((f.finx&&f.finx.length?f.finx.map(function(q){return ['도어 색상 · '+q[0],q[1]];}):[[f.kind=='가구'?'주 색상':(f.kind=='중문'?'프레임 색상':'도어 색상'),f.door]]).concat([['유리',f.glass],['상판 색상',f.top],['오픈장 · 우드 칸 색상',f.niche],['포인트 색상',f.wood],['포인트 색상 2',f.wood2]])).forEach(function(r){if(r[1])fin+='<div><span>'+r[0]+'</span><span style="flex:2">'+esc(r[1][0])+'</span><span style="flex:.5">'+chip(r[1])+'</span></div>';});
     var nfin=(fin.match(/<div><span>/g)||[]).length;
     var lay=furnLay(nfin,nsp,nfx,f.note,hasPm,nsp==0?100:(nsp<=2?72:52),(f.kind=='중문'||f.iso2cap)?null:(f.iso2?'pair':'single'));
     var sph2='<div class="h2" style="border-color:#d9641a">특이사항</div>';
     if(lay[0]=='pair'){var cw=Math.min((100-1.6*(nsp-1))/nsp,28);tv+='<div style="flex:none">'+sph2+'<div class="tr" style="margin-top:0">'+f.specials.map(function(sp){return spcard(sp,cw,nsp<=4?'45/26':'3/2');}).join('')+'</div></div>';}
-    else if(lay[0]=='single'){tv='<div style="display:flex;gap:2%;flex:none;align-items:flex-start"><div style="width:60%;flex:none">'+tv+'</div><div style="flex:1;min-width:0">'+sph2+'<div class="tr" style="margin-top:0">'+f.specials.map(function(sp){return spcard(sp,48,nsp<=2?'29/30':'29/18');}).join('')+'</div></div></div>';}
-    out.push('<div class="pg">'+top('가구 · '+f.name)+'<div class="pb"><div class="pl">'+(f.iso2&&!f.iso2cap?'<div style="display:flex;gap:4px;flex:none"><div class="im" style="flex:1;min-width:0;aspect-ratio:16/9;overflow:hidden"><span style="position:absolute;left:6px;top:4px;font-size:10px;color:#6a7380;z-index:3">'+(f.iso2cap?'문을 닫은 모습':'앞에서 본 모습')+'</span><img style="object-fit:fill" src="'+esc(f.iso)+'" onerror="this.remove()">'+imk+'</div><div class="im" style="flex:1;min-width:0;aspect-ratio:16/9;overflow:hidden"><span style="position:absolute;left:6px;top:4px;font-size:10px;color:#6a7380;z-index:3">'+esc(f.iso2cap||'뒤에서 본 모습')+'</span><img style="object-fit:fill" src="'+esc(f.iso2)+'" onerror="this.remove()"></div></div>':'<div class="im" style="flex:none;aspect-ratio:16/9;overflow:hidden">'+(f.iso?'<img style="object-fit:fill" src="'+esc(f.iso)+'" onerror="this.remove()">'+imk:'<span>이 가구만 따로 찍은 사진이 들어갑니다</span>')+'</div>')+(f.iso2cap?'<div class="im" style="flex:none;width:74%;aspect-ratio:16/9;overflow:hidden;align-self:flex-start"><span style="position:absolute;left:6px;top:4px;font-size:10px;color:#6a7380;z-index:3">'+esc(f.iso2cap)+'</span><img style="object-fit:fill" src="'+esc(f.iso2)+'" onerror="this.remove()"></div>':(f.kind=='중문'?'':tv))+'</div><div class="pr">'+(fin?'<div class="h2">마감</div><div class="tb"><div class="th"><span>구분</span><span style="flex:2">자재명</span><span style="flex:.5">색</span></div>'+fin+'</div>':'')+(nsp&&!lay[0]?sph2+'<div class="tr">'+f.specials.map(function(sp){return spcard(sp,48,'3/2');}).join('')+'</div>':'')+fxh+((f.note||'').replace(/^ +| +$/g,'')?'<div class="nt"><b>고객 요청 · 설명</b>'+esc(f.note).split(String.fromCharCode(10)).join('<br>')+'</div>':'')+pmap(f,lay[1])+'</div></div>'+ft()+'</div>');
+    else if(lay[0]=='single'){tv='<div style="display:flex;gap:2%;flex:none;align-items:flex-start"><div style="width:60%;flex:none">'+tv.replace('width:70%;','width:100%;')+'</div><div style="flex:1;min-width:0">'+sph2+'<div class="tr" style="margin-top:0">'+f.specials.map(function(sp){return spcard(sp,48,nsp<=2?'29/30':'29/18');}).join('')+'</div></div></div>';}
+    out.push('<div class="pg">'+top('가구 · '+f.name)+'<div class="pb"><div class="pl">'+(f.iso2&&!f.iso2cap?'<div style="display:flex;gap:4px;flex:none"><div class="im" style="flex:1;min-width:0;aspect-ratio:16/9;overflow:hidden"><span style="position:absolute;left:6px;top:4px;font-size:10px;color:#6a7380;z-index:3">'+(f.iso2cap?'문을 닫은 모습':'앞에서 본 모습')+'</span><img style="object-fit:fill" src="'+esc(f.iso)+'" onerror="this.remove()">'+imk+'</div><div class="im" style="flex:1;min-width:0;aspect-ratio:16/9;overflow:hidden"><span style="position:absolute;left:6px;top:4px;font-size:10px;color:#6a7380;z-index:3">'+esc(f.iso2cap||'뒤에서 본 모습')+'</span><img style="object-fit:fill" src="'+esc(f.iso2)+'" onerror="this.remove()"></div></div>':'<div class="im" style="flex:none;aspect-ratio:16/9;overflow:hidden">'+(f.iso?'<img style="object-fit:fill" src="'+esc(f.iso)+'" onerror="this.remove()">'+imk:'<span>이 가구만 따로 찍은 사진이 들어갑니다</span>')+'</div>')+(f.iso2cap?'<div class="im" style="flex:none;width:74%;aspect-ratio:16/9;overflow:hidden;align-self:flex-start"><span style="position:absolute;left:6px;top:4px;font-size:10px;color:#6a7380;z-index:3">'+esc(f.iso2cap)+'</span><img style="object-fit:fill" src="'+esc(f.iso2)+'" onerror="this.remove()"></div>':(f.kind=='중문'?'':tv))+'</div><div class="pr">'+(fin?'<div class="h2">마감</div><div class="tb"><div class="th"><span>구분</span><span style="flex:2">자재명</span><span style="flex:.5">색</span></div>'+fin+'</div>':'')+(nsp&&!lay[0]?sph2+'<div class="tr">'+f.specials.map(function(sp){return spcard(sp,48,'3/2');}).join('')+'</div>':'')+fxh+((f.note||'').replace(/^ +| +$/g,'')?'<div class="nt"><b>고객 요청 · 설명</b>'+esc(f.note).split(String.fromCharCode(10)).join('<br>')+'</div>':'')+(leftPm?'':pmap(f,lay[1]))+'</div></div>'+ft()+'</div>');
   });
   if((S.wood||[]).length){var wsh=S.wood.filter(function(w){return w.img&&['insul','base','mould'].indexOf(w.kind)<0;});
     var wdot=function(w,col,on,no){return (w.x===undefined||w.x===null)?'':'<i class="tm" style="background:'+(on?col:'#aab4c3')+';left:'+w.x*100+'%;top:'+w.y*100+'%;'+(on?'z-index:4;transform:scale(1.25)':'')+'">'+(no||w.no)+'</i>';};
@@ -4842,6 +5170,16 @@ function pv(){
       rn+='<i class="tm" style="background:#2f7f55;left:'+r.x*100+'%;top:'+r.y*100+'%">'+r.no+'</i>';
       rr+='<div><span style="flex:.4">'+r.no+'</span><span>'+esc(r.name)+'</span><span style="flex:1.6;white-space:nowrap">'+esc(r.size)+'</span><span style="flex:.6">재사용</span></div>';});
     out.push('<div class="pg">'+top('재사용 항목')+'<div class="pb"><div class="pl">'+im('z',S.shots.plan,'','평면도 위에 재사용 항목 자리가 초록색으로 표시됩니다').replace(/<.div>$/,'<svg class="cv2" viewBox="0 0 100 100" preserveAspectRatio="none">'+rp+'</svg>'+rn+'</div>')+'<div class="nt" style="border-color:#cfe9da;background:#f1faf4"><b style="color:#2f7f55">재사용 항목</b>초록색으로 표시한 곳이 기존 것을 그대로 다시 쓰는 자리입니다</div></div><div class="pr"><div class="h2 re">재사용 항목</div><div class="tb"><div class="th re"><span style="flex:.4">번호</span><span>가구</span><span style="flex:1.6">내용</span><span style="flex:.6">비고</span></div>'+rr+'</div></div></div>'+ft()+'</div>');}
+  [['스위치','sw','#1f66d1'],['콘센트','oc','#e8862b']].forEach(function(K){var E=S.elec||{},its=E[K[1]]||[];if(!its.length)return;
+    var sw=K[1]=='sw',ln='',mk='',f=5.9;
+    its.forEach(function(h){
+      if(h.ln)ln+='<line x1="'+h.ln[0]*100+'" y1="'+h.ln[1]*100+'" x2="'+h.ln[2]*100+'" y2="'+h.ln[3]*100+'" stroke="'+K[2]+'" style="stroke-width:1px"/>';
+      mk+='<b style="position:absolute;z-index:3;left:'+h.x*100+'%;top:'+h.y*100+'%;width:9px;height:9px;margin:-4.5px 0 0 -4.5px;border-radius:50%;background:'+K[2]+';box-shadow:0 0 0 1px #fff"></b>';
+      if(h.lx===undefined||h.lx===null)return;
+      var body='<b>'+esc(h.text)+'</b>';
+      mk+='<span style="position:absolute;z-index:3;'+(h.side=='l'?'right:'+(100-h.lx*100)+'%':'left:'+h.lx*100+'%')+';top:'+h.ly*100+'%;white-space:nowrap;background:#fff;border:1px solid '+K[2]+';border-radius:2.4px;padding:.5px 3.2px;font-size:'+f+'px;line-height:8.8px;color:'+(sw?'#173f85':'#7a4a12')+';text-align:left">'+body+'</span>';});
+    var leg=(sw?'파란 원 = 스위치':'주황 원 = 콘센트 · 한 자리에 여러 개면 한 줄에 같이 적음')+' &nbsp;|&nbsp; '+esc((E.sum||{})[K[1]]||'')+(((E.prod||{})[K[1]]||[]).length?' &nbsp;|&nbsp; '+E.prod[K[1]].map(esc).join(' · '):'');
+    out.push('<div class="pg">'+top(K[0])+'<div class="pb" style="flex-direction:column;align-items:center;gap:1.5%"><div class="im" style="flex:none;border:none;overflow:visible;aspect-ratio:1.7;width:92.7%">'+(S.shots.plan?'<img style="object-fit:contain;opacity:.45" src="'+esc(S.shots.plan)+'" onerror="this.remove()">':'<span>평면도</span>')+'<svg class="cv2" viewBox="0 0 100 100" preserveAspectRatio="none">'+ln+'</svg>'+mk+'</div><div style="font-size:6.2px;color:#4c5562;align-self:flex-start;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%">'+leg+'</div></div>'+ft()+'</div>');});
   if((S.appl||[]).length){var ar='',ac='';S.appl.forEach(function(a){ac+='<div class="tc"><div class="tb2">확대 사진</div><p><b>'+esc(a.name)+'</b></p></div>';ar+='<div><span style="flex:2">'+esc(a.name)+'</span><span>'+(esc(CODES[a.key]||'')||'—')+'</span><span style="flex:.5;text-align:right">'+a.n+'</span></div>';});
     out.push('<div class="pg">'+top('가전')+'<div class="pb"><div class="pl"><div class="tr">'+ac+'</div></div><div class="pr"><div class="h2">가전 목록</div><div class="tb"><div class="th"><span style="flex:2">이름</span><span>품번</span><span style="flex:.5;text-align:right">수량</span></div>'+ar+'</div></div></div>'+ft()+'</div>');}
   // 쪽 빼기: 뺀 쪽은 미리보기와 제안서에서 빠지고, 쪽 번호를 다시 매긴다 (위쪽 "뺀 쪽"에서 되살린다)
@@ -4869,6 +5207,7 @@ function refresh(){var zs=onZones(),off=[];S.zones.forEach(function(z,i){if(!el(
 function go(){var zs=onZones(),off=[];S.zones.forEach(function(z,i){if(!el('on'+i).checked)off.push(z.name);});
   el('go').disabled=true;el('msg').textContent='화면을 캡처하는 중입니다… 잠시 기다려 주세요.';
   setTimeout(function(){sketchup.make(JSON.stringify({company:el('company').value,client:el('client').value,addr:el('addr').value,period:el('period').value,zones:zs,off:off,fnotes:fNotes(),codes:CODES}));},60);}
+function openFolder(){sketchup.openfolder(el('client').value);}
 function done(dir,pdf,tu,tt){el('go').disabled=false;if(dir){S.hasReal=false;reqReal();el('msg').innerHTML=(tt?'설명 '+tt+'개 중 '+tu+'개가 들어갔습니다'+(tu<tt?' (나머지는 보이는 장면이 없음). ':'. '):'')+(pdf?'PDF 로 만들어 열었습니다. ':'PDF 를 자동으로 못 만들어 브라우저에 열었습니다 (위쪽 "인쇄 · PDF로 저장" 버튼). ')+'<a href="#" id="fd">저장 폴더 열기</a>';el('fd').onclick=function(){sketchup.folder(dir);return false;};}else{el('msg').textContent='';}}
 </script></body></html>
       HTML
@@ -4880,6 +5219,40 @@ function done(dir,pdf,tu,tt){el('go').disabled=false;if(dir){S.hasReal=false;req
   rescue StandardError => e
     log("설정창 오류: #{e.class}: #{e.message}")
     UI.messagebox("제안서 창을 열지 못했습니다.\n#{e.message}")
+  end
+
+  # 제안서 폴더 열기: 제안서가 저장되는 폴더를 탐색기로 연다 (이 모델의 고객 폴더가 있으면 그 폴더, 없으면 모아 두는 폴더)
+  def self.open_folder(client = nil)
+    model = Sketchup.active_model
+    co = company.to_s.gsub(%r{[\\/:*?"<>|]}, ' ').strip
+    co = '다빈인테리어' if co.empty?
+    base = File.join((ENV['USERPROFILE'] || Dir.home).tr('\\', '/'), 'Documents', "#{co} 제안서")
+    safe = (client.nil? ? model.get_attribute(DICT, 'client', '') : client).to_s.gsub(%r{[\\/:*?"<>|]}, ' ').strip
+    mine = File.join(base, safe.empty? ? '제안서' : "#{safe} 제안서")
+    FileUtils.mkdir_p(base)
+    dir = File.directory?(mine) ? mine : base
+    UI.openURL('file:///' + dir.tr('\\', '/').gsub('%', '%25').gsub(' ', '%20').gsub('#', '%23'))
+  rescue StandardError => e
+    log("제안서 폴더 열기 오류: #{e.class}: #{e.message}")
+    UI.messagebox("폴더를 열지 못했습니다.\n#{e.message}")
+  end
+
+  # 장면 전체 삭제: 이 모델의 장면을 모두 지운다 (한 번 물어보고, 되돌리기 한 번으로 모두 살아난다)
+  def self.clear_scenes
+    model = Sketchup.active_model
+    n = model.pages.size
+    if n.zero?
+      Sketchup.status_text = '지울 장면이 없습니다.'
+      return
+    end
+    return unless UI.messagebox("장면 #{n}개를 모두 지울까요?\n(잘못 지웠으면 Ctrl+Z 한 번으로 되돌릴 수 있습니다)", MB_YESNO) == IDYES
+    model.start_operation('장면 전체 삭제', true)
+    model.pages.to_a.each { |pg| model.pages.erase(pg) if pg.valid? }
+    model.commit_operation
+    Sketchup.status_text = "장면 #{n}개를 지웠습니다."
+  rescue StandardError => e
+    model.abort_operation if model
+    log("장면 전체 삭제 오류: #{e.class}: #{e.message}")
   end
 
   unless file_loaded?(__FILE__)
@@ -4907,6 +5280,16 @@ function done(dir,pdf,tu,tt){el('go').disabled=false;if(dir){S.hasReal=false;req
     cmd2.status_bar_text = '서 있을 자리의 바닥, 바라볼 쪽 바닥을 차례로 클릭하고 Enter 를 누르면 그 방향 장면(예: 거실 1) 한 장이 저장됩니다. Enter 전에 처음 선 쪽을 한 번 더 클릭하면 반대편(거실 1-2)까지 두 장이 저장됩니다. 눈높이 1200 · 시야 70 · 천장은 자동으로 켜집니다.'
     menu.add_item(cmd2)
     tb.add_item(cmd2)
+    cmd3 = UI::Command.new('장면 전체 삭제') { DabinProposal.clear_scenes }
+    icon3 = File.join(dir, 'scene_del.png')
+    if File.exist?(icon3)
+      cmd3.small_icon = icon3
+      cmd3.large_icon = icon3
+    end
+    cmd3.tooltip = '장면 전체 삭제'
+    cmd3.status_bar_text = '이 모델에 저장된 장면을 모두 지웁니다. 지우기 전에 한 번 물어보고, 잘못 지웠으면 Ctrl+Z 한 번으로 되돌립니다.'
+    menu.add_item(cmd3)
+    tb.add_item(cmd3)
     tb.restore
   end
 end
