@@ -85,6 +85,7 @@ module DabinProposal
           name = e.respond_to?(:definition) ? e.definition.name.to_s : ''
           name = e.name.to_s if e.is_a?(Sketchup::Group) && !e.name.to_s.empty?
           name = e.name.to_s if name.empty? && e.respond_to?(:name)
+          name = name.sub(/ \(켜짐[^)]*\)(#\d+)?\z/, '')          # 조명을 켜 둔 동안의 소스 이름(… (켜짐 전구색))은 원래 제품 이름으로 읽는다
           if nm == 'DabinLight'
             next if d['patch']
             return ['가전', name, nil] if d['light'].to_s == 'ac'
@@ -156,7 +157,7 @@ module DabinProposal
     def self.walk(ents, tr, depth, &blk)
       ents.each do |e|
         next unless e.is_a?(Sketchup::Group) || e.is_a?(Sketchup::ComponentInstance)
-        next if e.hidden? || !e.layer.visible?
+        next if e.hidden? || (!e.layer.visible? && !e.get_attribute('DabinCove', 'cove'))          # 간접등은 꺼 두었어도(간접등 태그가 꺼져 있어도) 읽는다
         wt = tr * e.transformation
         next if blk.call(e, wt) == :stop
         walk(e.definition.entities, wt, depth + 1, &blk) if depth < 3
@@ -3274,6 +3275,10 @@ module DabinProposal
       dir = out_dir(info['client'])
       st = { layers: model.layers.map { |l| [l, l.visible?] }, page: model.pages.selected_page,
              tt: model.options['PageOptions']['TransitionTime'] }
+      # 조명 켜기/끄기 상태와 상관없이 제안서는 늘 같게 나온다: 만드는 동안 간접등은 켜고, 다운라이트 빛 기둥은 끈다 (끝나면 원래대로)
+      lit = [['간접등', true], ['조명 빛', false]].map { |nm, want| ly = model.layers[nm]; ly ? [ly, ly.visible?, want] : nil }.compact
+      lit.each { |ly, _was, want| ly.visible = want if ly.visible? != want }
+      st[:layers] = model.layers.map { |l| [l, l.visible?] }
       oc = view.camera
       st[:cam] = [oc.eye, oc.target, oc.up, oc.perspective?, (oc.perspective? ? oc.fov : nil), (oc.perspective? ? nil : oc.height)]
       data = { 'company' => DabinProposal.company, 'client' => info['client'].to_s, 'addr' => info['addr'].to_s, 'period' => info['period'].to_s,
@@ -3290,6 +3295,7 @@ module DabinProposal
           Make.tmp_erase(model, temps)
           temps.clear
           st[:layers].each { |l, v| l.visible = v if l.valid? && l.visible? != v }
+          lit.each { |ly, was, _want| ly.visible = was if ly.valid? && ly.visible? != was }          # 간접등 · 다운라이트 빛을 원래 켜고 끈 상태로
           model.options['PageOptions']['TransitionTime'] = st[:tt]
           model.pages.selected_page = st[:page] if st[:page] && st[:page].valid?
           e, t, u, per, fov, hgt = st[:cam]
