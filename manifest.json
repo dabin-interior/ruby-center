@@ -1,5 +1,5 @@
 {
-  "published": "2026-12-31 16:53",
+  "published": "2026-12-31 21:01",
   "plugins": [
     {
       "id": "dabin_appliance",
@@ -1354,6 +1354,51 @@
           "dabin_library/sources/벽등/아이렌 LED 시계 벽등.skp",
           "210a1361247192456c8ad93a8368cf17be9bdaff",
           230929
+        ],
+        [
+          "dabin_library/sources/벽등/원형 글라스 디자이너 유리 욕실 스타일 벽등 Style B 스모크.json",
+          "054e524ecd0715f0d11ba500b9d8b81bb219c50e",
+          34
+        ],
+        [
+          "dabin_library/sources/벽등/원형 글라스 디자이너 유리 욕실 스타일 벽등 Style B 스모크.png",
+          "25be423c4d167f396ac6ab6b53234007839b47ce",
+          166584
+        ],
+        [
+          "dabin_library/sources/벽등/원형 글라스 디자이너 유리 욕실 스타일 벽등 Style B 스모크.skp",
+          "54f741cde78fff8e70d0239666874c699dbd0d0a",
+          112407
+        ],
+        [
+          "dabin_library/sources/벽등/원형 글라스 디자이너 유리 욕실 스타일 벽등 Style B 앰버.json",
+          "054e524ecd0715f0d11ba500b9d8b81bb219c50e",
+          34
+        ],
+        [
+          "dabin_library/sources/벽등/원형 글라스 디자이너 유리 욕실 스타일 벽등 Style B 앰버.png",
+          "bb20a45f42518da96ee47cbba2fda0df3f04e4d0",
+          175824
+        ],
+        [
+          "dabin_library/sources/벽등/원형 글라스 디자이너 유리 욕실 스타일 벽등 Style B 앰버.skp",
+          "78b1e87e28259540925e361ba3a1633e59da0b82",
+          113886
+        ],
+        [
+          "dabin_library/sources/벽등/원형 글라스 디자이너 유리 욕실 스타일 벽등 Style B 클리어.json",
+          "054e524ecd0715f0d11ba500b9d8b81bb219c50e",
+          34
+        ],
+        [
+          "dabin_library/sources/벽등/원형 글라스 디자이너 유리 욕실 스타일 벽등 Style B 클리어.png",
+          "dc4e1ddc519ed2302fa1beecb74687143e7eefd0",
+          158561
+        ],
+        [
+          "dabin_library/sources/벽등/원형 글라스 디자이너 유리 욕실 스타일 벽등 Style B 클리어.skp",
+          "f1a99982f5f7be2ca54f7b841df015d240820713",
+          112443
         ],
         [
           "dabin_library/sources/세면대/아메리칸스탠다드 세면대 컨셉큐브 노출형 세면기 CCASF551.json",
@@ -3530,8 +3575,8 @@
         ],
         [
           "dabin_light/main.rb",
-          "cabdb79a54ca64dbeb2bfea4fef14a988b07ff85",
-          232753
+          "615ce745d6d7cb19e56ffa34a950cd3fc248db29",
+          233788
         ],
         [
           "dabin_light/multi_m10.json",
@@ -3565,8 +3610,8 @@
         ],
         [
           "dabin_light/switch.rb",
-          "ed77820fcb6bc5217da6d32af574d76b7898cc27",
-          43753
+          "9eddd286fdabb22409087904fca9ee8b7c327444",
+          45409
         ],
         [
           "dabin_light/wood_vnd9o.jpg",
@@ -3756,14 +3801,19 @@
           1064
         ],
         [
+          "dabin_proposal/folder.png",
+          "c4a57f3c6cc31b2deddb9de62321e7b79bed1d0b",
+          7734
+        ],
+        [
           "dabin_proposal/icon.png",
           "3897d63ead079ed0a71ebcbb921cfd8d0f637e45",
           6319
         ],
         [
           "dabin_proposal/main.rb",
-          "0e21a5c2d5178cb1663405cf8011b430b3646b1c",
-          327536
+          "d2e8ad46c5736c1570984ee88ed7713e034f6e5f",
+          353279
         ],
         [
           "dabin_proposal/scene.png",
@@ -3774,6 +3824,11 @@
           "dabin_proposal/scene_cursor.png",
           "0fb149854247e47d79a58389408406d1b1c25b86",
           6959
+        ],
+        [
+          "dabin_proposal/scene_del.png",
+          "3ef5140cd0501105ead4bde3cd122e670ac4690a",
+          10856
         ],
         [
           "dabin_proposal/tag.png",
