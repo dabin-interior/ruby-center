@@ -1,5 +1,5 @@
 {
-  "published": "2026-12-30 12:42",
+  "published": "2026-12-31 09:24",
   "plugins": [
     {
       "id": "dabin_appliance",
@@ -304,8 +304,8 @@
         ],
         [
           "dabin_center/main.rb",
-          "42c83ac047f814f3cc723dc2d2c1cc7da27d3b01",
-          20901
+          "feb000cf161fb9f2b47cc26a87be1f8dca74e6f2",
+          21636
         ]
       ],
       "log": [
@@ -363,8 +363,8 @@
         ],
         [
           "dabin_cove/main.rb",
-          "5294e413ccb512b99a5eff55a95a89fb5e0e24bb",
-          20560
+          "d94a45f244b9c14a0b21f8f547290bff4ba90917",
+          36958
         ],
         [
           "dabin_cove/tex2_cool.png",
@@ -395,6 +395,36 @@
           "dabin_cove/tex3_warm.png",
           "6fe280be44e6b4098f4be4bc1e0289157a475936",
           33591
+        ],
+        [
+          "dabin_cove/tex4_cool.png",
+          "22c84925f034282971d6fd36cd547f298456aac5",
+          16181
+        ],
+        [
+          "dabin_cove/tex4_neutral.png",
+          "3debda430abd441145161931a42ad18caf9b8142",
+          16179
+        ],
+        [
+          "dabin_cove/tex4_warm.png",
+          "74af28ad050b75d0acca757d0191526eaa8885ee",
+          16179
+        ],
+        [
+          "dabin_cove/tex5_cool.png",
+          "7512f6a0dd2cba13d997afff98ad5ee752a19841",
+          15808
+        ],
+        [
+          "dabin_cove/tex5_neutral.png",
+          "41cacbcc858274b2fe6d1367d41f2d659de8d3b6",
+          15808
+        ],
+        [
+          "dabin_cove/tex5_warm.png",
+          "50f7181af0b4cee366346a0aec5be36b34a00ad1",
+          15808
         ],
         [
           "dabin_cove/tex_cool.png",
@@ -3319,6 +3349,166 @@
           574100
         ],
         [
+          "dabin_light/glow/cool_beam.png",
+          "f0abf43ba51913bef2b2aef0f027cf61aad58fd9",
+          6188
+        ],
+        [
+          "dabin_light/glow/cool_cone.png",
+          "2acdf6418d2b6a354361f91004ef3d7ea37955ce",
+          11364
+        ],
+        [
+          "dabin_light/glow/cool_dot.png",
+          "ba15605490f879d845430cf2f6e360aef44a9b3d",
+          13572
+        ],
+        [
+          "dabin_light/glow/cool_pool_spot.png",
+          "cbdfdb528e8bb06376c5b2f1e33027899c029259",
+          17080
+        ],
+        [
+          "dabin_light/glow/cool_pool_wide.png",
+          "3ea31708d689e01fba903540f3ee9c878d7da509",
+          14517
+        ],
+        [
+          "dabin_light/glow/cool_ring.png",
+          "c0bebd50906a9c75e240ed114e0ad7e3e3058f3e",
+          25690
+        ],
+        [
+          "dabin_light/glow/cool_wall_spot.png",
+          "183d43c1e34b77411ee9b9da533b63fd66aadb7e",
+          11820
+        ],
+        [
+          "dabin_light/glow/cool_wall_wide.png",
+          "9bfedfc21d057ae4b7cb7a3b50373edef9d0cba1",
+          11400
+        ],
+        [
+          "dabin_light/glow/neutral_beam.png",
+          "d79f6134e149abd94a267275edc08a1941a892f4",
+          6188
+        ],
+        [
+          "dabin_light/glow/neutral_cone.png",
+          "af7babc93632bc57f1dc9fe64747e55e1866829f",
+          11408
+        ],
+        [
+          "dabin_light/glow/neutral_dot.png",
+          "5cc452ae625af71889e6747456cdfcba65b9ecad",
+          13575
+        ],
+        [
+          "dabin_light/glow/neutral_pool_spot.png",
+          "662f3ee159a1d2b46d604ee225236780376584c7",
+          17081
+        ],
+        [
+          "dabin_light/glow/neutral_pool_wide.png",
+          "839294f430c3c15db17f5497d6afebef74353b01",
+          14519
+        ],
+        [
+          "dabin_light/glow/neutral_ring.png",
+          "8323e1c6579e694d1270d509dec031bdb5466f50",
+          25692
+        ],
+        [
+          "dabin_light/glow/neutral_wall_spot.png",
+          "748f665f6c052a1d6d7f776c9d66f20e2fc5156f",
+          11820
+        ],
+        [
+          "dabin_light/glow/neutral_wall_wide.png",
+          "21dfee2bc18ace5027ddb7fa492e1b35d0e86382",
+          11402
+        ],
+        [
+          "dabin_light/glow/soft_beam.png",
+          "0d234d613c917b10fb134c7ba9514f871a56feae",
+          6188
+        ],
+        [
+          "dabin_light/glow/soft_cone.png",
+          "ffbf28f74b76843225408eaff700dc188696d192",
+          11408
+        ],
+        [
+          "dabin_light/glow/soft_dot.png",
+          "e827d6d511f86ace0fc6230110a1258b2eba60ef",
+          13573
+        ],
+        [
+          "dabin_light/glow/soft_pool_spot.png",
+          "941ac2399512efdd82816988999d36668f6b2d43",
+          17079
+        ],
+        [
+          "dabin_light/glow/soft_pool_wide.png",
+          "0c67ca9a74a94020a6bef021bb10d98fdbf7b372",
+          14518
+        ],
+        [
+          "dabin_light/glow/soft_ring.png",
+          "28f37977cb7a4b25fca37cd0bbdcc6fc95c1ad30",
+          25691
+        ],
+        [
+          "dabin_light/glow/soft_wall_spot.png",
+          "77548b254a371b321f322d2e5c984628a3751c46",
+          11819
+        ],
+        [
+          "dabin_light/glow/soft_wall_wide.png",
+          "e395583669ead6fab096ddc2cd23faf1d6919952",
+          11401
+        ],
+        [
+          "dabin_light/glow/warm_beam.png",
+          "3b3fa4ba746a848be859577f54fe3b67abefb37a",
+          6187
+        ],
+        [
+          "dabin_light/glow/warm_cone.png",
+          "eaa7a7a763759b345f5ed183faba8ea0b4c65c1b",
+          11407
+        ],
+        [
+          "dabin_light/glow/warm_dot.png",
+          "566e963f9fe5953eec026e4f12400e8b77b7a656",
+          13573
+        ],
+        [
+          "dabin_light/glow/warm_pool_spot.png",
+          "e1fee6a5dcda1594dd44af996ca707bfbe85290f",
+          17079
+        ],
+        [
+          "dabin_light/glow/warm_pool_wide.png",
+          "adcccc6c8969bc85b269cb01b62a299dca83cd15",
+          14518
+        ],
+        [
+          "dabin_light/glow/warm_ring.png",
+          "d236968c36a743aceb535f7e66b841a4da6e0d8b",
+          25691
+        ],
+        [
+          "dabin_light/glow/warm_wall_spot.png",
+          "a872ed24ae98fec8d6230adbec98605a9f1d8e3f",
+          11819
+        ],
+        [
+          "dabin_light/glow/warm_wall_wide.png",
+          "db1180c45d8def154e0168404e1b3b1f37136b4b",
+          11401
+        ],
+        [
           "dabin_light/icon.png",
           "5318808e4d6bc64c6ba71f8b5ae470fa5a3c3479",
           9031
@@ -3334,9 +3524,14 @@
           12359
         ],
         [
+          "dabin_light/icon_switch.png",
+          "bd0db5b23893ca2030fc62d45f6f3ef7d6b5b6ff",
+          11940
+        ],
+        [
           "dabin_light/main.rb",
-          "9c0395f0877591d78b658bdf49678f202ba972ba",
-          231257
+          "f54f6a7a080a15d56c69ae342ae20e253f2815f4",
+          232070
         ],
         [
           "dabin_light/multi_m10.json",
@@ -3367,6 +3562,11 @@
           "dabin_light/pend_vnd_walnut.json",
           "0c6a1602056f55c599475d06e37f1603f75c1d06",
           121489
+        ],
+        [
+          "dabin_light/switch.rb",
+          "6240a83f92f195464db3a834a8fdd06a40ec12eb",
+          42238
         ],
         [
           "dabin_light/wood_vnd9o.jpg",
@@ -3562,8 +3762,8 @@
         ],
         [
           "dabin_proposal/main.rb",
-          "335808c328a29cfe235fe1879050050451d9f810",
-          326594
+          "0e21a5c2d5178cb1663405cf8011b430b3646b1c",
+          327536
         ],
         [
           "dabin_proposal/scene.png",
@@ -4197,8 +4397,8 @@
         ],
         [
           "dabin_well/main.rb",
-          "f4d7775c0dc605df8798cd8ce384d1a17c1cd21b",
-          48404
+          "9a381eed0603a0ffc3862be3883b4bb5957cbad9",
+          50543
         ]
       ],
       "log": [
