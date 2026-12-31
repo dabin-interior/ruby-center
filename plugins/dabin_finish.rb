@@ -16,7 +16,7 @@ module DabinFinish
     ext = SketchupExtension.new('마감재', 'dabin_finish/main')
     ext.description = '실제 도배지·마루·타일 제품을 실제 크기 그대로 면에 입힙니다.'
     ext.version     = '1.0.0'
-    ext.creator     = '다빈인테리어'
+    ext.creator     = '스케치팩토리'
     Sketchup.register_extension(ext, true)
     file_loaded(__FILE__)
   end
