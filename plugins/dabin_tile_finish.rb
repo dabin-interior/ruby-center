@@ -16,8 +16,8 @@ module Dabin
       ext = SketchupExtension.new('타일 마감', 'dabin_tile_finish/main')
       ext.description = '타일 마감층 및 ㄱ자 젠다이, 졸리컷, 인조대리석 상판 및 조적파티션을 생성합니다.'
       ext.version = '1.11.0'
-      ext.creator = 'DABIN INTERIOR DESIGN'
-      ext.copyright = '2026 DABIN INTERIOR DESIGN'
+      ext.creator = '스케치팩토리'
+      ext.copyright = '2026 스케치팩토리'
       Sketchup.register_extension(ext, true)
       file_loaded(__FILE__)
     end
