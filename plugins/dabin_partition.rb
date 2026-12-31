@@ -17,7 +17,7 @@ module DabinPartition
     ext = SketchupExtension.new('유리파티션', 'dabin_partition/main')
     ext.description = '그려 둔 면을 고르고 누르면, 그 면 모양대로 유리파티션(벽·천장·바닥에 닿는 변에 ㄷ자 프레임 + 유리)을 만드는 도구'
     ext.version = '1.0.0'
-    ext.creator = '다빈인테리어'
+    ext.creator = '스케치팩토리'
     Sketchup.register_extension(ext, true)
     file_loaded(__FILE__)
   end
