@@ -17,7 +17,7 @@ module DabinCove
     ext = SketchupExtension.new('간접등', 'dabin_cove/main')
     ext.description = '상부장 하단·신발장 하단·커튼박스처럼 등기구가 안 보이는 간접등을, 빛 띠와 빛 번짐으로 표현해 넣습니다.'
     ext.version     = '0.1.0'
-    ext.creator     = '다빈인테리어'
+    ext.creator     = '스케치팩토리'
     Sketchup.register_extension(ext, true)
     file_loaded(__FILE__)
   end
