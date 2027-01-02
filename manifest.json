@@ -1,5 +1,5 @@
 {
-  "published": "2026-12-31 21:01",
+  "published": "2027-01-02 20:53",
   "plugins": [
     {
       "id": "dabin_appliance",
@@ -43,13 +43,13 @@
         ],
         [
           "dabin_appliance/main.rb",
-          "25a3c83d4f623d4bc399395adf8970921c66d23b",
-          54298
+          "8ba21a9fc7934f94c03de325bb0483bca8a369c5",
+          54888
         ],
         [
           "dabin_appliance/parts.rb",
-          "e400592954a0514646ff4168984f566b1565101e",
-          22433
+          "c47e8c57e6f9526202d9977151ace684a1a682d7",
+          23694
         ],
         [
           "dabin_appliance/robot.rb",
@@ -58,8 +58,8 @@
         ],
         [
           "dabin_appliance/tv.rb",
-          "25c7450cef5dbc185645c42adcf518f5b53e2c8e",
-          26470
+          "d5e7cab2a29194180cc1d6bda46c8aa0a1113569",
+          26481
         ],
         [
           "dabin_appliance/tv_screen.jpg",
@@ -142,8 +142,8 @@
         ],
         [
           "dabin_baseboard/main.rb",
-          "bcc5a0a489c965f6fdcbc77362e4fd6731b5007d",
-          76041
+          "84a321c44325c1f13a71e66561c1906d7e67ca1b",
+          92238
         ]
       ],
       "log": [
@@ -299,13 +299,13 @@
         ],
         [
           "dabin_center/lic.rb",
-          "bcaed3b0aaf0cfb190968859faed1ff8f24f8281",
-          9535
+          "410e12ecb098356020042e302ec2568a91a62f6e",
+          14464
         ],
         [
           "dabin_center/main.rb",
-          "feb000cf161fb9f2b47cc26a87be1f8dca74e6f2",
-          21636
+          "dbd94c6c5b0112577d615f0f20f69652a44cfea2",
+          22547
         ]
       ],
       "log": [
@@ -533,8 +533,8 @@
         ],
         [
           "dabin_doorfit/handles/도무스 782NI.skp",
-          "eeb6de24895bb38bf126c152c74e37bf207d456b",
-          109985
+          "c0ab0b6dbebd03ce1ff232c2e2c8f8bb33d919aa",
+          111039
         ],
         [
           "dabin_doorfit/handles/도무스 909SS.skp",
@@ -671,8 +671,8 @@
         ],
         [
           "dabin_finish/main.rb",
-          "96e9ed00192f5bcc8c5ec7215c70ec9830f803ab",
-          120567
+          "a0bfed3fe205cf381042117409595371aa394049",
+          124407
         ],
         [
           "dabin_finish/textures_1.pak",
@@ -788,6 +788,11 @@
           "dabin_finish/textures_8.pak",
           "2a2d5a7d79361366c0b1f5c83c6fcb2875adad1d",
           1902800
+        ],
+        [
+          "dabin_finish/textures_9.pak",
+          "49467c7a7c40d255d1ce9b431ae50e7f5a7e255a",
+          20522102
         ]
       ],
       "log": [
@@ -813,8 +818,8 @@
         ],
         [
           "dabin_furniture/closet.rb",
-          "ef7b8c57a2b603e79115ccccaf44e98baaaba93b",
-          186421
+          "adcc659ea9d9ae5e993e8a3217a74f33c4355a77",
+          188818
         ],
         [
           "dabin_furniture/cursor.png",
@@ -883,13 +888,13 @@
         ],
         [
           "dabin_furniture/lower.rb",
-          "9f33573c6a38ff01aee6d7f7d56140c729242e3e",
-          246631
+          "a6f53899b4aa4244197165669f2cc99638b4f983",
+          247214
         ],
         [
           "dabin_furniture/lstep.rb",
-          "91f3df73a116fdc7b42a28a783140c627f5a2d0c",
-          130598
+          "8694907cc7bab8e06caa4460afc6cc39814f0499",
+          129968
         ],
         [
           "dabin_furniture/main.rb",
@@ -1047,8 +1052,8 @@
         ],
         [
           "dabin_hinge/main.rb",
-          "46dc64c9a711c0fe43dd30c9cc81b33502560da9",
-          17097
+          "ecc32bbe2393e2aa43350d8b3f7de8d72d3f70e7",
+          17331
         ]
       ],
       "log": [
@@ -1152,8 +1157,8 @@
         ],
         [
           "dabin_library/main.rb",
-          "4499f417d82f134e7d126ec994b68cad6c195c91",
-          119450
+          "39661f74a22d9836f3c81e5797e3aca04326e464",
+          119538
         ],
         [
           "dabin_library/sources/_renamed.json",
@@ -1507,13 +1512,13 @@
         ],
         [
           "dabin_library/sources/소파/자코모 베니 4인 소파.json",
-          "76a1c23b0817d3b7aa4fc86215172febbf3d797a",
+          "ea36d6475bbb8a0ecffc649819b44b1d36b52479",
           20
         ],
         [
           "dabin_library/sources/소파/자코모 베니 4인 소파.png",
-          "576b52d5c01900887fadc761d8ab00c34a79e393",
-          17395
+          "1e2720e7292514940752451db4a81bee148933c7",
+          37155
         ],
         [
           "dabin_library/sources/소파/자코모 베니 4인 소파.skp",
@@ -2737,13 +2742,13 @@
         ],
         [
           "dabin_library/sources/침대/시몬스 D2178 침대 KK 킹오브킹.json",
-          "76a1c23b0817d3b7aa4fc86215172febbf3d797a",
+          "299298dccd4a6782390084f3449b0f31eb40573e",
           20
         ],
         [
           "dabin_library/sources/침대/시몬스 D2178 침대 KK 킹오브킹.png",
-          "3fd2ddc79bf46970047ce3a8836bd2ed5968b41c",
-          27666
+          "b89cab098f58d34593d07755f51b488f0c3aa852",
+          92725
         ],
         [
           "dabin_library/sources/침대/시몬스 D2178 침대 KK 킹오브킹.skp",
@@ -2782,13 +2787,13 @@
         ],
         [
           "dabin_library/sources/침대/시몬스 D2178 침대 SS 슈퍼싱글.json",
-          "76a1c23b0817d3b7aa4fc86215172febbf3d797a",
+          "974f7a3eea70fcc40da1e2f2b1a797fb37008c4b",
           20
         ],
         [
           "dabin_library/sources/침대/시몬스 D2178 침대 SS 슈퍼싱글.png",
-          "eb08e22002f438b81fe2e0ed235996ac82ee2c07",
-          51642
+          "52d5ed12f7fbf0b458a699de766ab95dd795a359",
+          67233
         ],
         [
           "dabin_library/sources/침대/시몬스 D2178 침대 SS 슈퍼싱글.skp",
@@ -3632,6 +3637,33 @@
       ]
     },
     {
+      "id": "dabin_lineclean",
+      "name": "dabin_lineclean",
+      "desc": "",
+      "files": [
+        [
+          "dabin_lineclean.rb",
+          "bda53617d9f8eba3ae8c8d5ae2236fec7da888c6",
+          595
+        ],
+        [
+          "dabin_lineclean/cursor.png",
+          "0b8ad9fc2ffdb2d6fe71c210fdd8defadfb775cc",
+          6997
+        ],
+        [
+          "dabin_lineclean/icon.png",
+          "1fc4b63efc4e3c2090d20862a111db6d7daa8ec9",
+          11823
+        ],
+        [
+          "dabin_lineclean/main.rb",
+          "954d0a72700ca6640ffbfbeb8e0f4e03a1a57d68",
+          19509
+        ]
+      ]
+    },
+    {
       "id": "dabin_lintel",
       "name": "인방막기",
       "desc": "뚫린 인방(문 윗부분)의 안쪽 면을 클릭하면 반대쪽까지 채워서 막는 도구",
@@ -3696,13 +3728,18 @@
         ],
         [
           "dabin_mirror/main.rb",
-          "c4a7ab70ed461c12dab26f3ece8e7748b6b4a39c",
-          23958
+          "1d947238267cebb95c87a5ac6f0b172c6f7f4481",
+          23630
         ],
         [
           "dabin_mirror/tex/mirror.png",
           "7f017e7b5bb920002ee4e5cbe390f968188331d6",
           4516
+        ],
+        [
+          "dabin_mirror/tex/mirror_02.jpg",
+          "6befbeba9c671d5401e9547daf08ded33ec3be89",
+          2910
         ]
       ]
     },
@@ -3896,8 +3933,8 @@
         ],
         [
           "dabin_sash/main.rb",
-          "5cc4d8f5a276137bd46e89a5e3acbaa9f4cb132c",
-          34711
+          "2ce8dd8ada160b778117501c4fa1ad934f525084",
+          37164
         ],
         [
           "dabin_sash/src/sash_all.skp",
@@ -3993,8 +4030,8 @@
         ],
         [
           "dabin_slab/tracer.rb",
-          "047cbcbd0c8025b887c276f7d25d875d2bb638a2",
-          20640
+          "1252d8755499460eaed1f9dcc12114e33f069ae0",
+          21217
         ]
       ],
       "log": [
@@ -4107,8 +4144,8 @@
         ],
         [
           "dabin_tile_finish/entry.rb",
-          "4b43d70b9a161163377ce4cdcfc1dd6b69806b1c",
-          86727
+          "eb43bbc9959f543cdcfbcb98981ac415fa6649ad",
+          86855
         ],
         [
           "dabin_tile_finish/eye24.png",
