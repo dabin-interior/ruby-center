@@ -31,16 +31,23 @@ module DabinBaseboard
   end
 
   def self.types
-    [%w[base 걸레받이], %w[flat 평몰딩], %w[minus 마이너스몰딩]]
+    [%w[base 걸레받이], %w[flat 평몰딩], %w[minus 마이너스몰딩], %w[hmo 히든몰딩]]
   end
 
   def self.shapes
-    %w[일자 라운드]
+    %w[일자 라운드 히든]
   end
+
+  # 히든 걸레받이: 벽 아래쪽이 석고보드 두께만큼 파이고 그 자리에 PVC 히든 몰딩이 들어간다 (벽에서 튀어나오지 않는다)
+  def self.hidden?(ty = type, shp = shape)
+    ty == 'base' && shp == '히든'
+  end
+  HIDDEN_DEF = [20.0, 9.5].freeze unless defined?(HIDDEN_DEF)      # [보이는 높이(10 단위), 파이는 깊이 = 석고보드 두께]
+  HIDDEN_T = 1.0 unless defined?(HIDDEN_T)                          # PVC 히든 몰딩 두께 (mm)
 
   # 기본 치수 [세로, 가로] (mm)
   def self.defaults
-    { 'base' => [80.0, 9.0], 'flat' => [12.0, 40.0], 'minus' => [15.0, 30.0] }
+    { 'base' => [80.0, 9.0], 'flat' => [12.0, 40.0], 'minus' => [15.0, 30.0], 'hmo' => [9.5, 10.0] }
   end
 
   # 몰딩 높이: 천장이 따로 없는 모델에서, 벽 꼭대기에서 이만큼(mm) 내려온 줄에 몰딩을 단다 (0 = 벽 꼭대기 줄)
@@ -52,7 +59,8 @@ module DabinBaseboard
   def self.labels
     { 'base' => ['높이 (mm)', '두께 (mm)'],
       'flat' => ['두께 (아래로, mm)', '폭 (천장 쪽, mm)'],
-      'minus' => ['턱 두께 (아래로, mm)', '긴 면 (천장 쪽, mm)'] }
+      'minus' => ['턱 두께 (아래로, mm)', '긴 면 (천장 쪽, mm)'],
+      'hmo' => ['파이는 깊이 (석고보드 두께, mm)', '홈 너비 (10 단위, mm)'] }
   end
 
   def self.type
@@ -64,7 +72,7 @@ module DabinBaseboard
   def self.last_mould
     return type if type != 'base'
     v = Sketchup.read_default(DICT, 'mould_type', 'flat').to_s
-    %w[flat minus].include?(v) ? v : 'flat'
+    %w[flat minus hmo].include?(v) ? v : 'flat'
   end
 
   def self.type_name(ty = type)
@@ -76,16 +84,25 @@ module DabinBaseboard
     shapes.include?(v) ? v : '일자'
   end
 
-  def self.keys(ty)
+  def self.keys(ty, shp = nil)
+    return %w[h_height h_depth] if ty == 'base' && shp == '히든'
     ty == 'base' ? %w[height thick] : ["v2_#{ty}", "w2_#{ty}"]
   end
 
   # [세로, 가로] (mm)
-  def self.dims(ty = type)
+  def self.dims(ty = type, shp = (ty == 'base' ? shape : nil))
+    if hidden?(ty, shp)
+      kv, kw = keys(ty, shp)
+      v = Sketchup.read_default(DICT, kv, HIDDEN_DEF[0]).to_f
+      w = Sketchup.read_default(DICT, kw, HIDDEN_DEF[1]).to_f
+      v = HIDDEN_DEF[0] unless v > 0
+      return [[(v / 10.0).round * 10.0, 10.0].max, w > 0 ? w : HIDDEN_DEF[1]]      # 높이는 10 단위
+    end
     d = defaults[ty]
     kv, kw = keys(ty)
     v = Sketchup.read_default(DICT, kv, d[0]).to_f
     w = Sketchup.read_default(DICT, kw, d[1]).to_f
+    w = [(w / 10.0).round * 10.0, 10.0].max if ty == 'hmo' && w > 0      # 히든몰딩 홈 너비는 10 단위
     [v > 0 ? v : d[0], w > 0 ? w : d[1]]
   end
 
@@ -93,7 +110,7 @@ module DabinBaseboard
   #   0 = 긴 면이 천장, 턱이 방 쪽   1 = 긴 면이 천장, 턱이 벽 쪽
   #   2 = 긴 면이 벽, 턱이 아래쪽    3 = 긴 면이 벽, 턱이 천장 쪽
   def self.orient(ty = type)
-    return 0 if ty == 'base'
+    return 0 if ty == 'base' || ty == 'hmo'
     v = Sketchup.read_default(DICT, "o_#{ty}", 0).to_i
     (0..3).cover?(v) ? v : 0
   end
@@ -136,10 +153,32 @@ module DabinBaseboard
     ty == 'base' ? pts : turn(pts, w, o)
   end
 
+  # 히든 단면 (걸레받이 기준). x 가 음수 = 벽 속, y = 바닥에서 위로. v = 파인 높이, w = 파인 깊이
+  def self.hid_pts(v, w)
+        t = HIDDEN_T
+        # 보내 주신 단면 그대로: 뒷날은 윗날 아래로 10 만 내려오고, 윗날은 벽면 앞으로 나와 세로 머리(위로 3, 아래로 1.5)로 끝난다
+        fl = [10.0, v].min; hw = 1.5; hu = 3.0; dn = 1.5; r = 0.6
+        pts = [[-w, v - fl], [-w + t, v - fl], [-w + t, v - t], [0.0, v - t], [0.0, v - t - dn]]
+        (0..4).each do |i|
+          a = -Math::PI / 2.0 + i * Math::PI / 8.0
+          pts << [hw - r + r * Math.cos(a), v - t - dn + r + r * Math.sin(a)]
+        end
+        (0..4).each do |i|
+          a = i * Math::PI / 8.0
+          pts << [hw - r + r * Math.cos(a), v + hu - r + r * Math.sin(a)]
+        end
+        pts << [0.0, v + hu] << [0.0, v] << [-w, v]
+        pts
+  end
+
   def self.profile0(ty, shp, v, w)
     case ty
     when 'base'
-      if shp == '라운드'
+      if shp == '히든'
+        # ㄱ자 PVC 판: 파인 자리의 안쪽 면(x = -w)과 윗면(y = v)에 붙는다. x 가 음수 = 벽 속
+        t = HIDDEN_T
+        hid_pts(v, w)
+      elsif shp == '라운드'
         # 곡선은 스케치업 원 48각 기준 (4분원 = 12칸)
         r = [w * 0.7, 8.0, v * 0.3].min
         pts = [[0.0, 0.0], [w, 0.0]]
@@ -152,6 +191,9 @@ module DabinBaseboard
       else
         [[0.0, 0.0], [w, 0.0], [w, v], [0.0, v]]
       end
+    when 'hmo'
+      # 히든몰딩: 히든 걸레받이 단면을 천장 쪽으로 눕힌 모양. 천장이 벽 옆으로 w 만큼, 위로 v 만큼 파이고 그 안에 들어간다
+      hid_pts(w, v).map { |x, y| [y, x] }
     when 'minus'
       # ㄱ자: 긴 면(w)이 천장에 붙는다. 벽 쪽은 얇고(기본 8), 방 쪽 끝(기본 10)만 턱 두께(v, 기본 15)
       thin = v * 8.0 / 15.0
@@ -1424,6 +1466,14 @@ module DabinBaseboard
       base = sp[:ty] == 'base'
       mname = base ? '다빈_걸레받이' : '다빈_몰딩'
       g.material = nil          # 색 없이 만든다 (칠은 묶음에 한 번)
+      if (base && sp[:shape] == '히든') || sp[:ty] == 'hmo'          # 히든은 제품 색(PVC 백색)이 있다
+        pm = model.materials['PVC 백색']
+        unless pm
+          pm = model.materials.add('PVC 백색')
+          pm.color = Sketchup::Color.new(244, 244, 242)
+        end
+        g.material = pm
+      end
       g.name = DabinBaseboard.spec_label(sp)
       g.set_attribute(DICT, base ? 'base' : 'mould', true)
       g.set_attribute(DICT, 'wood', true) if DabinBaseboard.wood?
@@ -1493,7 +1543,16 @@ module DabinBaseboard
       model = view.model
       model.start_operation("#{DabinBaseboard.type_name} 넣기", true)
       begin
-        fresh = ([fit] + (fit[:extra] || [])).map { |sg| make_piece(model, sg) }
+        segs = [fit] + (fit[:extra] || [])
+        # 히든: 먼저 벽을 파고 바닥을 그만큼 늘린 뒤, 파인 자리에 PVC 히든 몰딩을 넣는다 (한 번의 되돌리기로 함께 돌아간다)
+        if DabinBaseboard.hidden?
+          hv, hw = DabinBaseboard.dims
+          segs.each { |sg| Hidden.carve(model, sg, hv, hw) }
+        elsif DabinBaseboard.type == 'hmo'
+          hv, hw = DabinBaseboard.dims
+          segs.each { |sg| Hidden.carve_ceiling(model, sg, hv, hw) }
+        end
+        fresh = segs.map { |sg| make_piece(model, sg) }
         (fit[:recut] || []).each { |g, pt, kind, sn| recut(g, pt, kind, sn) }
         # 이어진 조각들을 한 묶음으로. 묶다가 문제가 생겨도 조각은 그대로 남게 따로 감싼다
         joined = begin
@@ -1505,6 +1564,10 @@ module DabinBaseboard
         model.commit_operation
         DabinBaseboard.log("묶음: 조각 #{joined}개가 한 그룹")
         DabinBaseboard.log("넣기 완료: #{DabinBaseboard.label} 길이 #{((fit[:s1] - fit[:s0]) * 25.4).round} 끝 #{fit[:k0]}/#{fit[:k1]} || #{fit[:dbg]}")
+      rescue Hidden::Fail => e
+        model.abort_operation
+        DabinBaseboard.log("히든 넣기 멈춤: #{e.message}")
+        UI.messagebox(e.message)
       rescue StandardError => e
         model.abort_operation
         DabinBaseboard.log("넣기 오류: #{e.class}: #{e.message} | #{(e.backtrace || []).first(5).join(' | ')}")
@@ -1514,6 +1577,203 @@ module DabinBaseboard
       @lock = nil
       view.invalidate
       DabinBaseboard.crumb('클릭 끝')
+    end
+  end
+
+  # ---------------------------------------------------------------
+  # 히든 걸레받이: 벽 아래쪽을 파고, 파인 만큼 바닥을 늘린다
+  # ---------------------------------------------------------------
+  module Hidden
+    MMI = 1.0 / 25.4
+    class Fail < StandardError; end
+
+    def self.tr_of(path)
+      tr = Geom::Transformation.new
+      path.each { |e| tr *= e.transformation if e.respond_to?(:transformation) }
+      tr
+    end
+
+    def self.ents_of(model, path)
+      c = path.last
+      return model.entities unless c
+      c.make_unique if c.respond_to?(:make_unique) && c.definition.count_used_instances > 1      # 같은 것을 여러 번 쓴 묶음이면 이것만 따로 고친다
+      c.definition.entities
+    end
+
+    def self.own?(path)
+      path.any? { |e| e.respond_to?(:get_attribute) && (e.get_attribute(DICT, 'base') || e.get_attribute(DICT, 'mould') || e.get_attribute(DICT, 'run')) }
+    end
+
+    def self.wpt(sg, s, off, z)
+      a = sg[:a]; u = sg[:u]; n = sg[:n]
+      Geom::Point3d.new(a.x.to_f + u[0] * s + n[0] * off, a.y.to_f + u[1] * s + n[1] * off, z)
+    end
+
+    # 벽 아래쪽을 [s0, s1] 구간, 높이 v, 깊이 w 만큼 판다. 벽이 여러 면 · 여러 묶음으로 이어져 있으면 면마다 나눠서 판다
+    def self.carve(model, sg, v_mm, w_mm)
+      raise Fail, '묶음을 고치는 중에는 넣을 수 없습니다. 묶음 밖을 클릭해 편집을 닫고 다시 해 주세요.' unless (model.active_path || []).empty?
+      v = v_mm * MMI; w = w_mm * MMI
+      z0 = sg[:a].z.to_f
+      nw = Geom::Vector3d.new(sg[:n][0], sg[:n][1], 0)
+      uw = Geom::Vector3d.new(sg[:u][0], sg[:u][1], 0)
+      s = sg[:s0]; s_end = sg[:s1]
+      done = 0
+      400.times do
+        break if s_end - s < 1.0 * MMI
+        probe = [s + 1.0 * MMI, (s + s_end) / 2.0].min
+        hit = model.raytest([wpt(sg, probe, 12.0 * MMI, z0 + v / 2.0), nw.reverse])
+        face = hit && hit[1].last
+        unless hit && face.is_a?(Sketchup::Face) && hit[0].distance(wpt(sg, probe, 0.0, z0 + v / 2.0)) < 3.0 * MMI
+          s += 2.0 * MMI          # 이 자리는 벽 면이 없다 (문틀 자리 · 옆 벽을 파면서 이미 파인 모서리) → 조금 건너뛰고 다시 본다
+          next
+        end
+        path = hit[1][0...-1]
+        raise Fail, '이 자리에는 이미 걸레받이가 있습니다.' if own?(path)
+        raise Fail, '잠긴 벽은 팔 수 없습니다.' if path.any? { |e| e.respond_to?(:locked?) && e.locked? }
+        ents = ents_of(model, path)
+        # (묶음을 따로 떼어 냈을 수 있으니 면을 다시 찾는다)
+        hit = model.raytest([wpt(sg, probe, 12.0 * MMI, z0 + v / 2.0), nw.reverse])
+        face = hit[1].last
+        path = hit[1][0...-1]
+        tr = tr_of(path)
+        inv = tr.inverse
+        # 이 면이 벽을 따라 어디까지 이어지는지 (꼭짓점을 벽 방향으로 잰다)
+        ss = face.outer_loop.vertices.map { |vx| q = vx.position.transform(tr); (q.x.to_f - sg[:a].x.to_f) * uw.x + (q.y.to_f - sg[:a].y.to_f) * uw.y }
+        zs = face.outer_loop.vertices.map { |vx| vx.position.transform(tr).z.to_f }
+        t0 = [s, ss.min].max; t1 = [s_end, ss.max].min
+        # 면의 맨 아래 줄 가운데 지금 자리를 지나는 줄이 있으면 그 줄 길이만큼만 판다 (문 자리 · 이미 파인 모서리를 넘어가지 않게)
+        sof = lambda { |q| (q.x.to_f - sg[:a].x.to_f) * uw.x + (q.y.to_f - sg[:a].y.to_f) * uw.y }
+        face.edges.each do |e|
+          qa = e.start.position.transform(tr); qb = e.end.position.transform(tr)
+          next unless (qa.z.to_f - z0).abs < 1.0 * MMI && (qb.z.to_f - z0).abs < 1.0 * MMI
+          lo, hi = [sof.call(qa), sof.call(qb)].minmax
+          next unless lo <= probe && probe <= hi
+          t0 = [s, lo].max; t1 = [s_end, hi].min
+          break
+        end
+        top = [z0 + v, zs.max].min
+        if t1 - t0 < 1.0 * MMI || top - z0 < 1.0 * MMI
+          s += 2.0 * MMI
+          next
+        end
+        plane = face.plane
+        loc = lambda { |ps, pz| wpt(sg, ps, 0.0, pz).transform(inv).project_to_plane(plane) }
+        p1 = loc.call(t0, z0); p2 = loc.call(t1, z0); p3 = loc.call(t1, top); p4 = loc.call(t0, top)
+        ctr = loc.call((t0 + t1) / 2.0, (z0 + top) / 2.0)
+        want = p1.distance(p2) * p1.distance(p4)
+        fn = face.normal
+        lines = [[p1, p2], [p2, p3], [p3, p4], [p4, p1]].map { |a, b| ents.add_line(a, b) }.compact
+        pick = lambda do
+          ents.grep(Sketchup::Face).select { |f| f.normal.parallel?(fn) && [Sketchup::Face::PointInside].include?(f.classify_point(ctr)) }.min_by(&:area)
+        end
+        strip = pick.call
+        if strip.nil? || (strip.area - want).abs > want * 0.03 + 1.0e-6
+          lines.each { |e| e.find_faces if e.valid? }
+          strip = pick.call
+        end
+        raise Fail, '벽 아래쪽을 나누지 못했습니다.' if strip.nil? || (strip.area - want).abs > want * 0.03 + 1.0e-6
+        nl = nw.transform(inv)
+        depth = w * nl.length.to_f
+        strip.pushpull((strip.normal % nl) > 0 ? -depth : depth)
+        done += 1
+        extend_floor(model, sg, t0, t1, z0, v, w)
+        s = t1 + 0.5 * MMI
+      end
+      raise Fail, '이 자리에서 벽 면을 찾지 못했습니다.' if done.zero?
+      done
+    end
+
+    # 히든몰딩: 천장을 벽 옆으로 w 만큼, 위로 v 만큼 판다
+    def self.carve_ceiling(model, sg, v_mm, w_mm)
+      raise Fail, '묶음을 고치는 중에는 넣을 수 없습니다. 묶음 밖을 클릭해 편집을 닫고 다시 해 주세요.' unless (model.active_path || []).empty?
+      v = v_mm * MMI; w = w_mm * MMI
+      z0 = sg[:a].z.to_f
+      up = Geom::Vector3d.new(0, 0, 1)
+      look = lambda do |ps|
+        h = model.raytest([wpt(sg, ps, w / 2.0, z0 - 12.0 * MMI), up])
+        h && h[1].last.is_a?(Sketchup::Face) && (h[0].z.to_f - z0).abs < 3.0 * MMI ? h : nil
+      end
+      # 양 끝에서, 옆 벽 몰딩을 넣으면서 이미 파인 자리는 건너뛴다
+      t0 = sg[:s0]; t1 = sg[:s1]
+      200.times { break if t1 - t0 < 2.0 * MMI || look.call(t0 + 1.0 * MMI); t0 += 2.0 * MMI }
+      200.times { break if t1 - t0 < 2.0 * MMI || look.call(t1 - 1.0 * MMI); t1 -= 2.0 * MMI }
+      hit = t1 - t0 < 2.0 * MMI ? nil : look.call((t0 + t1) / 2.0)
+      raise Fail, '이 자리에서 천장 면을 찾지 못했습니다. 히든몰딩은 천장이 있어야 넣을 수 있습니다.' unless hit
+      path = hit[1][0...-1]
+      raise Fail, '이 자리에는 이미 몰딩이 있습니다.' if own?(path)
+      raise Fail, '잠긴 천장은 팔 수 없습니다.' if path.any? { |e| e.respond_to?(:locked?) && e.locked? }
+      ents = ents_of(model, path)
+      hit = look.call((t0 + t1) / 2.0)
+      raise Fail, '이 자리에서 천장 면을 찾지 못했습니다.' unless hit
+      face = hit[1].last
+      tr = tr_of(hit[1][0...-1])
+      inv = tr.inverse
+      plane = face.plane
+      zc = hit[0].z.to_f
+      loc = lambda { |ps, off| wpt(sg, ps, off, zc).transform(inv).project_to_plane(plane) }
+      p1 = loc.call(t0, 0.0); p2 = loc.call(t1, 0.0); p3 = loc.call(t1, w); p4 = loc.call(t0, w)
+      ctr = loc.call((t0 + t1) / 2.0, w / 2.0)
+      want = p1.distance(p2) * p1.distance(p4)
+      fn = face.normal
+      lines = [[p1, p2], [p2, p3], [p3, p4], [p4, p1]].map { |a, b| ents.add_line(a, b) }.compact
+      pick = lambda do
+        ents.grep(Sketchup::Face).select { |f| f.normal.parallel?(fn) && f.classify_point(ctr) == Sketchup::Face::PointInside }.min_by(&:area)
+      end
+      strip = pick.call
+      if strip.nil? || (strip.area - want).abs > want * 0.03 + 1.0e-6
+        lines.each { |e| e.find_faces if e.valid? }
+        strip = pick.call
+      end
+      raise Fail, '천장을 벽 따라 나누지 못했습니다. (천장이 이 벽 길이만큼 한 면으로 이어져 있어야 합니다)' if strip.nil? || (strip.area - want).abs > want * 0.03 + 1.0e-6
+      room = Geom::Vector3d.new(0, 0, -1).transform(inv)
+      depth = v * room.length.to_f
+      strip.pushpull((strip.normal % room) > 0 ? -depth : depth)
+      1
+    end
+
+    # 파인 자리 밑에 바닥이 없으면, 벽 앞의 바닥을 파인 깊이만큼 벽 쪽으로 이어 붙인다 (같은 재질 · 같은 무늬 자리)
+    def self.extend_floor(model, sg, t0, t1, z0, v, w)
+      mid = (t0 + t1) / 2.0
+      down = Geom::Vector3d.new(0, 0, -1)
+      under = model.raytest([wpt(sg, mid, -w / 2.0, z0 + v / 2.0), down])
+      return if under && under[0].z.to_f > z0 - 2.0 * MMI          # 바닥이 이미 벽 밑까지 깔려 있다
+      hit = model.raytest([wpt(sg, mid, 20.0 * MMI, z0 + 5.0 * MMI), down])
+      f2 = hit && hit[1].last
+      return unless hit && f2.is_a?(Sketchup::Face) && (hit[0].z.to_f - z0).abs < 10.0 * MMI
+      path = hit[1][0...-1]
+      return if path.any? { |e| e.respond_to?(:locked?) && e.locked? }
+      ents = ents_of(model, path)
+      hit = model.raytest([wpt(sg, mid, 20.0 * MMI, z0 + 5.0 * MMI), down])
+      f2 = hit[1].last
+      return unless f2.is_a?(Sketchup::Face)
+      tr = tr_of(hit[1][0...-1])
+      inv = tr.inverse
+      zf = hit[0].z.to_f
+      plane = f2.plane
+      pts = [[t0, 0.0], [t1, 0.0], [t1, -w], [t0, -w]].map { |ps, off| wpt(sg, ps, off, zf).transform(inv).project_to_plane(plane) }
+      nf = ents.add_face(pts)
+      return unless nf
+      nf.reverse! if (nf.normal % f2.normal) < 0
+      mat = f2.material
+      nf.material = mat
+      nf.back_material = f2.back_material
+      if mat && mat.texture
+        begin
+          uvh = f2.get_UVHelper(true, false)
+          map = []
+          pts.each do |q|
+            uvq = uvh.get_front_UVQ(q)
+            map << q << Geom::Point3d.new(uvq.x / uvq.z, uvq.y / uvq.z, 0)
+          end
+          nf.position_material(mat, map, true)
+        rescue StandardError => e
+          DabinBaseboard.log("히든: 바닥 무늬 자리 맞추기 오류 #{e.class}: #{e.message}")
+        end
+      end
+      # 원래 바닥과 이어진 줄은 숨긴다 (한 장으로 보이게)
+      nf.edges.each { |e| e.hidden = true if e.faces.include?(f2) }
+    rescue StandardError => e
+      DabinBaseboard.log("히든: 바닥 늘리기 오류 #{e.class}: #{e.message} | #{(e.backtrace || []).first(3).join(' | ')}")
     end
   end
 
@@ -1535,7 +1795,9 @@ module DabinBaseboard
 
     def self.html
       cur = DabinBaseboard.type
-      vals = DabinBaseboard.defaults.keys.map { |id| d = DabinBaseboard.dims(id); "#{id}:[#{num(d[0])},#{num(d[1])}]" }.join(',')
+      vals = DabinBaseboard.defaults.keys.map { |id| d = id == 'base' ? DabinBaseboard.dims(id, '일자') : DabinBaseboard.dims(id); "#{id}:[#{num(d[0])},#{num(d[1])}]" }.join(',')
+      hd = DabinBaseboard.dims('base', '히든')
+      vals += ",hid:[#{num(hd[0])},#{num(hd[1])}]"
       oris = DabinBaseboard.defaults.keys.map { |id| "#{id}:#{DabinBaseboard.orient(id)}" }.join(',')
       <<-HTML
 <!DOCTYPE html><html><head><meta charset="UTF-8"><style>
@@ -1588,18 +1850,30 @@ label{display:block;font-size:12px;color:#5d6877;margin-bottom:5px;font-weight:b
 </div>
 <div class="foot"><button onclick="sketchup.cancel()">닫기</button><button class="ok" onclick="ok()">확인</button></div>
 <script>
-var vals={#{vals}},ori={#{oris}},cyc={flat:[0,2],minus:[0,1,2,3]};
-var labs={base:['높이','두께'],flat:['두께 (아래로)','폭 (천장 쪽)'],minus:['턱 두께','긴 면 (천장 쪽)']};
+var vals={#{vals}},ori={#{oris}},cyc={flat:[0,2],minus:[0,1,2,3],hmo:[0]};
+var labs={base:['높이','두께'],hid:['보이는 높이 (10 단위)','파이는 깊이 (석고보드 두께)'],hmo:['파이는 깊이 (석고보드 두께)','홈 너비 (10 단위)'],flat:['두께 (아래로)','폭 (천장 쪽)'],minus:['턱 두께','긴 면 (천장 쪽)']};
 var cat='#{cur == 'base' ? 'base' : 'mould'}',mould='#{DabinBaseboard.last_mould}',bshape='#{DabinBaseboard.shape}';
 function el(id){return document.getElementById(id);}
 function cur(){return cat=='base'?'base':mould;}
+function vk(){return (cat=='base'&&bshape=='히든')?'hid':cur();}
 function seg(id,items,sel,fn){
   var h='';items.forEach(function(it){h+='<button data-k="'+it[0]+'" class="'+(it[0]==sel?'on':'')+'">'+it[1]+'</button>';});
   var box=el(id);box.innerHTML=h;
   Array.prototype.forEach.call(box.children,function(b){b.onclick=function(){fn(b.getAttribute('data-k'));};});
 }
+function hid(v,w){
+    var i,a;
+    var fl=Math.min(10,v),hw=1.5,hu=3,dn=1.5,r=0.6,q=[[-w,v-fl],[-w+1,v-fl],[-w+1,v-1],[0,v-1],[0,v-1-dn]];
+    for(i=0;i<=4;i++){a=-Math.PI/2+i*Math.PI/8;q.push([hw-r+r*Math.cos(a),v-1-dn+r+r*Math.sin(a)]);}
+    for(i=0;i<=4;i++){a=i*Math.PI/8;q.push([hw-r+r*Math.cos(a),v+hu-r+r*Math.sin(a)]);}
+    q.push([0,v+hu]);q.push([0,v]);q.push([-w,v]);return q;
+}
 function prof(ty,shp,v,w){
   var p=[[0,0],[w,0]],i,a;
+  if(ty=='base'&&shp=='히든'){return hid(v,w);}
+  if(ty=='hmo'){return hid(w,v).map(function(q){return [q[1],q[0]];});}
+  if(false){
+  }
   if(ty=='base'&&shp=='라운드'){
     var r=Math.min(w*0.7,8,v*0.3);
     for(i=0;i<=12;i++){a=i*Math.PI/24;p.push([w-r+r*Math.cos(a),v-r+r*Math.sin(a)]);}
@@ -1624,12 +1898,13 @@ function turn(){
 function load(){
   var t=cur();
   seg('cat',[['base','걸레받이'],['mould','몰딩']],cat,function(k){cat=k;load();});
-  if(cat=='base'){seg('shp',[['일자','일자'],['라운드','라운드']],bshape,function(k){bshape=k;load();});}
-  else{seg('shp',[['flat','평몰딩'],['minus','마이너스몰딩']],mould,function(k){mould=k;load();});}
-  el('lv').textContent=labs[t][0];el('lw').textContent=labs[t][1];
-  el('v').value=vals[t][0];el('w').value=vals[t][1];
-  el('rb').style.visibility=t=='base'?'hidden':'visible';
-  el('dr').style.display=t=='base'?'none':'block';
+  if(cat=='base'){seg('shp',[['일자','일자'],['라운드','라운드'],['히든','히든']],bshape,function(k){bshape=k;load();});}
+  else{seg('shp',[['flat','평몰딩'],['minus','마이너스몰딩'],['hmo','히든몰딩']],mould,function(k){mould=k;load();});}
+  el('lv').textContent=labs[vk()][0];el('lw').textContent=labs[vk()][1];
+  el('v').value=vals[vk()][0];el('w').value=vals[vk()][1];
+  el('v').step=vk()=='hid'?10:1;el('w').step=t=='hmo'?10:1;
+  el('rb').style.visibility=(t=='base'||t=='hmo')?'hidden':'visible';
+  el('dr').style.display=(t=='base'||t=='hmo')?'none':'block';
   el('cap').textContent=t=='base'?'단면 · 왼쪽이 벽, 아래가 바닥':'단면 · 왼쪽이 벽, 위가 천장';
   draw();
 }
@@ -1640,7 +1915,7 @@ function dim(x1,y1,x2,y2,tx,ty,txt){
 function draw(){
   var t=cur(),v=parseFloat(el('v').value),w=parseFloat(el('w').value),svg=el('svg'),o='';
   if(!(v>0)||!(w>0)){svg.innerHTML='';return;}
-  vals[t]=[v,w];
+  vals[vk()]=[v,w];
   var ox=64,pts,k,wall='#dfe3e9',line='#8f98a6',fill='#cfe1fb',edge='#1f66d1';
   if(t=='base'){
     var oy=204;k=Math.min(170/Math.max(v,120),120/Math.max(w,40));      // 보통 크기(높이 120·두께 40 이하)에서는 그림 배율을 고정한다 → 높이를 바꾸면 세로만, 두께를 바꾸면 가로만 늘고 준다
@@ -1650,20 +1925,39 @@ function draw(){
     o+='<rect x="30" y="'+oy+'" width="206" height="16" fill="#e3d2b0"/>';
     o+='<line x1="'+ox+'" y1="12" x2="'+ox+'" y2="'+oy+'" stroke="'+line+'" stroke-width="1.5"/>';
     o+='<line x1="30" y1="'+oy+'" x2="236" y2="'+oy+'" stroke="'+line+'" stroke-width="1.5"/>';
+    if(bshape=='히든'){
+      // 히든: 벽이 파인 자리(흰 칸)와 그만큼 늘어난 바닥을 보여 준다. 배율은 작은 치수가 잘 보이게 크게 잡는다
+      k=Math.min(150/Math.max(v,40),30/Math.max(w,8));
+      pts=prof(t,bshape,v,w).map(function(q){return (ox+q[0]*k).toFixed(1)+','+(oy-q[1]*k).toFixed(1);}).join(' ');
+      top=oy-v*k;
+      o+='<rect x="'+(ox-w*k)+'" y="'+top+'" width="'+(w*k+1)+'" height="'+(v*k)+'" fill="#fff"/>';
+      o+='<rect x="'+(ox-w*k)+'" y="'+oy+'" width="'+(w*k)+'" height="16" fill="#e3d2b0"/>';
+      o+='<polygon points="'+pts+'" fill="'+fill+'" stroke="'+edge+'" stroke-width="2.2" stroke-linejoin="round"/>';
+      o+=dim(ox+14,top,ox+14,oy,ox+19,(top+oy)/2+4,v);
+      o+=dim(ox-w*k,top-8,ox,top-8,ox-w*k,top-13,w);
+    }else{
     o+='<polygon points="'+pts+'" fill="'+fill+'" stroke="'+edge+'" stroke-width="2.2" stroke-linejoin="round"/>';
     o+=dim(dx,top,dx,oy,dx+5,(top+oy)/2+4,v);
     o+=dim(ox,top-8,right,top-8,ox,top-13,w);
+    }
   }else{
     var cy=44,tall=(ori[t]||0)>=2,ev=tall?w:v,eh=tall?v:w;k=Math.min(125/Math.max(ev,60),125/Math.max(eh,60));
+    if(t=='hmo'){cy=70;k=Math.min(40/Math.max(v,8),150/Math.max(w,40));}
     o+='<rect x="30" y="12" width="206" height="'+(cy-12)+'" fill="'+wall+'"/>';
     o+='<rect x="30" y="12" width="34" height="204" fill="#d3d8e0"/>';
     o+='<line x1="'+ox+'" y1="'+cy+'" x2="'+ox+'" y2="216" stroke="'+line+'" stroke-width="1.5"/>';
     o+='<line x1="'+ox+'" y1="'+cy+'" x2="236" y2="'+cy+'" stroke="'+line+'" stroke-width="1.5"/>';
     pts=prof(t,'',v,w).map(function(q){return (ox+q[0]*k).toFixed(1)+','+(cy+q[1]*k).toFixed(1);}).join(' ');
+    if(t=='hmo'){o+='<rect x="'+ox+'" y="'+(cy-v*k)+'" width="'+(w*k)+'" height="'+(v*k+1)+'" fill="#fff"/>';}
     o+='<polygon points="'+pts+'" fill="'+fill+'" stroke="'+edge+'" stroke-width="2.2" stroke-linejoin="round"/>';
     var bot=cy+ev*k,rt=ox+eh*k,ddx=Math.min(rt+14,218);
+    if(t=='hmo'){
+      o+=dim(ox,cy+16,rt,cy+16,ox,cy+31,w);
+      o+=dim(rt+26,cy-v*k,rt+26,cy,rt+31,cy-v*k/2+4,v);
+    }else{
     o+=dim(ddx,cy,ddx,bot,ddx+5,(cy+bot)/2+4,ev);
     o+=dim(ox,bot+10,rt,bot+10,ox,bot+25,eh);
+    }
   }
   svg.innerHTML=o;
 }
@@ -1694,7 +1988,9 @@ load();
         elsif v < 1 || v > 500 || w < 1 || w > 500
           UI.messagebox('치수는 1~500 사이로 넣어 주세요.')
         else
-          kv, kw = DabinBaseboard.keys(t)
+          kv, kw = DabinBaseboard.keys(t, sv.to_s)
+          v = [(v / 10.0).round * 10.0, 10.0].max if DabinBaseboard.hidden?(t, sv.to_s)      # 히든은 높이 10 단위
+          w = [(w / 10.0).round * 10.0, 10.0].max if t == 'hmo'                               # 히든몰딩은 홈 너비 10 단위
           Sketchup.write_default(DICT, 'type', t)
           Sketchup.write_default(DICT, 'mould_type', t) if t != 'base'
           Sketchup.write_default(DICT, kv, v)
