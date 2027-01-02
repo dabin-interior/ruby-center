@@ -14,6 +14,7 @@ module DabinCenter
   PLUG = File.dirname(File.dirname(__FILE__)) unless defined?(PLUG)      # Plugins 폴더
   DICT = 'DabinCenter' unless defined?(DICT)
 
+  YT_CHANNEL = 'https://youtube.com/channel/UCsuIlFyJBJRDKfOWpIIpuKg'.freeze unless defined?(YT_CHANNEL)      # 설치센터 위쪽 '스케치팩토리 유튜브' 줄이 여는 주소
   YOUTUBE = 'https://www.youtube.com/@%EC%8A%A4%EC%BC%80%EC%B9%98%ED%8C%A9%ED%86%A0%EB%A6%AC'.freeze unless defined?(YOUTUBE)      # 유튜브 채널 @스케치팩토리 (알림 창의 '채널 열기')
 
   def self.log(msg)
@@ -334,7 +335,9 @@ button.pri{background:#1f64d6;border-color:#1f64d6;color:#fff;font-weight:bold}b
 .head span{font-size:12px;font-weight:normal;color:#7a8494;flex:1}
 button{font:inherit;padding:6px 12px;border:1px solid #c8cfda;background:#fff;border-radius:6px;cursor:pointer}
 button.pri{background:#1f64d6;border-color:#1f64d6;color:#fff;font-weight:bold}button:disabled{opacity:.45;cursor:default}
-.list{padding:12px;overflow-y:auto;position:absolute;top:50px;bottom:52px;left:0;right:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(104px,1fr));gap:10px;align-content:start}
+.yt{position:absolute;top:50px;left:0;right:0;height:38px;display:flex;align-items:center;gap:8px;padding:0 14px;background:#fff5f5;border-bottom:1px solid #f1c9c9;color:#b3261e;font-weight:bold;font-size:12.5px;cursor:pointer;white-space:nowrap;overflow:hidden}
+.yt:hover{background:#ffe9e9}.yt i{font-style:normal;background:#e53935;color:#fff;border-radius:5px;padding:1px 7px;font-size:11px}.yt u{margin-left:auto;text-decoration:none;font-weight:normal;color:#8a5a5a}
+.list{padding:12px;overflow-y:auto;position:absolute;top:88px;bottom:52px;left:0;right:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(104px,1fr));gap:10px;align-content:start}
 .card{background:#fff;border:1px solid #dde2ea;border-radius:10px;padding:10px 6px 8px;text-align:center;position:relative}
 .card.can{cursor:pointer}.card.can:hover{border-color:#1f64d6;box-shadow:0 2px 8px rgba(31,100,214,.18)}
 .card img{width:64px;height:64px;display:block;margin:0 auto 6px}.card.none img{opacity:.55}
@@ -346,6 +349,7 @@ button.pri{background:#1f64d6;border-color:#1f64d6;color:#fff;font-weight:bold}b
 .note{flex:1;color:#4a5564;font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 </style></head><body>
 <div class="head">설치센터<span id="sub"></span><button onclick="sketchup.rekey()" title="루비를 더 샀을 때 받은 키를 여기서 추가합니다 (전에 넣은 키는 그대로 유지됩니다)">키 추가</button></div>
+<div class="yt" onclick="sketchup.yt()" title="유튜브 채널을 엽니다"><i>▶</i>스케치팩토리 유튜브 — 사용법 및 업데이트 내용 보기<u>열기 ›</u></div>
 <div class="list" id="list"></div>
 <div class="foot"><div class="note" id="note"></div><button onclick="sketchup.refresh()">새로고침</button><button class="pri" id="all" onclick="sketchup.all()">모두 설치·업데이트</button></div>
 <script>
@@ -372,6 +376,7 @@ function setRows(rows,note,dev){var h='',todo=0;
     else
       @dlg = UI::HtmlDialog.new(dialog_title: '설치센터', preferences_key: 'DabinCenterMain', width: 520, height: 640, resizable: true, style: UI::HtmlDialog::STYLE_DIALOG)
       @dlg.add_action_callback('refresh') { |_c| DabinCenter.refresh }
+      @dlg.add_action_callback('yt') { |_c| UI.openURL(YT_CHANNEL) }
       @dlg.add_action_callback('install') { |_c, id| DabinCenter.run_list([id.to_s]) }
       @dlg.add_action_callback('all') { |_c| DabinCenter.install_all }
       @dlg.add_action_callback('rekey') { |_c| Lic.show_dialog(true) { DabinCenter.refresh } }
