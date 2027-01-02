@@ -9,6 +9,7 @@ module DabinSlab
     FAR = 40_000.0
     GAP_MAX = 3500.0   # 밖으로 뚫린 개구부(현관 등)를 막아 줄 수 있는 가장 넓은 폭
     WING_MAX = 1800.0  # 방 안에서 벽 끝과 맞은편 벽 사이(문·중문 자리)를 막아 줄 수 있는 가장 넓은 폭. 이보다 넓으면 한 공간으로 본다
+    WING_END_MAX = 3600.0  # 맞은편도 '벽 끝'일 때(벽 끝과 벽 끝이 마주 보는 넓은 중문 자리 · 현관 입구)는 이 폭까지 막아 준다. 맞은편이 길게 이어지는 벽이면 WING_MAX 까지만
     OUT = 15_000.0     # 개구부 바깥으로 이만큼 아무것도 없으면 그 방향은 트인 것으로 본다
     OPEN_MIN = 5       # 바깥으로 쏜 아홉 방향 가운데 이만큼 이상 트여 있으면 '밖으로 뚫린 곳'으로 본다 (집 외벽이 옆으로 튀어나와 일부가 막혀도 된다)
 
@@ -216,7 +217,7 @@ module DabinSlab
       # 벽 끝에서 앞으로, 옆으로 조금씩 옮겨 가며 쏘아 본다 (벽 두께 안쪽 ~ 방 쪽 400)
       look = lambda do |off|
         h = cast.call(ax + tx * EPS + nx * off, ay + ty * EPS + ny * off, tx, ty)
-        h && h[1] * tx + h[2] * ty < -0.9 && h[0] + EPS >= 300.0 && h[0] + EPS <= WING_MAX ? h[0] + EPS : nil
+        h && h[1] * tx + h[2] * ty < -0.9 && h[0] + EPS >= 300.0 && h[0] + EPS <= WING_END_MAX ? h[0] + EPS : nil
       end
       offs = []
       o = -(((thick - 6.0) / 25.0).floor * 25.0)
@@ -234,6 +235,8 @@ module DabinSlab
       i0 = seed; i0 -= 1 while i0 > 0 && good[i0 - 1]
       i1 = seed; i1 += 1 while i1 < prof.size - 1 && good[i1 + 1]
       lo = prof[i0][0]; hi = prof[i1][0]
+      # WING_MAX 보다 넓은 자리는, 맞은편 면이 방 쪽으로 이어지지 않고 끝나는 '벽 끝'일 때만 막는다 (긴 벽과 마주 본 넓은 자리는 한 공간이다)
+      return note(ax, ay, "날개벽: 맞은편이 멀고(#{near.round}) 길게 이어지는 벽") if near > WING_MAX && (hi >= 375.0 || hi - lo > 800.0)
       edge = lambda do |inside, outside|       # 맞은편 면이 끝나는 자리를 정확히 찾는다
         10.times do
           mid = (inside + outside) / 2.0
