@@ -1,0 +1,13 @@
+# encoding: UTF-8
+# --- 설치센터 사용 등록 확인 (배포할 때 자동으로 붙는다) ---
+begin
+  _dc = File.join(File.dirname(__FILE__), 'dabin_center', 'lic.rb')
+  load _dc if !defined?(DabinCenter::Lic) && File.exist?(_dc)
+rescue Exception
+  nil
+end
+return unless defined?(DabinCenter::Lic) && (DabinCenter::Lic.respond_to?(:allowed?) ? DabinCenter::Lic.allowed?('dabin_lineclean') : DabinCenter::Lic.ok?)
+# -----------------------------------------------------------
+# 선 정리 - 로더
+require 'sketchup.rb'
+load File.join(File.dirname(__FILE__), 'dabin_lineclean', 'main.rb')
