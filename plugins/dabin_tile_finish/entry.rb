@@ -259,7 +259,8 @@ module Dabin
               h = @model.raytest([q, DOWN])
               break unless h && top - h[0].z < 600.0 * MM
               path = h[1]
-              out[path[0...-1].map(&:entityID)] ||= path[0...-1] if path.last.is_a?(Sketchup::Face)
+              # 도면 그림(이미지)은 바닥이 아니다 → 건너뛴다
+              out[path[0...-1].map(&:entityID)] ||= path[0...-1] if path.last.is_a?(Sketchup::Face) && path.none? { |e| e.is_a?(Sketchup::Image) }
               q = Geom::Point3d.new(q.x, q.y, h[0].z - 0.5 * MM)
             end
           end
