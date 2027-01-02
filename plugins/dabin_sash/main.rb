@@ -12,6 +12,8 @@ module DabinSash
   MM = 1.0 / 25.4 unless defined?(MM)
   SRC0 = File.join(File.dirname(__FILE__), 'src', 'sash_all.skp') unless defined?(SRC0)
   INTO_ROOM = 10.0     # 샤시 실내 쪽 면이 클릭한 벽 면보다 집 안쪽으로 나오는 깊이 (mm)
+  SMALL_H = 1200.0     # 개구부 높이가 이 이하이거나
+  SMALL_W = 800.0      # 폭이 이 이하이면 '작은 창': 앞 창에도 작은 손잡이를 단다
   GAP = 120.0          # 꼭짓점이 이만큼(mm) 넘게 비어 있는 구간을 '늘일 수 있는 구간(유리 자리)'으로 본다
   # 종류 → 짝 수(비율의 숫자 개수) → 소스 파일 안의 [그룹 이름, 대략의 폭(mm)]. 크기만 다르고 구조가 같은 것은 하나만 쓴다
   KINDS = {
@@ -294,11 +296,13 @@ module DabinSash
           starts << total * acc / sum - (c[1] - c[0]) / 2.0
         end
         starts << total - (cl[-1][1] - cl[-1][0])
-        zones.each_with_index.map do |z, i|
-          nw = starts[i + 1] - (starts[i] + (cl[i][1] - cl[i][0]))
-          raise '이 크기·비율로는 창짝 하나가 너무 좁아집니다.' if nw < 30.0 * MM
-          [z[0], z[1], nw - (z[1] - z[0])]
+        nws = zones.each_index.map { |i| starts[i + 1] - (starts[i] + (cl[i][1] - cl[i][0])) }
+        if nws.min < 30.0 * MM              # 좁은 창: 틀 굵기는 그대로 두고, 남는 유리 자리를 비율대로 나눈다
+          glass = total - cl.map { |c| c[1] - c[0] }.inject(:+)
+          nws = ratio.map { |r| glass * r / sum }
+          raise '이 크기·비율로는 창짝 하나가 너무 좁아집니다.' if nws.min < 20.0 * MM
         end
+        zones.each_with_index.map { |z, i| [z[0], z[1], nws[i] - (z[1] - z[0])] }
       else
         zsum = zones.map { |z| z[1] - z[0] }.inject(:+)
         d = total - src
@@ -373,6 +377,36 @@ module DabinSash
       nil
     end
 
+    # 작은 창: 앞 창의 큰 손잡이를 빼고, 뒤 창에 달린 작은 손잡이와 같은 것을 같은 높이로 단다 (뒤 창 손잡이는 그대로).
+    #   작은 손잡이가 없는 샤시(단창 등)는 건드리지 않는다. 돌려주는 값: 바꾼 개수
+    def self.small_handles(ents)
+      box = lambda do |e|
+        bb = Geom::BoundingBox.new
+        8.times { |i| bb.add(e.definition.bounds.corner(i).transform(e.transformation)) }
+        bb
+      end
+      hs = ents.select { |e| e.is_a?(Sketchup::Group) || e.is_a?(Sketchup::ComponentInstance) }.map { |e| [e, box.call(e)] }
+      hs = hs.select { |_e, b| d = [b.width, b.height, b.depth]; d.max < 400.0 * MM && d.min > 5.0 * MM }
+      big = hs.select { |_e, b| b.depth >= 250.0 * MM }                              # 세로 250 이상 = 큰 손잡이
+      small = hs.select { |_e, b| b.depth >= 100.0 * MM && b.depth < 250.0 * MM }    # 세로 100~250 = 작은 손잡이
+      return 0 if big.empty? || small.empty?
+      avg = lambda { |l| l.map { |_e, b| b.center.y.to_f }.inject(:+) / l.size }
+      room_neg = avg.call(big) < avg.call(small)                                     # 큰 손잡이(앞 창)가 있는 쪽이 집 안쪽
+      n = 0
+      big.each do |e, b|
+        se, sb = small.min_by { |_x, q| (q.center.x - b.center.x).abs }
+        dy = room_neg ? b.max.y - sb.max.y : b.min.y - sb.min.y                      # 창짝에 붙는 면을 맞춘다
+        t = Geom::Transformation.translation(Geom::Vector3d.new(b.center.x - sb.center.x, dy, 0)) * se.transformation
+        ni = ents.add_instance(se.definition, t)
+        ni.material = se.material
+        ni.layer = se.layer
+        ni.name = se.name
+        e.erase!
+        n += 1
+      end
+      n
+    end
+
     def self.build(model, fit, flip)
       spec, why = DabinSash.pick
       raise why unless spec
@@ -390,6 +424,8 @@ module DabinSash
       zz = plan(info[:zc], fit[:h], nil)
       stat = { verts: 0, moved: 0, split: 0 }
       stretch(g.entities, Geom::Transformation.new, zx, zz, stat)
+      swapped = (fit[:h] <= SMALL_H * MM || fit[:w] <= SMALL_W * MM) ? small_handles(inst.definition.entities) : 0
+      DabinSash.log("작은 창: 앞 창 큰 손잡이 #{swapped}개를 뒤 창의 작은 손잡이로 바꿈") if swapped > 0
       # 늘인 뒤의 상자: x0..x0+w, y0..y1, z0..z0+h 를 개구부 자리로 옮긴다
       up = Geom::Vector3d.new(0, 0, 1)
       x0 = bb.min.x.to_f; z0 = bb.min.z.to_f
