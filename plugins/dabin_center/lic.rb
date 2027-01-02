@@ -17,6 +17,8 @@ z4yx8ziMGi++7lmVD2WpP/b/6SX04eSmCenGC4vAXTmWm5D2T0sjH2i0gQ==
     PEM
     PRODUCT = 'DABIN_CENTER' unless defined?(PRODUCT)
     DICT = 'DabinCenter_Lic' unless defined?(DICT)
+    KAKAO = 'https://open.kakao.com/o/s24YOn2i' unless defined?(KAKAO)      # 구매 문의 (카카오톡 오픈채팅)
+    TRIAL_MAX = 26 * 3600 unless defined?(TRIAL_MAX)                       # 체험 키는 24시간짜리다: 남은 시간이 이보다 길게 보이면 컴퓨터 시계가 뒤로 돌아간 것
 
     # 이 컴퓨터만의 원재료 (컴퓨터 이름 + 사용자 + CPU). 재부팅해도 바뀌지 않는 값들만 쓴다
     def self.raw
@@ -44,22 +46,49 @@ z4yx8ziMGi++7lmVD2WpP/b/6SX04eSmCenGC4vAXTmWm5D2T0sjH2i0gQ==
       key.to_s.gsub(/[^A-Za-z0-9_\-.,]/, '')
     end
 
-    # [루비 목록(묶음이면 nil), 서명 글자]
+    # 체험 키: 't끝나는시각(초).서명' — 모든 루비를 끝나는 시각까지만 쓸 수 있다. 서명한 글 = 'DABIN_CENTER|기기코드|TRIAL|끝나는시각'
+    # 돌려주는 값: 끝나는 시각(초). 체험 키가 아니면 nil
+    def self.trial_exp(key)
+      m = clean(key).match(/\At(\d{9,11})\.[A-Za-z0-9_\-]{80,}\z/)
+      m ? m[1].to_i : nil
+    end
+    # 체험 기간이 남아 있는가. 컴퓨터 시계를 뒤로 돌린 것 같으면 끝난 것으로 본다
+    def self.trial_live?(exp)
+      now = Time.now.to_i
+      seen = Sketchup.read_default(DICT, 'seen', 0).to_i
+      return false if now < seen - 600
+      Sketchup.write_default(DICT, 'seen', now) if now > seen + 300
+      now < exp && exp - now <= TRIAL_MAX
+    rescue StandardError
+      Time.now.to_i < exp
+    end
+    # [루비 목록(묶음 · 체험이면 nil), 서명 글자]
     def self.split(key)
       k = clean(key)
+      return [nil, k.split('.', 2)[1].to_s] if trial_exp(k)
       return [nil, k] unless k.include?('.')
       list, sig = k.split('.', 2)
       [list.to_s.split(',').map { |x| x.strip.downcase }.reject(&:empty?).uniq.sort, sig.to_s]
     end
 
     def self.valid?(key)
+      exp = trial_exp(key)
+      return false if exp && !trial_live?(exp)
+      signed?(key)
+    end
+    # 서명이 이 컴퓨터 것으로 맞는가 (체험 키의 기간은 보지 않는다)
+    def self.signed?(key)
+      exp = trial_exp(key)
       list, k = split(key)
       return false if k.length < 80 || (list && list.empty?)
       rawsig = Base64.urlsafe_decode64(k + '=' * ((4 - k.length % 4) % 4))
       return false unless rawsig.bytesize == 64
       r = OpenSSL::BN.new(rawsig[0, 32].unpack1('H*'), 16); s = OpenSSL::BN.new(rawsig[32, 32].unpack1('H*'), 16)
       der = OpenSSL::ASN1::Sequence.new([OpenSSL::ASN1::Integer.new(r), OpenSSL::ASN1::Integer.new(s)]).to_der
-      msg = list ? "#{message}|#{list.join(',')}" : message
+      msg = if exp then "#{message}|TRIAL|#{exp}"
+            elsif list then "#{message}|#{list.join(',')}"
+            else message
+            end
       OpenSSL::PKey.read(PUB).dsa_verify_asn1(OpenSSL::Digest::SHA256.digest(msg), der) ? true : false
     rescue StandardError
       false
@@ -142,7 +171,10 @@ z4yx8ziMGi++7lmVD2WpP/b/6SX04eSmCenGC4vAXTmWm5D2T0sjH2i0gQ==
     def self.save(key)
       k = clean(key)
       return unless valid?(k)
-      keep = split(k)[0].nil? ? [] : list_of(stored).reject { |q| split(q)[0].nil? }
+      keep = if trial_exp(k) then list_of(stored).reject { |q| trial_exp(q) }      # 체험 키: 전에 산 키는 그대로 둔다
+             elsif split(k)[0].nil? then []
+             else list_of(stored).reject { |q| split(q)[0].nil? }
+             end
       joined = (keep + [k]).uniq.join(';')
       Sketchup.write_default(DICT, 'key', joined)
       write_file(joined)
@@ -151,6 +183,64 @@ z4yx8ziMGi++7lmVD2WpP/b/6SX04eSmCenGC4vAXTmWm5D2T0sjH2i0gQ==
       @st_raw = nil
     end
 
+    # 넣어 둔 체험 키가 있는가: :live(쓰는 중) · :over(기간이 끝남) · nil(체험 키 없음)
+    def self.trial_state
+      ks = (list_of(Sketchup.read_default(DICT, 'key', '').to_s) + list_of(file_raw)).uniq.select { |k| trial_exp(k) && signed?(k) }
+      return nil if ks.empty?
+      ks.any? { |k| trial_live?(trial_exp(k)) } ? :live : :over
+    rescue StandardError
+      nil
+    end
+    # 쓰는 중인 체험 키의 끝나는 시각 (없으면 nil)
+    def self.trial_end
+      list_of(stored).map { |k| trial_exp(k) }.compact.max
+    rescue StandardError
+      nil
+    end
+    # 체험 기간이 끝났음을 알리는 창: 구매 문의(카카오톡) 버튼이 있다
+    def self.trial_over_dialog
+      return if @over_dlg && @over_dlg.visible?
+      dlg = UI::HtmlDialog.new(dialog_title: '체험 기간 종료', preferences_key: 'DabinCenterTrialOver', width: 420, height: 250, resizable: false, style: UI::HtmlDialog::STYLE_DIALOG)
+      dlg.set_html(<<-HTML)
+<!DOCTYPE html><html><head><meta charset="UTF-8"><style>
+body{margin:0;padding:22px;font-family:'Malgun Gothic',sans-serif;font-size:13px;color:#222;background:#f4f4f4;text-align:center}
+h3{margin:4px 0 10px;font-size:17px}p{margin:0 0 18px;color:#444;line-height:1.6}
+button{font-size:14px;font-weight:bold;padding:11px 18px;border-radius:6px;cursor:pointer;border:1px solid #f7d600;background:#fee500;color:#191600}
+button.ghost{background:#fff;color:#555;border-color:#bbb;font-weight:normal;margin-left:6px}
+</style></head><body>
+<h3>체험 기간이 끝났습니다</h3>
+<p>24시간 체험이 끝나 루비가 꺼졌습니다.<br>계속 쓰시려면 구매 문의를 남겨 주세요.</p>
+<button onclick="sketchup.kakao()">구매 문의 (카카오톡)</button><button class="ghost" onclick="sketchup.shut()">닫기</button>
+</body></html>
+      HTML
+      dlg.add_action_callback('kakao') { |_c| UI.openURL(KAKAO) }
+      dlg.add_action_callback('shut') { |_c| dlg.close }
+      dlg.center
+      dlg.show
+      @over_dlg = dlg
+    rescue StandardError
+      nil
+    end
+    # 스케치업을 켤 때 한 번: 체험이 끝났으면 알림 창을 띄우고, 쓰는 중이면 끝나는 시각에 알림 창이 뜨게 맞춰 둔다
+    def self.trial_watch
+      return if @watching
+      @watching = true
+      UI.start_timer(3.0, false) do
+        begin
+          st = trial_state
+          if st == :over && !ok?
+            trial_over_dialog
+          elsif st == :live && (te = trial_end)
+            left = te - Time.now.to_i
+            UI.start_timer([left, 1].max, false) { trial_over_dialog unless list_of(stored).any? { |k| !trial_exp(k) } } if left < 2 * 86_400
+          end
+        rescue StandardError
+          nil
+        end
+      end
+    rescue StandardError
+      nil
+    end
     # 등록 창. 등록되면 blk 를 부른다
     # change = true: 이미 등록된 컴퓨터에서 새 키로 바꿔 넣을 때 (루비를 더 샀을 때)
     def self.show_dialog(change = false, &blk)
@@ -175,14 +265,19 @@ textarea{width:100%;box-sizing:border-box;font-family:Consolas,monospace;font-si
 function copyMc(){var t=document.getElementById('mc').textContent;var a=document.createElement('textarea');a.value=t;document.body.appendChild(a);a.select();try{document.execCommand('copy');}catch(e){}document.body.removeChild(a);msg('기기 코드를 복사했습니다.',true);}
 function go(){var k=document.getElementById('key').value.trim();if(!k){msg('키를 붙여 넣으세요.',false);return;}sketchup.activate(k);}
 function msg(t,ok){var m=document.getElementById('msg');m.textContent=t;m.style.color=ok?'#188038':'#c0392b';}
-window.result=function(ok){if(ok){msg('등록되었습니다.',true);setTimeout(function(){sketchup.done();},800);}else{msg('키가 맞지 않습니다. 기기 코드와 키를 다시 확인해 주세요.',false);}};
+window.result=function(ok,why){if(ok){msg('등록되었습니다.',true);setTimeout(function(){sketchup.done();},800);}else{msg(why||'키가 맞지 않습니다. 기기 코드와 키를 다시 확인해 주세요.',false);}};
 </script></body></html>
       HTML
       dlg.set_html(html)
       dlg.add_action_callback('activate') do |_c, key|
         if valid?(key)
           save(key)
+          @watching = nil
+          trial_watch if trial_exp(key)                  # 체험 키: 끝나는 시각에 알림 창이 뜨게 맞춰 둔다
           dlg.execute_script('window.result(true)')
+        elsif trial_exp(key) && signed?(key)
+          dlg.execute_script("window.result(false,'체험 기간이 끝난 키입니다. 구매 문의는 설치센터의 안내 창을 이용해 주세요.')")
+          trial_over_dialog
         else
           dlg.execute_script('window.result(false)')
         end
@@ -196,3 +291,5 @@ window.result=function(ok){if(ok){msg('등록되었습니다.',true);setTimeout(
     end
   end
 end
+
+DabinCenter::Lic.trial_watch
