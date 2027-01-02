@@ -214,28 +214,34 @@ module DabinFinish
       top('LX Z:IN', '포세린', '스톤 룩 트래버티노 화이트', 'ST088', 'LX_porcelain_ST088', [1600.0, 1600.0], '포세린 세라믹', [233, 229, 220]),
       top('LX Z:IN', '포세린', '스톤 룩 트래버티노 스톤베이지', 'ST087', 'LX_porcelain_ST087', [1600.0, 1600.0], '포세린 세라믹', [218, 207, 190]),
       top('LX Z:IN', '포세린', '스톤 룩 화이트 히말라야', 'ST108', 'LX_porcelain_ST108', [1600.0, 1600.0], '포세린 세라믹', [206, 203, 191]),
-      # 현대L&C 칸스톤 (전체)
-      top('현대L&C', '칸스톤', '스타투아리오 골드', 'CC603', 'HDLNC_canstone_CC603', [3050.0, 1377.0], '엔지니어드 스톤 (칸스톤)', [250, 248, 246]),
-      top('현대L&C', '칸스톤', '화이트 마카우바스', 'CC604', 'HDLNC_canstone_CC604', [3050.0, 1377.0], '엔지니어드 스톤 (칸스톤)', [226, 225, 221]),
-      top('현대L&C', '칸스톤', '에덴 그레이', 'K4512', 'HDLNC_canstone_K4512', [3050.0, 1377.0], '엔지니어드 스톤 (칸스톤)', [219, 220, 216]),
-      top('현대L&C', '칸스톤', '크리스탈로', 'CR901', 'HDLNC_canstone_CR901', [3050.0, 1377.0], '엔지니어드 스톤 (칸스톤)', [227, 226, 223]),
-      top('현대L&C', '칸스톤', '크레모사', 'K4510', 'HDLNC_canstone_K4510', [3050.0, 1377.0], '엔지니어드 스톤 (칸스톤)', [218, 215, 203]),
-      top('현대L&C', '칸스톤', '타히티안 크림', 'K5407', 'HDLNC_canstone_K5407', [3050.0, 1377.0], '엔지니어드 스톤 (칸스톤)', [239, 237, 226]),
-      top('현대L&C', '칸스톤', '보아비스타', 'K5408', 'HDLNC_canstone_K5408', [3050.0, 1377.0], '엔지니어드 스톤 (칸스톤)', [227, 224, 207]),
-      top('현대L&C', '칸스톤', '그레이 차콜', 'WI759', 'HDLNC_canstone_WI759', [3050.0, 1377.0], '엔지니어드 스톤 (칸스톤)', [135, 136, 132]),
-      top('현대L&C', '칸스톤', '로키마운틴', 'K4504', 'HDLNC_canstone_K4504', [3050.0, 1377.0], '엔지니어드 스톤 (칸스톤)', [155, 153, 148]),
-      top('현대L&C', '칸스톤', '에스틴 그레이', 'RU567', 'HDLNC_canstone_RU567', [3050.0, 1377.0], '엔지니어드 스톤 (칸스톤)', [145, 131, 122]),
-      top('현대L&C', '칸스톤', '윈터 워킹', 'RU657', 'HDLNC_canstone_RU657', [3050.0, 1377.0], '엔지니어드 스톤 (칸스톤)', [237, 236, 234]),
-      top('현대L&C', '칸스톤', '마터호른', 'S3403', 'HDLNC_canstone_S3403', [3050.0, 1377.0], '엔지니어드 스톤 (칸스톤)', [217, 217, 215]),
-      top('현대L&C', '칸스톤', '에덴', 'SK506', 'HDLNC_canstone_SK506', [3050.0, 1377.0], '엔지니어드 스톤 (칸스톤)', [228, 228, 227]),
-      top('현대L&C', '칸스톤', '아틀렌틱 그레이', 'GV781', 'HDLNC_canstone_GV781', [3050.0, 1377.0], '엔지니어드 스톤 (칸스톤)', [225, 225, 225]),
-      top('현대L&C', '칸스톤', '앰브로셜 누보', 'MO626', 'HDLNC_canstone_MO626', [3050.0, 1377.0], '엔지니어드 스톤 (칸스톤)', [214, 214, 214]),
-      top('현대L&C', '칸스톤', '루나 화이트', 'WI763', 'HDLNC_canstone_WI763', [3050.0, 1377.0], '엔지니어드 스톤 (칸스톤)', [187, 187, 187]),
-      top('현대L&C', '칸스톤', '브릭샌드', 'WI780', 'HDLNC_canstone_WI780', [3050.0, 1377.0], '엔지니어드 스톤 (칸스톤)', [165, 155, 145]),
-      top('현대L&C', '칸스톤', '파타고니아', 'SK505', 'HDLNC_canstone_SK505', [3050.0, 1377.0], '엔지니어드 스톤 (칸스톤)', [198, 196, 186]),
-      top('현대L&C', '칸스톤', '루나 쉐도우', 'WI764', 'HDLNC_canstone_WI764', [3050.0, 1377.0], '엔지니어드 스톤 (칸스톤)', [111, 110, 114]),
-      top('현대L&C', '칸스톤', '아라미스', 'RU607', 'HDLNC_canstone_RU607', [3050.0, 1377.0], '엔지니어드 스톤 (칸스톤)', [98, 93, 92]),
-      top('현대L&C', '칸스톤', '블랙 스노우', 'RU656', 'HDLNC_canstone_RU656', [3050.0, 1377.0], '엔지니어드 스톤 (칸스톤)', [24, 20, 19]),
+      # 현대L&C 칸스톤 (전체). 텍스처 = 원판 사진의 조명 얼룩을 펴고, 서로 다른 자리 네 군데를 구불구불한 경계로 섞어 만든 큰 한 장 (5266×2367mm, 네 변이 이어짐) — 같은 무늬가 줄지어 보이지 않는다
+      top('현대L&C', '칸스톤', '스타투아리오 골드', 'CC603', 'HDLNC_canstone_CC603', [5266.0, 2367.0], '엔지니어드 스톤 (칸스톤)', [250, 248, 246]),
+      top('현대L&C', '칸스톤', '화이트 마카우바스', 'CC604', 'HDLNC_canstone_CC604', [5266.0, 2367.0], '엔지니어드 스톤 (칸스톤)', [226, 225, 221]),
+      top('현대L&C', '칸스톤', '에덴 그레이', 'K4512', 'HDLNC_canstone_K4512', [5266.0, 2367.0], '엔지니어드 스톤 (칸스톤)', [219, 220, 216]),
+      top('현대L&C', '칸스톤', '크리스탈로', 'CR901', 'HDLNC_canstone_CR901', [5266.0, 2367.0], '엔지니어드 스톤 (칸스톤)', [227, 226, 223]),
+      top('현대L&C', '칸스톤', '크레모사', 'K4510', 'HDLNC_canstone_K4510', [5266.0, 2367.0], '엔지니어드 스톤 (칸스톤)', [218, 215, 203]),
+      top('현대L&C', '칸스톤', '타히티안 크림', 'K5407', 'HDLNC_canstone_K5407', [5266.0, 2367.0], '엔지니어드 스톤 (칸스톤)', [239, 237, 226]),
+      top('현대L&C', '칸스톤', '보아비스타', 'K5408', 'HDLNC_canstone_K5408', [5266.0, 2367.0], '엔지니어드 스톤 (칸스톤)', [227, 224, 207]),
+      top('현대L&C', '칸스톤', '그레이 차콜', 'WI759', 'HDLNC_canstone_WI759', [5266.0, 2367.0], '엔지니어드 스톤 (칸스톤)', [135, 136, 132]),
+      top('현대L&C', '칸스톤', '로키마운틴', 'K4504', 'HDLNC_canstone_K4504', [5266.0, 2367.0], '엔지니어드 스톤 (칸스톤)', [155, 153, 148]),
+      top('현대L&C', '칸스톤', '에스틴 그레이', 'RU567', 'HDLNC_canstone_RU567', [5266.0, 2367.0], '엔지니어드 스톤 (칸스톤)', [145, 131, 122]),
+      top('현대L&C', '칸스톤', '윈터 워킹', 'RU657', 'HDLNC_canstone_RU657', [5266.0, 2367.0], '엔지니어드 스톤 (칸스톤)', [237, 236, 234]),
+      top('현대L&C', '칸스톤', '마터호른', 'K5406', 'HDLNC_canstone_S3403', [5266.0, 2367.0], '엔지니어드 스톤 (칸스톤)', [217, 217, 215]),
+      top('현대L&C', '칸스톤', '에덴', 'SK506', 'HDLNC_canstone_SK506', [5266.0, 2367.0], '엔지니어드 스톤 (칸스톤)', [228, 228, 227]),
+      top('현대L&C', '칸스톤', '아틀렌틱 그레이', 'GV781', 'HDLNC_canstone_GV781', [5266.0, 2367.0], '엔지니어드 스톤 (칸스톤)', [225, 225, 225]),
+      top('현대L&C', '칸스톤', '앰브로셜 누보', 'MO626', 'HDLNC_canstone_MO626', [5266.0, 2367.0], '엔지니어드 스톤 (칸스톤)', [214, 214, 214]),
+      top('현대L&C', '칸스톤', '루나 화이트', 'WI763', 'HDLNC_canstone_WI763', [5266.0, 2367.0], '엔지니어드 스톤 (칸스톤)', [187, 187, 187]),
+      top('현대L&C', '칸스톤', '브릭샌드', 'WI780', 'HDLNC_canstone_WI780', [5266.0, 2367.0], '엔지니어드 스톤 (칸스톤)', [165, 155, 145]),
+      top('현대L&C', '칸스톤', '파타고니아', 'SK505', 'HDLNC_canstone_SK505', [5266.0, 2367.0], '엔지니어드 스톤 (칸스톤)', [198, 196, 186]),
+      top('현대L&C', '칸스톤', '루나 쉐도우', 'WI764', 'HDLNC_canstone_WI764', [5266.0, 2367.0], '엔지니어드 스톤 (칸스톤)', [111, 110, 114]),
+      top('현대L&C', '칸스톤', '아라미스', 'RU607', 'HDLNC_canstone_RU607', [5266.0, 2367.0], '엔지니어드 스톤 (칸스톤)', [98, 93, 92]),
+      top('현대L&C', '칸스톤', '블랙 스노우', 'RU656', 'HDLNC_canstone_RU656', [5266.0, 2367.0], '엔지니어드 스톤 (칸스톤)', [24, 20, 19]),
+      # 2027-01 추가 (공식 사이트 khanstone.co.kr 사진). 잔무늬 3종 = 1m 확대 사진을 여러 자리 · 여러 방향으로 섞은 3536×1590mm 한 장 / 엘바 화이트 · 르 블랑 = 원판 사진으로 만든 5266×2663mm 한 장
+      top('현대L&C', '칸스톤', '스노우 필드', 'RU679', 'HDLNC_canstone_RU679', [3536.0, 1590.0], '엔지니어드 스톤 (칸스톤)', [239, 238, 235]),
+      top('현대L&C', '칸스톤', '덴버', 'WT773', 'HDLNC_canstone_WT773', [3536.0, 1590.0], '엔지니어드 스톤 (칸스톤)', [219, 215, 208]),
+      top('현대L&C', '칸스톤', '애쉬 콘크리트', 'WI790', 'HDLNC_canstone_WI790', [3536.0, 1590.0], '엔지니어드 스톤 (칸스톤)', [170, 167, 162]),
+      top('현대L&C', '칸스톤', '엘바 화이트', 'K5404', 'HDLNC_canstone_K5404', [5266.0, 2663.0], '엔지니어드 스톤 (칸스톤)', [228, 229, 229]),
+      top('현대L&C', '칸스톤', '르 블랑', 'K5405', 'HDLNC_canstone_K5405', [5266.0, 2663.0], '엔지니어드 스톤 (칸스톤)', [222, 222, 220]),
       film('솔리드', '영림195 회벽백색', 'PS170', 'YL_solid_PS170', [250.0, 250.0], [237, 238, 232]),
       film('솔리드', '크림화이트', 'PS101', 'YL_solid_PS101', [250.0, 250.0], [251, 251, 243]),
       film('솔리드', '회벽화이트', 'PS102', 'YL_solid_PS102', [250.0, 250.0], [240, 237, 230]),
@@ -785,9 +791,35 @@ module DabinFinish
     log("무광 설정 오류: #{e.class}: #{e.message}")
   end
 
+  # 엔스케이프(4.8 부터 스케치업 2025 의 거칠기 값을 그대로 읽는다)와 스케치업 실사 보기에서 재질답게 보이도록 제품 종류마다 거칠기를 넣는다.
+  #   0 = 거울처럼 반사 · 1 = 전혀 반사 없음. 금속이 아니므로 금속성은 끈다. (스케치업 2025 보다 옛 버전에서는 아무것도 하지 않는다)
+  def self.rough_of(p)
+    return 1.0 if p[:matte]
+    sp = p[:spec].to_s
+    case p[:tab]
+    when '도배' then 0.9                                    # 벽지: 반사 거의 없음
+    when '상판' then sp.include?('칸스톤') ? 0.55 : sp.include?('포세린') ? 0.65 : 0.6   # 너무 낮으면 스케치업 실사 보기에서 빛이 하얗게 번진다 (0.18 이었다가 올림). 칸스톤이 조금 더 광이 난다
+    when '필름' then 0.55
+    when '가구' then 0.5
+    when '타일' then sp =~ /유광|폴리싱/ ? 0.4 : 0.65
+    when '마루' then 0.5
+    else 0.8
+    end
+  end
+
+  def self.pbr(m, p)
+    return unless m.respond_to?(:roughness_enabled=)
+    r = rough_of(p)
+    m.metalness_enabled = false if m.respond_to?(:metalness_enabled=) && m.metalness_enabled?
+    m.roughness_enabled = true unless m.roughness_enabled?
+    m.roughness_factor = r if (m.roughness_factor.to_f - r).abs > 0.001
+  rescue StandardError => e
+    log("거칠기 설정 오류: #{e.class}: #{e.message}")
+  end
+
   def self.material(model, p)
     m = material_make(model, p)
-    matte(m) if m && p[:matte]
+    pbr(m, p) if m
     m
   end
 
@@ -1348,9 +1380,9 @@ module DabinFinish
   #   묶음 안으로 들어가서(더블클릭) 칠할 때는 손대지 않는다 — 부재 하나만 칠하고 싶을 때는 그렇게 한다.
   module Exact
     UNIT_SETS = %w[tallset closetset shoeset vanityset].freeze unless defined?(UNIT_SETS)
-    INNER = /옆판|밑판|윗판|뒷판|선반|보강목|따냄|틈|막음|속서랍|옷봉|레일|턱/ unless defined?(INNER)
-    KEEP_MAT = /내부|유리|손잡이|상판|목찬넬|간접등|조명|우드/ unless defined?(KEEP_MAT)
-    KEEP_NAME = /유리(\z| 턱)|손잡이|싱크볼|수전|인덕션|식기세척기|로봇|상판|간접등|조명|콘센트|후드|우드/ unless defined?(KEEP_NAME)
+    INNER = /옆판|밑판|윗판|뒷판|선반|보강목|따냄|틈|막음|속서랍|옷봉|레일|턱|서랍( \d+)? 통\z/ unless defined?(INNER)
+    KEEP_MAT = /내부|유리|거울|Mirror|손잡이|상판|목찬넬|간접등|조명|우드|통\z|뒷판|선반|속서랍/ unless defined?(KEEP_MAT)
+    KEEP_NAME = /유리(\z| 턱)|거울 \d+|손잡이|싱크볼|수전|인덕션|식기세척기|로봇|상판|간접등|조명|콘센트|후드|우드/ unless defined?(KEEP_NAME)
     @mobs ||= {}
 
     class MObs < Sketchup::ModelObserver
@@ -1525,6 +1557,16 @@ module DabinFinish
           strip(g)
           n += 1
         end
+        # 전에 만든 가구의 서랍통 · 속서랍은 제 색이 없어 가구 색을 그대로 따라간다 → 안쪽 색을 줘서 겉 색이 번지지 않게 한다
+        parts.each do |g|
+          next unless g.is_a?(Sketchup::Group) && g.material.nil? && g.name.to_s =~ /서랍( \d+)? 통\z|속서랍(\z| 통\z)/
+          dm = model.materials['다빈_가구_속서랍 통']
+          unless dm
+            dm = model.materials.add('다빈_가구_속서랍 통')
+            dm.color = Sketchup::Color.new(236, 236, 232)
+          end
+          g.material = dm
+        end
         strip(furn) if furn.is_a?(Sketchup::Group)
       when :move
         p.material = pre[:mat]
@@ -1574,7 +1616,9 @@ module DabinFinish
       ck = Sketchup.read_default(DICT, 'product', DabinFinish.products.first[:key]).to_s
       cur = DabinFinish.products.any? { |p| p[:key] == ck } ? ck : ''
       items = DabinFinish.products.map do |p|
-        { key: p[:key], tab: p[:tab], line: "#{p[:brand]} #{p[:line]}", name: p[:name], code: p[:code], spec: p[:spec], whole: p[:whole] ? 1 : 0, img: img(p[:thumb]) }
+        # 상판은 위쪽 탭을 종류로 나눈다: 인조대리석(하이막스) · 칸스톤 · 포세린 (검색은 원래 회사 · 시리즈 이름으로도 된다)
+        grp = p[:tab] == '상판' ? (p[:spec].to_s.include?('칸스톤') ? '칸스톤' : p[:spec].to_s.include?('포세린') ? '포세린' : '인조대리석') : nil
+        { key: p[:key], tab: p[:tab], line: grp || "#{p[:brand]} #{p[:line]}", find: "#{p[:brand]} #{p[:line]}", name: p[:name], code: p[:code], spec: p[:spec], whole: p[:whole] ? 1 : 0, img: img(p[:thumb]) }
       end
       cats = DabinFinish::CATEGORIES
       keys = items.map { |i| i[:key] }
@@ -1618,7 +1662,8 @@ var items=#{items.to_json},cats=#{cats.to_json},cur='#{cur}',ts=#{tile.to_json},
 var c0=items.find(function(i){return i.key==cur;})||items[0],tab=c0.tab,line=c0.line;
 function el(i){return document.getElementById(i);}
 function norm(t){return String(t||'').toLowerCase().split(' ').join('').split('-').join('').split('_').join('');}
-function linesOf(t){var a=[];items.forEach(function(i){if(i.tab==t&&a.indexOf(i.line)<0)a.push(i.line);});return a;}
+function linesOf(t){var a=[];items.forEach(function(i){if(i.tab==t&&a.indexOf(i.line)<0)a.push(i.line);});
+ if(t=='상판'){var o=['인조대리석','칸스톤','포세린'];a.sort(function(p,q){return o.indexOf(p)-o.indexOf(q);});}return a;}
 function byKey(k){return items.find(function(i){return i.key==k;});}
 function nm(k){var i=byKey(k);return i?i.name+' '+i.code:'안 고름';}
 function setTab(n){tab=cats[n];line=linesOf(tab)[0]||'';draw();}
@@ -1634,7 +1679,7 @@ function draw(){
  var ls=linesOf(tab);
  el('lines').innerHTML=ls.map(function(l,n){return '<button class="'+(l==line?'on':'')+'" onclick="setLine('+n+')">'+l+'</button>';}).join('');
  var q=norm(el('q').value);
- var list=q?items.filter(function(i){return norm(i.code+' '+i.name+' '+i.line+' '+i.tab).indexOf(q)>=0;}):items.filter(function(i){return i.tab==tab&&i.line==line;});
+ var list=q?items.filter(function(i){return norm(i.code+' '+i.name+' '+i.line+' '+i.find+' '+i.tab).indexOf(q)>=0;}):items.filter(function(i){return i.tab==tab&&i.line==line;});
  if(q)el('lines').innerHTML='<button class="on">검색 결과 '+list.length+'개</button>';
  var tile=(tab=='타일'&&!q)||list.some(function(i){return i.tab=='타일';});
  el('slots').style.display=tile?'flex':'none';
