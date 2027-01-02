@@ -307,7 +307,7 @@ module DabinAppliance
 
       def self.html
         rows = LIST.map { |f| pc = Tv.picture(f); f.merge(full: Tv.full_name(f), px0: pc[0][0], px1: pc[1][0], pz0: pc[0][2], pz1: pc[2][2]) }.to_json
-        shot = File.exist?(SCREEN_FILE) ? 'data:image/jpeg;base64,' + [File.binread(SCREEN_FILE)].pack('m0') : ''
+        shot = ''          # 미리보기에도 화면 그림(뉴스)을 넣지 않는다: 모형과 똑같이 꺼진 화면
         <<-HTML
 <!DOCTYPE html><html><head><meta charset="UTF-8"><style>
 *{box-sizing:border-box}
@@ -364,7 +364,7 @@ function el(i){return document.getElementById(i);}
 function cur(){for(var i=0;i<ROWS.length;i++)if(ROWS[i].id==sel)return ROWS[i];return ROWS[0];}
 function tv(a,k,cx,cy,plain){var w=a.w*k,h=a.h*k,px=cx+a.px0*k,py=cy-a.pz1*k,pw=(a.px1-a.px0)*k,ph=(a.pz1-a.pz0)*k;
   return '<rect x="'+(cx-w/2)+'" y="'+(cy-h/2)+'" width="'+w+'" height="'+h+'" fill="#808286"/><rect x="'+(cx-w/2+Math.max(1.2*k,0.6))+'" y="'+(cy-h/2+Math.max(1.2*k,0.6))+'" width="'+(w-Math.max(2.4*k,1.2))+'" height="'+(h-Math.max(2.4*k,1.2))+'" fill="#09090b"/>'+
-    (SHOT&&!plain?'<image href="'+SHOT+'" x="'+px+'" y="'+py+'" width="'+pw+'" height="'+ph+'" preserveAspectRatio="none"/>':'<rect x="'+px+'" y="'+py+'" width="'+pw+'" height="'+ph+'" fill="#28467f"/>')+
+    (SHOT&&!plain?'<image href="'+SHOT+'" x="'+px+'" y="'+py+'" width="'+pw+'" height="'+ph+'" preserveAspectRatio="none"/>':'<rect x="'+px+'" y="'+py+'" width="'+pw+'" height="'+ph+'" fill="#0b0b0d"/>')+
     '<rect x="'+(cx-(a.brand=='LG'?28:17)*k)+'" y="'+(cy+h/2)+'" width="'+((a.brand=='LG'?56:34)*k)+'" height="'+Math.max((a.brand=='LG'?9:7)*k,1.5)+'" fill="#303135"/>';}
 function grid(){var b='';['삼성','LG'].forEach(function(n){b+='<button class="'+(n==brand?'on':'')+'" data-k="'+n+'">'+n+'</button>';});el('brand').innerHTML=b;
   Array.prototype.forEach.call(el('brand').children,function(x){x.onclick=function(){var old=cur().inch;brand=x.getAttribute('data-k');var f=ROWS.filter(function(r){return r.brand==brand;});
