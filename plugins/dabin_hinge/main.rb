@@ -57,6 +57,7 @@ module DabinHinge
     return nil unless hit
     face = hit[1].last
     return nil unless face.is_a?(Sketchup::Face)
+    return nil if hit[1].any? { |e| e.is_a?(Sketchup::Image) }          # 도면 그림(이미지)은 벽이 아니다
     ents, tr = context(model, hit[1])
     nrm = face.normal.transform(tr)
     return nil if nrm.length < 1.0e-9 || (nrm.z / nrm.length).abs > 0.02
@@ -87,6 +88,7 @@ module DabinHinge
       [0.0, (z1 - z0) / 4.0, -(z1 - z0) / 4.0].each do |dz|
         h = model.raytest([at.call(u, zm + dz).offset(n, 1.0 * MM), n])
         next unless h && h[1].last.is_a?(Sketchup::Face)
+        next if h[1].any? { |e| e.is_a?(Sketchup::Image) }          # 도면 그림(이미지)은 벽이 아니다
         e2, t2 = context(model, h[1])
         n2 = h[1].last.normal.transform(t2)
         next if n2.length < 1.0e-9 || (n2.normalize % n).abs < 0.99
