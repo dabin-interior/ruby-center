@@ -203,6 +203,13 @@ module DabinAppliance
       inner = defined?(::DabinFurniture::Closet::Build) && ::DabinFurniture::Closet::Build.respond_to?(:inner) ? ::DabinFurniture::Closet::Build.inner(model) : nil
       Parts.cabinet(us, lay[:xs], lay[:gw], lay[:gh], lay[:gd], hh, cab[:mould], lay[:hmax], cab[:gap]).each { |q| box(g.entities, q, q[1] == :cbody ? inner : nil) }      # 냉장고장은 색 없이 만든다 → 묶음에 한 번 칠하면 다 칠해진다 (마감은 현장에서 정하는 것)
       g.name = "냉장고장 안쪽 #{lay[:gw].round} × 높이 #{hh.round} × 깊이 #{lay[:gd].round}"
+      # 위 장 문에 경첩을 단다 (가구 루비의 경첩 · 문 열기 도구를 그대로 쓴다 → 문 열기 버튼으로 열린다). 가구 루비가 없으면 건너뛴다
+      begin
+        ub = defined?(::DabinFurniture::Upper::Build) ? ::DabinFurniture::Upper::Build : nil
+        ub.hinges(model, g, Parts.cabinet_hinges(us, lay[:xs], lay[:gw], lay[:gh], lay[:gd], hh, cab[:mould], lay[:hmax], cab[:gap])) if ub && ub.respond_to?(:hinges)
+      rescue StandardError => e
+        DabinAppliance.log("냉장고장 경첩 달기 오류: #{e.class}: #{e.message}")
+      end
       g.transformation = tr
       g.set_attribute(DICT, 'item', 'fridge_cab')
       g.layer = model.layers['가구'] || model.layers.add('가구')      # 냉장고장도 가구다: 가구 루비와 같은 '가구' 태그에 넣는다
