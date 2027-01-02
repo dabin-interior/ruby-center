@@ -1165,12 +1165,30 @@ module DabinFurniture
               a = la + GAP + (hw + GAP) * q
               pt << ["#{tag} 화장대 아래 수납 문 #{q + 1}", :face, a, a + hw, rd1 - DT, rd1, PL_SHOW, zu - GAP]
               lowd << [a, a + hw, PL_SHOW, zu - GAP]
+              # 경첩: 한 짝이면 왼쪽 옆판에, 두 짝이면 바깥쪽 옆판에 하나씩 (가운데서 마주 열린다)
+              hl2 = !(sdn == 2 && q == 1)
+              Closet.hinge_zs(out, (hl2 ? ia : ib), (hl2 ? 1 : -1), rd1 - DT, PL_SHOW, zu - GAP).each do |hz|
+                (out[:hinges] ||= []) << { x: (hl2 ? ia : ib), sg: (hl2 ? 1 : -1), z: hz, d: rd1 - DT, door: "#{tag} 화장대 아래 수납 문 #{q + 1}", px: (hl2 ? a + 7.5 : a + hw - 7.5), py: rd1 - DT + 10.5, mxa: 90.0 }
+              end
             end
             knee = [la, lb, 0.0, zu]
           end
           # 거울장: 깊이 150, 거울 문은 몸통보다 25 길게 내려와 밑에서 손을 넣어 연다. 거울 한 짝마다 얇은 스텐 프레임 한 덩어리
           mz0 = ch + m['vg'].to_f; mz1 = zt - ET; nm = m['vm'].to_i.between?(1, 3) ? m['vm'].to_i : (lb - la > 860.0 ? 3 : (lb - la > 500.0 ? 2 : 1)); md0 = BACK + 132.0; md1 = BACK + 150.0; mxa = la; mxb = lb
-          pt << ["#{tag} 화장대 거울장 몸통", :face, la, lb, BACK, md0, mz0, mz1]
+          # 거울장은 속이 빈 수납장이다: 바닥 · 천장 · 뒤 + 선반 (양옆은 통 옆판이 그대로 옆이 된다). 거울 문은 경첩으로 열린다 (세 짝이면 둘째·셋째 문 사이에 칸막이를 세워 둘째 문을 거기에 단다)
+          pt << ["#{tag} 화장대 거울장 바닥", :face, la, lb, BACK, md0, mz0, mz0 + T]
+          pt << ["#{tag} 화장대 거울장 천장", :face, la, lb, BACK, md0, mz1 - T, mz1]
+          pt << ["#{tag} 화장대 거울장 뒤", :face, la, lb, BACK, BACK + 9.0, mz0 + T, mz1 - T]
+          mdiv = nm == 3 ? mxa + ((mxb - mxa - 3.0 * 2) / 3.0 + 3.0) * 2 - 1.5 : nil      # 칸막이 가운데 (둘째·셋째 문 사이 틈의 한가운데)
+          pt << ["#{tag} 화장대 거울장 칸막이", :face, mdiv - T / 2.0, mdiv + T / 2.0, BACK + 9.0, md0, mz0 + T, mz1 - T] if mdiv
+          mih = mz1 - mz0 - 2 * T
+          msn = mih > 700.0 ? 2 : (mih > 350.0 ? 1 : 0)
+          msn.times do |si|
+            sz = mz0 + T + mih * (si + 1) / (msn + 1.0)
+            (mdiv ? [[la, mdiv - T / 2.0], [mdiv + T / 2.0, lb]] : [[la, lb]]).each_with_index do |(sa, sb), sj|
+              pt << ["#{tag} 화장대 거울장 선반 #{si + 1}#{mdiv ? "-#{sj + 1}" : ''}", :body, sa, sb, BACK + 9.0, md0 - 12.0, sz - T / 2.0, sz + T / 2.0]
+            end
+          end
           pt << ["#{tag} 화장대 뒷면 EP", :face, la, lb, BACK, BACK + 9.0, ch, mz0]
           mwid = (mxb - mxa - 3.0 * (nm - 1)) / nm
           fw = 4.0                                                   # 스텐 프레임 폭
@@ -1179,6 +1197,12 @@ module DabinFurniture
             a = mxa + (mwid + 3.0) * q; b = a + mwid
             pt << ["#{tag} 화장대 거울 #{q + 1}", :mirror, a + fw, b - fw, md0, md1 - 1.0, ma + fw, mb - fw]
             out[:rings] << ["#{tag} 화장대 거울 #{q + 1} 프레임", :sus, a, b, ma, mb, fw, md0, md1]
+            # 거울 문의 경첩: 첫 문은 왼쪽 옆, 마지막 문은 오른쪽 옆, 세 짝의 가운데 문은 칸막이에 (프레임은 이름이 '거울 n 프레임'이라 문과 함께 돈다)
+            mhl = q.zero?
+            mhx = mhl ? la : (mdiv && q == 1 ? mdiv - T / 2.0 : lb)
+            Closet.hinge_zs(out, mhx, (mhl ? 1 : -1), md0, ma, mb).each do |hz|
+              (out[:hinges] ||= []) << { x: mhx, sg: (mhl ? 1 : -1), z: hz, d: md0, door: "#{tag} 화장대 거울 #{q + 1}", px: (mhl ? a + 7.5 : b - 7.5), py: md1 - DT + 10.5, mxa: 90.0 }
+            end
           end
           rods = []; nd = 0; ns = 0; xds = []; sp = 0; low = 0.0; fit = false; cells = []
           dz0 = vin ? PL_SHOW : zt - 20.0
@@ -1292,11 +1316,11 @@ module DabinFurniture
           left = (dn == 2 && q == 1) || (dn == 1 && (xa + xb) / 2.0 > (x0 + x1) / 2.0)      # 한 짝 문의 손잡이는 장 가운데 쪽 날에 (손잡이가 한쪽으로 모이게)
           e = left ? a : b; sg = left ? 1.0 : -1.0
           doors << [a, b, dz0, dtop, e, sg, !(dn == 2 && q.zero?) && !vex && o[:handle] != 'none']
-          # 경첩 (블룸 110° · 상부장과 같은 것): 손잡이 반대쪽 통 옆판에 단다. 화장대 통에는 달지 않는다.
+          # 경첩 (블룸 110° · 상부장과 같은 것): 손잡이 반대쪽 통 옆판에 단다. 화장대 통의 문(상단 칸 문 · 매립 문)에도 단다.
           #   110° 까지 열리는 것은 경첩 쪽이 장의 트인 끝(EP 없음)일 때뿐, 나머지는 90°
-          if van.zero?
+          if true
             hleft = !left
-            free = hleft ? (k.zero? && !epl) : (k == n - 1 && !epr)
+            free = van.zero? && (hleft ? (k.zero? && !epl) : (k == n - 1 && !epr))
             Closet.hinge_zs(out, (hleft ? ia : ib), (hleft ? 1 : -1), dc, dz0, dtop).each do |hz|
               (out[:hinges] ||= []) << { x: (hleft ? ia : ib), sg: (hleft ? 1 : -1), z: hz, d: dc, door: "#{tag} 문 #{q + 1}", px: (hleft ? a + 7.5 : b - 7.5), py: df - DT + 10.5, mxa: (free ? 110.0 : 90.0) }
             end
