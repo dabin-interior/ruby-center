@@ -872,17 +872,8 @@ module DabinFurniture
               Panel.note('코너장의 문은 자리가 정해져 있어 뺄 수 없습니다. 코너 방식을 바꾸려면 ①에서 고르세요.')
               return
             end
-            if list[k] && list[k]['t'] == 'void'
-              list.delete_at(k)                              # 빈 자리를 한 번 더 지우면 그 자리까지 없애고 나머지 통이 채운다
-            elsif list[k]                                    # 통을 빼면 그 자리는 빈 자리로 남는다 (다른 통은 그대로)
-              inf = @lay[:info][g]
-              ws, = LStep.spread_cells(list, inf[:u1] - inf[:u0], widths)
-              list[k] = { 't' => 'void', 'w' => ws[k].to_f.round(1), 'dn' => 0 }
-              (list.size - 1).downto(1) do |j|               # 나란한 빈 자리는 하나로 합친다
-                next unless list[j]['t'] == 'void' && list[j - 1]['t'] == 'void'
-                list[j - 1]['w'] = (list[j - 1]['w'].to_f + list[j]['w'].to_f).round(1); list.delete_at(j)
-              end
-            end
+            # 통을 빼면 빈 자리를 남기지 않는다: 그 자리까지 없애고 남은 통이 늘어나 채운다 (예전에 남겨 둔 빈 자리도 같은 방식으로 없앤다)
+            list.delete_at(k) if list[k]
           elsif s =~ /\Acw:(\d+):(auto|-1|1)\z/           # 누른 통의 폭: 자동(기본 폭) · 50 씩 줄이고 늘리기 — 남는 만큼은 문 통이 받는다
             k = $1.to_i; how = $2
             c = list[k]
