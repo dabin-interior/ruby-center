@@ -233,6 +233,7 @@ module DabinLibrary
     return unless model
     old = "#{tab}/#{from}"
     hit = model.definitions.select do |d|
+      next false if d.image?          # 도면 그림(이미지)은 소스가 아니다
       d.name.to_s.sub(/\s*#\d+\z/, '') == from || d.get_attribute(DICT, 'src').to_s == old ||
         d.instances.any? { |i| i.get_attribute(DICT, 'src').to_s == old || i.name.to_s == from }
     end
