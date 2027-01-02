@@ -1498,7 +1498,9 @@ module DabinFurniture
           pt << ["#{nm} 아래 뒷판", :back, (base > 200.0 ? a + T : a), (base > 200.0 ? b - T : b), 0.0, BACK, 0.0, base] if rb && o[:rback]
           # 목찬넬: 상판 밑 한 줄 (ㄴ자) + 서랍 사이마다 한 줄 (ㄷ자)
           strips << [a, b, zc - 30.0, zt]
-          tka = gl ? a - FIL - (cl[:t] == :blind ? df - cd : df - dc) : a; tkb = gr ? b + FIL + (cr[:t] == :blind ? df - cd : df - dc) : b      # ㄱ자 코너장: 두 장의 턱이 안쪽 모서리에서 빈틈없이 ㄱ자로 만난다
+          # 코너 쪽 끝 칸: 턱도 앞판(목찬넬)처럼 코너 안쪽까지 간다 — 두 장의 턱이 안쪽 모서리에서 빈틈없이 ㄱ자로 만난다 (칸 끝에서 멈추면 휠라 뒤로 턱이 끊겨 보인다)
+          tkl = gl || (cl && i.zero?); tkr = gr || (cr && i == cells.size - 1)
+          tka = tkl ? a - FIL - (cl[:t] == :blind ? df - cd : df - dc) : a; tkb = tkr ? b + FIL + (cr[:t] == :blind ? df - cd : df - dc) : b
           pt << ["#{nm} 목찬넬(위) 턱", :chan, tka, tkb, cd, dc, zc - 30.0, zc - 12.0]      # (ㄱ자 코너장: 휠라가 없으므로 턱이 문 끝까지 간다)
           mids.each_with_index do |zm, k|
             strips << [a, b, zm - 20.0, zm + ch + 20.0]
@@ -2051,6 +2053,7 @@ module DabinFurniture
             x0 = q[:a] + 5.0; x1 = q[:b] - 5.0; d1 = df - DT; d0 = d1 - (nl - 10.0); st = 15.0
             bg = g.entities.add_group
             bg.name = "#{q[:name]} 통"
+            bg.material = mat2(model, '다빈_가구_속서랍 통', [236, 236, 232])          # 서랍통은 가구 안쪽이다: 제 색을 줘서 겉을 칠할 때 따라 칠해지지 않게 한다
             mesh = Geom::PolygonMesh.new
             [[x0, d0, zs, x0 + st, d1, zs + hb], [x1 - st, d0, zs, x1, d1, zs + hb],                                   # 옆판 둘
              [x0 + st, d1 - st, zs + 13.0, x1 - st, d1, zs + hb], [x0 + st, d0, zs + 13.0, x1 - st, d0 + st, zs + hb - 20.0],   # 앞판 · 뒤판
@@ -2103,11 +2106,13 @@ module DabinFurniture
           d0 = df1 - (nli - 10.0)
           fg = g.entities.add_group
           fg.name = nm
+          fg.material = mat2(model, '다빈_가구_속서랍 통', [236, 236, 232])
           mesh = Geom::PolygonMesh.new
           add_box(mesh, [x0, -d1, zi - 12.0, x1, -df1, zi + hi + 22.0], MM)
           fg.entities.add_faces_from_mesh(mesh, 0, nil, nil)
           bg = g.entities.add_group
           bg.name = "#{nm} 통"
+          bg.material = mat2(model, '다빈_가구_속서랍 통', [236, 236, 232])
           mesh = Geom::PolygonMesh.new
           [[x0, d0, zi, x0 + st, df1, zi + hi], [x1 - st, d0, zi, x1, df1, zi + hi], [x0 + st, d0, zi + 13.0, x1 - st, d0 + st, zi + hi - 10.0],
            [x0 + st, d0 + st, zi + 13.0, x1 - st, df1, zi + 21.0]].each { |b| add_box(mesh, [b[0], -b[4], b[2], b[3], -b[1], b[5]], MM) }
