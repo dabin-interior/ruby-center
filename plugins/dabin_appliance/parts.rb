@@ -289,7 +289,34 @@ module DabinAppliance
         out << ["위 장 문 #{i + 1}", :cdoor, x0, x1, -gd, -gd + CAB_DT, zb, dtop]
       end
       out << [mould.to_s == 'in' ? '속몰딩' : '노출몰딩', :cmould, 0.0, gw, my[0], my[1], hh - CAB_MH, hh] if my
-      out << ['위 장 윗면 막음', :cbody, 0.0, gw, my[1], 0.0, hh - t, hh] if my   # 윗면 막음: 몰딩이 있어도 장 위가 비어 보이지 않게 맨 위를 판으로 덮는다 (모든 가구 윗면 통일)
+      # (윗면 막음 판은 두지 않는다 — 다른 장과 같게)
+      out
+    end
+
+    # 위 장 문의 경첩 자리 (가구 루비의 경첩 형식: x = 경첩이 붙는 판의 안쪽 면, sg = 왼쪽 경첩 1 · 오른쪽 -1, d = 몸통 앞선, px·py = 문이 도는 축. 깊이는 뒤에서 앞으로 잰다)
+    #   맨 왼쪽 문은 왼쪽 판에, 맨 오른쪽 문은 오른쪽 판에, 가운데 문은 옆에 있는 칸막이에 단다
+    def self.cabinet_hinges(us, xs, gw, gh, gd, hh, mould, fh, tgap)
+      t = CAB_T
+      gh = [gh, fh + tgap].max
+      btop, dtop, = cab_tops(mould, hh, gd)
+      dc = gd - CAB_DT - 2.0
+      all, unit = cab_bounds(us, xs, gw)
+      zb = fh + tgap
+      za = [zb + 100.0, gh + t + 50.0].max; zc = [dtop - 100.0, btop - t - 50.0].min
+      zs = zc - za >= 80.0 ? [za, zc] : [(za + zc) / 2.0]
+      out = []
+      (all.size - 1).times do |i|
+        x0 = all[i] + (i.zero? ? 2.0 : 1.5); x1 = all[i + 1] - (i == all.size - 2 ? 2.0 : 1.5)
+        hx, sg = if i.zero? then [t, 1]
+                 elsif i == all.size - 2 then [gw - t, -1]
+                 elsif unit.include?(all[i]) then [all[i] + t / 2.0, 1]
+                 elsif unit.include?(all[i + 1]) then [all[i + 1] - t / 2.0, -1]
+                 end
+        next unless hx
+        zs.each do |z|
+          out << { x: hx, sg: sg, z: z, d: dc, door: "위 장 문 #{i + 1}", px: (sg > 0 ? x0 + 7.5 : x1 - 7.5), py: gd - CAB_DT + 10.5, mxa: 90.0 }
+        end
+      end
       out
     end
   end
